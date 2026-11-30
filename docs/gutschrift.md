@@ -10,6 +10,10 @@ Das Druckformat „Gutschrift“ druckt eine Eingangsrechnung (Purchase Invoice)
 
 Briefbote gibt der Eingangsrechnung das Feld „Abrechnung im Gutschriftsverfahren“ (`self_billing`, nach „Ist Rückgabe“, auch nach dem Buchen änderbar). ERPNext 16 hat kein eigenes Kennzeichen dafür. Das Druckformat druckt nur eine so gekennzeichnete Eingangsrechnung; jede andere druckt statt der Gutschrift einen Satz, dass sie nicht gekennzeichnet ist. So wird eine Rechnung des Lieferanten nicht versehentlich zu einer Gutschrift des Unternehmens.
 
+## Drucken
+
+„Gutschrift“ wählt man im Druckdialog einer gekennzeichneten Eingangsrechnung (Druckansicht, Feld Druckformat). Es ist nie das Standard-Druckformat der Purchase Invoice: Die meisten Eingangsrechnungen einer Site sind gewöhnliche Rechnungen der Lieferanten, und jede davon druckte, wo ein Ausdruck ohne gewähltes Format entsteht, statt ihres Inhalts nur den Block „Dieses Dokument ist unvollständig …“ mit dem Satz „Diese Eingangsrechnung ist nicht als Gutschrift gekennzeichnet; das Druckformat „Gutschrift“ druckt nur so gekennzeichnete Belege.“ Ohne Standard druckt Frappe eine Eingangsrechnung im generischen Format „Standard“. Wie man einen gesetzten Standard wieder entfernt, steht unter [Druckformat wählen](einrichtung.md#druckformat-wählen).
+
 ## Pflichtangaben
 
 Eine Gutschrift ist eine Rechnung des Lieferanten und trägt alle Angaben des § 14 Abs. 4 UStG, siehe [Rechnung](rechnung.md#pflichtangaben). Was sich ändert:
