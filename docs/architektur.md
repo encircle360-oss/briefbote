@@ -44,7 +44,7 @@ briefbote/                         Repository
 │   │   ├── advances.html          abgesetzte Anzahlungen und Restbetrag einer Schlussrechnung
 │   │   └── footer.html            Fuß jeder Seite: Angaben zum Unternehmen, Dokument, „Seite n von N“
 │   ├── public/                    Logo, Symbol des Moduls, Schriften (Inter mit SIL Open Font License), Skript der Druckansicht
-│   ├── dock/                      Eintrag „Geschäftspost“ in der Leiste von ERPNext
+│   ├── dock/                      Eintrag „Briefbote“ in der Leiste von ERPNext
 │   ├── fixtures/                  Feld „Abrechnung im Gutschriftsverfahren“ der Eingangsrechnung, Block „Über Briefbote“
 │   ├── translations/de.csv        deutsche Texte des Desks und, mit dem Kontext „Briefbote“, der Ausdrucke
 │   └── tests/                     Tests der Dateien ohne Bench, Tests der Site, Belege und Nachweis der Ausdrucke, Browsertests (e2e)
@@ -142,7 +142,7 @@ Je Unternehmen ein Satz „Einstellungen Geschäftspost“ (`Business Document S
 
 ## Platz im Desk
 
-Der Arbeitsbereich „Geschäftspost“ führt zu den Einstellungen, zur Liste jedes Belegs, den ein Druckformat druckt (Angebote, Aufträge, Lieferscheine, Packzettel, Ausgangsrechnungen, Mahnungen, Zahlungen, Anfragen, Bestellungen, Wareneingänge, Eingangsrechnungen), und zu den Stammdaten, die die Druckformate lesen: Druckformate, Bankkonten, Vorlagen für Verkaufssteuern, Geschäftsbedingungen. Am Ende steht der Block „Über Briefbote“ mit Version, Lizenz, Haftungsausschluss und Links. Die Seitenleiste des Moduls führt zum Arbeitsbereich, zu den Einstellungen und in den Gruppen Verkaufsbelege, Zahlung und Mahnung sowie Einkaufsbelege zu denselben Belegen; `briefbote/tests/test_menu.py` prüft, dass jeder Beleg mit einem Druckformat von Briefbote in beiden steht, der Eintrag „Geschäftspost“ hängt in der Leiste von ERPNext. Kein Ausdruck nennt Briefbote: Ein Geschäftsdokument trägt keinen Hinweis auf die Software, die es gedruckt hat; `briefbote/tests/test_about_files.py` prüft das an jedem Teil der Druckformate.
+Der Arbeitsbereich „Geschäftspost“ führt zu den Einstellungen, zur Liste jedes Belegs, den ein Druckformat druckt (Angebote, Aufträge, Lieferscheine, Packzettel, Ausgangsrechnungen, Mahnungen, Zahlungen, Anfragen, Bestellungen, Wareneingänge, Eingangsrechnungen), und zu den Stammdaten, die die Druckformate lesen: Druckformate, Bankkonten, Vorlagen für Verkaufssteuern, Geschäftsbedingungen. Am Ende steht der Block „Über Briefbote“ mit Version, Lizenz, Haftungsausschluss und Links. Die Seitenleiste des Moduls führt zum Arbeitsbereich, zu den Einstellungen und in den Gruppen Verkaufsbelege, Zahlung und Mahnung sowie Einkaufsbelege zu denselben Belegen; `briefbote/tests/test_menu.py` prüft, dass jeder Beleg mit einem Druckformat von Briefbote in beiden steht, der Eintrag „Briefbote“, der Name der App, hängt in der Leiste von ERPNext und öffnet die Seitenleiste mit dem Arbeitsbereich. Kein Ausdruck nennt Briefbote: Ein Geschäftsdokument trägt keinen Hinweis auf die Software, die es gedruckt hat; `briefbote/tests/test_about_files.py` prüft das an jedem Teil der Druckformate.
 
 ## Zusammenspiel mit anderen Apps
 

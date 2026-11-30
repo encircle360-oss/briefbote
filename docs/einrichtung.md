@@ -1,6 +1,6 @@
 # Einrichtung
 
-Nach der Installation steht in der Leiste von ERPNext der Eintrag „Geschäftspost“. Er öffnet den Arbeitsbereich mit den Einstellungen und den Belegen und Stammdaten, die die Druckformate lesen. Den Eintrag sehen Benutzer mit einer der Rollen Accounts User, Accounts Manager oder System Manager.
+Nach der Installation steht in der Leiste von ERPNext der Eintrag „Briefbote“. Er öffnet den Arbeitsbereich „Geschäftspost“ mit den Einstellungen und den Belegen und Stammdaten, die die Druckformate lesen. Den Eintrag sehen Benutzer mit einer der Rollen Accounts User, Accounts Manager oder System Manager.
 
 ## Einstellungen Geschäftspost
 
