@@ -217,7 +217,20 @@ class SidebarMenuTest(TestCase):
 		icons = Counter(item.get("icon") for item in self.rail)
 		self.assertEqual([icon for icon, count in icons.items() if count > 1], [])
 
-	def test_the_header_shows_the_icon_of_the_entry_geschaeftspost_on_the_rail_of_erpnext(self):
+	def test_the_rail_entry_opens_the_sidebar_of_the_module_under_the_name_of_the_app(self):
+		(entry,) = read_json(DOCK)["items"]
+		self.assertEqual(
+			{key: entry[key] for key in ("link_type", "link_to", "title", "hidden", "added")},
+			{
+				"link_type": "Sidebar",
+				"link_to": self.sidebar["name"],
+				"title": hooks.app_title,
+				"hidden": 0,
+				"added": 0,
+			},
+		)
+
+	def test_the_header_shows_the_icon_of_the_entry_briefbote_on_the_rail_of_erpnext(self):
 		"""The desk draws the icon of the dock's entry in the header of the sidebar and the Sidebar's own only
 		where that entry is missing (frappe.get_module_icon), so both are the same symbol of the app."""
 		(entry,) = read_json(DOCK)["items"]

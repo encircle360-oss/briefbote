@@ -11,10 +11,10 @@
    "icon": "briefbote-soft",
    "link_to": "Briefbote",
    "link_type": "Sidebar",
-   "title": "Geschäftspost"
+   "title": "Briefbote"
   }
  ],
- "modified": "2026-11-25 12:00:00.000000",
+ "modified": "2026-11-30 12:00:00.000000",
  "modified_by": "Administrator",
  "mount_on": "erpnext",
  "name": "briefbote",
