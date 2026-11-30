@@ -275,6 +275,18 @@ class SetupTest(IntegrationTestCase):
 			[finding for finding in setup.check(documents.COMPANY) if finding["message"] != foot], []
 		)
 
+	def test_the_site_of_the_proof_has_no_default_that_refuses_documents_of_its_doctype(self):
+		"""As docs/einrichtung.md sets a site up: Rechnung is the default of the Sales Invoice. Gutschrift prints only
+		a purchase invoice marked as self-billing, Zahlungsbestätigung only a submitted payment received from a
+		customer; each is chosen in the print dialog and is no default. The DocTypes keep whatever default ERPNext
+		gave them."""
+		self.assertEqual(frappe.get_meta("Sales Invoice").default_print_format, "Rechnung")
+		self.assertNotEqual(frappe.get_meta("Purchase Invoice").default_print_format, "Gutschrift")
+		self.assertNotIn(
+			frappe.get_meta("Payment Entry").default_print_format,
+			("Zahlungsbestätigung", "Quittung", "Zahlungsavis"),
+		)
+
 	def test_the_check_names_what_a_company_lacks(self):
 		frappe.local.lang = "de"
 		try:

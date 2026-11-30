@@ -13,6 +13,10 @@ Die Regeln stehen in `briefbote/sales/receipt.py`, das Lesen des Belegs in `brie
 
 Die Quellen sind das BGB in der Fassung von [gesetze-im-internet.de](https://www.gesetze-im-internet.de/), gelesen am 25.11.2026, und der UStAE im Stand vom 13.11.2026.
 
+## Drucken
+
+„Zahlungsbestätigung“ und „Quittung“ wählt man im Druckdialog eines gebuchten Zahlungseingangs eines Kunden. Keines der beiden ist das Standard-Druckformat des Payment Entry: Derselbe DocType hält auch Zahlungsausgänge, Umbuchungen und Zahlungen anderer Parteien, und jede davon druckte, wo ein Ausdruck ohne gewähltes Format entsteht, statt ihres Inhalts nur den Befund „Dieses Dokument bestätigt nichts:“ mit dem Satz „Bestätigt wird nur ein gebuchter Zahlungseingang eines Kunden; dieses Dokument bestätigt nichts.“ (`confirms` in `briefbote/sales/receipt.py`). Für einen Zahlungsausgang an einen Lieferanten wählt man [Zahlungsavis](zahlungsavis.md).
+
 ## Was eine Quittung ist
 
 „Der Gläubiger hat gegen Empfang der Leistung auf Verlangen ein schriftliches Empfangsbekenntnis (Quittung) zu erteilen.“ ([§ 368 Satz 1 BGB](https://www.gesetze-im-internet.de/bgb/__368.html)) Die Kosten trägt der Schuldner, wenn nichts anderes vereinbart ist ([§ 369 Abs. 1 BGB](https://www.gesetze-im-internet.de/bgb/__369.html)). „Der Überbringer einer Quittung gilt als ermächtigt, die Leistung zu empfangen, …“ ([§ 370 BGB](https://www.gesetze-im-internet.de/bgb/__370.html)): Eine Quittung, die vor der Zahlung im Umlauf ist, kann jemanden zum Kassieren ermächtigen. Briefbote bestätigt deshalb nur einen **gebuchten** Zahlungseingang eines **Kunden**; ein Entwurf oder ein stornierter Beleg trägt die Markierung „ENTWURF“ oder „STORNIERT“, und er wie eine Zahlung an einen Lieferanten druckt den Befund „Dieses Dokument bestätigt nichts“ und bestätigt nichts. Eine Zahlung an einen Lieferanten listet dazu weder Belege noch Summen; für sie gibt es das [Zahlungsavis](zahlungsavis.md).
