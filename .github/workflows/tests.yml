@@ -96,8 +96,8 @@ jobs:
         # the site without it.
         env:
           CI: 'Yes'
-          ERPNEXT_GERMANY_TAG: v16.2.2
-          ERPNEXT_GERMANY_COMMIT: 9df60071fe8fc8f65a0b927b5d095476f7882f36
+          ERPNEXT_GERMANY_TAG: v16.3.0
+          ERPNEXT_GERMANY_COMMIT: 4233b6f5cc7557a50bb7629e703febecbc6ed6e2
         run: |
           bench get-app erpnext --branch version-16
           bench get-app erpnext_germany https://github.com/alyf-de/erpnext_germany --branch "$ERPNEXT_GERMANY_TAG"
