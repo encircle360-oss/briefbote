@@ -1,4 +1,4 @@
-coverage==7.17.3
+coverage==7.17.5
 fonttools==4.68.0
 playwright==1.65.2
 pre-commit==4.7.0
