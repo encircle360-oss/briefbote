@@ -1,10 +1,12 @@
 <div align="center">
 
-<img src="briefbote/public/images/briefbote-logo.svg" alt="" width="88" height="88">
+<img src="docs/bilder/briefbote-bote.svg" alt="Der Briefbote: eine Botenfigur in Türkis mit Umhang, dem Zeichen von Briefbote auf der Brust und einem Geschäftsbrief mit Anschriftfeld in der Hand" width="200">
 
 # Briefbote
 
 **Druckformate für alle Geschäftsdokumente deutscher Unternehmen in ERPNext, nach DIN 5008 und mit den Angaben, die das Gesetz verlangt.**
+
+Bestandteil von [ERP-Germany](https://github.com/encircle360-oss/erp-germany), dem freien ERP für deutsche Unternehmen auf Basis von ERPNext.
 
 [![Tests](https://github.com/encircle360-oss/briefbote/actions/workflows/tests.yml/badge.svg)](https://github.com/encircle360-oss/briefbote/actions/workflows/tests.yml)
 [![Linters](https://github.com/encircle360-oss/briefbote/actions/workflows/linters.yml/badge.svg)](https://github.com/encircle360-oss/briefbote/actions/workflows/linters.yml)
@@ -206,7 +208,7 @@ Danach steht in der Leiste von ERPNext „Briefbote“; der Eintrag öffnet den 
 Briefbote setzt nur ERPNext voraus und ergänzt, was andere Apps für deutsche Unternehmen schon tun:
 
 - **[Steuerbote](https://github.com/encircle360-oss/steuerbote)** meldet die Steuern an ELSTER. Beide Apps kommen von denselben Maintainern und folgen denselben Regeln; die Rechnungen, die Briefbote druckt, sind die Belege, aus denen Steuerbote meldet.
-- **[erpnext_germanized](https://github.com/encircle360-oss/erpnext_germanized)** ist ein fertiges Container-Image mit ERPNext 16 und den gängigen deutschen Apps. Briefbote ist seit der Version 16.60.0-16 des Images darin enthalten.
+- **[ERP-Germany](https://github.com/encircle360-oss/erp-germany)** ist ein fertiges Container-Image mit ERPNext 16 und den gängigen deutschen Apps. Briefbote ist seit der Version 16.60.0-16 des Images darin enthalten.
 - **E-Rechnung:** Die elektronische Rechnung (XRechnung, ZUGFeRD) erzeugt eine eigene App wie eu_einvoice; sie bettet ihr XML auch in das PDF eines Druckformats von Briefbote ein. Briefbote gestaltet das Dokument, das ein Mensch liest.
 - **erpnext_germany:** Registerangaben des Unternehmens und den Grund einer Steuerbefreiung nimmt Briefbote von dort, wenn die App installiert ist. Für ihren Geschäftsbrief (Business Letter) bringt Briefbote dann das Druckformat [Geschäftsbrief](docs/geschaeftsbrief-format.md) mit, ohne die App vorauszusetzen. Was die Apps im Einzelnen tun, steht in der [Architektur](docs/architektur.md#zusammenspiel-mit-anderen-apps).
 
