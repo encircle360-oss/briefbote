@@ -15,7 +15,7 @@ Ein Druckformat ist fertig, wenn
 ## Stand
 
 - **Fundament:** App, Tests, CI, Regeln für Beiträge. Fertig.
-- **Version 0.1.0:** Rechnung und Gutschrift, Gestaltung, Leistungsnachweis und Einrichtung, im Image erpnext_germanized seit 16.60.0-16. Veröffentlicht.
+- **Version 0.1.0:** Rechnung und Gutschrift, Gestaltung, Leistungsnachweis und Einrichtung, im Image ERP-Germany seit 16.60.0-16. Veröffentlicht.
 - **Version 0.1.1:** „Drucken“ gibt das PDF des Generators, Logo jeder Form, Rücksendeangabe, die in das Fenster passt, Steuerzeilen mit Bemessungsgrundlage auch bei den deutschen Steuervorlagen, Befunde bei fehlenden Pflichtangaben, Entwurf und Storno auf jeder Seite markiert, eine rechte Kante und Spalten nach Inhalt. Veröffentlicht.
 - **Version 0.2.0:** Angebot, Auftragsbestätigung, Lieferschein, Zahlungserinnerung und Mahnung, Zahlungsbestätigung und Quittung, Bestellung; Basiszinssätze, Mahnstufen und Optionen des Lieferscheins in den Einstellungen. Veröffentlicht.
 - **Version 0.2.1:** neuer Fuß in festem Raster, Schlusstexte nie allein auf einer Seite, Summen von Mahnung und Zahlungsbestätigung unter ihren Spalten, ohne Bankkonto ein Befund statt der Bitte um Überweisung, Seitenleiste mit allen Belegen, „Einstellungen prüfen“ im Formular, Beispiele im README. Veröffentlicht.
