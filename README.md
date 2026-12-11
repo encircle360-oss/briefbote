@@ -19,6 +19,8 @@
 
 </div>
 
+<div align="center">
+
 <table width="820">
   <tr>
     <td align="center" valign="top" width="25%">
@@ -35,6 +37,8 @@
     </td>
   </tr>
 </table>
+
+</div>
 
 <sub>Alle Beispiele zeigen erfundene Daten. Weitere Druckformate unter [Beispiele](#beispiele).</sub>
 
