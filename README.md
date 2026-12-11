@@ -1,8 +1,50 @@
-# <img src="briefbote/public/images/briefbote-logo.svg" alt="" width="32" height="32"> Briefbote
+<div align="center">
+
+<img src="briefbote/public/images/briefbote-logo.svg" alt="" width="88" height="88">
+
+# Briefbote
+
+**Druckformate für alle Geschäftsdokumente deutscher Unternehmen in ERPNext, nach DIN 5008 und mit den Angaben, die das Gesetz verlangt.**
+
+[![Tests](https://github.com/encircle360-oss/briefbote/actions/workflows/tests.yml/badge.svg)](https://github.com/encircle360-oss/briefbote/actions/workflows/tests.yml)
+[![Linters](https://github.com/encircle360-oss/briefbote/actions/workflows/linters.yml/badge.svg)](https://github.com/encircle360-oss/briefbote/actions/workflows/linters.yml)
+[![Security](https://github.com/encircle360-oss/briefbote/actions/workflows/security.yml/badge.svg)](https://github.com/encircle360-oss/briefbote/actions/workflows/security.yml)
+[![Release](https://img.shields.io/github/v/release/encircle360-oss/briefbote?label=Release&color=blue)](https://github.com/encircle360-oss/briefbote/releases/latest)
+[![Letzter Commit](https://img.shields.io/github/last-commit/encircle360-oss/briefbote?label=Letzter%20Commit)](https://github.com/encircle360-oss/briefbote/commits/main)
+[![Lizenz](https://img.shields.io/github/license/encircle360-oss/briefbote?label=Lizenz)](LICENSE)
+[![ERPNext 16](https://img.shields.io/badge/ERPNext-16-0089FF)](https://github.com/frappe/erpnext)
+[![Matrix](https://img.shields.io/badge/Matrix-Chat%20beitreten-0dbd8b?logo=matrix&logoColor=white)](https://matrix.to/#/#oss:encircle360.com)
+
+[Beispiele](#beispiele) · [Stand](#stand) · [Installation](#installation) · [Dokumentation](#dokumentation) · [Community](#mitwirken-und-community)
+
+</div>
+
+<div align="center">
+
+<table width="820">
+  <tr>
+    <td align="center" valign="top" width="25%">
+      <a href="docs/bilder/beispiele/rechnung.png"><img src="docs/bilder/beispiele/rechnung.png" width="195" alt="Rechnung RE-2026-0117 an die Kunde Muster AG mit Logo, Rücksendeangabe, Anschriftfeld und Informationsblock mit Bestellung, Leistungszeitraum und USt-IdNr., vier Positionen zu 19 % und 7 %, Nettobetrag, Umsatzsteuer je Satz und Gesamtbetrag, Zahlungsaufforderung mit Fälligkeit und 2 % Skonto, im Fuß Anschrift, Kontakt, Register und Geschäftsführung, USt-IdNr. und Bankverbindung"></a><br><sub>Rechnung</sub>
+    </td>
+    <td align="center" valign="top" width="25%">
+      <a href="docs/bilder/beispiele/angebot.png"><img src="docs/bilder/beispiele/angebot.png" width="195" alt="Angebot AN-2026-0001 mit Gültigkeit im Informationsblock, vier Positionen, darunter eine Alternativposition ohne Betrag im Gesamtbetrag, Umsatzsteuer zu 19 % und 7 %, Zahlungsbedingungen, Annahmefrist und Hinweis auf die Geschäftsbedingungen"></a><br><sub>Angebot</sub>
+    </td>
+    <td align="center" valign="top" width="25%">
+      <a href="docs/bilder/beispiele/mahnung.png"><img src="docs/bilder/beispiele/mahnung.png" width="195" alt="Mahnung MZ-2026-0002 mit Zahlungsfrist, drei offenen Rechnungen mit Datum, Fälligkeit, Betrag, Bezahltem, Offenem und Tagen seit Fälligkeit, Verzugszinsen nach § 288 BGB, Pauschale und Gesamtbetrag, darunter die Bankverbindung"></a><br><sub>Mahnung</sub>
+    </td>
+    <td align="center" valign="top" width="25%">
+      <a href="docs/bilder/beispiele/lieferschein.png"><img src="docs/bilder/beispiele/lieferschein.png" width="195" alt="Lieferschein LS-2026-0001 an den Wareneingang des Kunden mit Lieferdatum, Bestellung und Auftrag, drei Positionen mit Seriennummern und Chargen, ohne Preise, Gesamtgewicht und Feldern für Datum, Unterschrift und Name bei Empfang der Ware"></a><br><sub>Lieferschein</sub>
+    </td>
+  </tr>
+</table>
+
+</div>
+
+<sub>Alle Beispiele zeigen erfundene Daten. Weitere Druckformate unter [Beispiele](#beispiele).</sub>
+
+> **Status: in Entwicklung, noch nicht einsatzfähig.** Die Wortlaute der Pflichthinweise warten auf die Prüfung durch eine Steuerberatung. Was es schon gibt, steht unter [Stand](#stand).
 
 Druckformate für alle Geschäftsdokumente deutscher Unternehmen in ERPNext, nach DIN 5008 und mit den Angaben, die das Gesetz verlangt: vom Angebot über Auftragsbestätigung, Lieferschein, Rechnung, Rechnungskorrektur, Gutschrift, Zahlungserinnerung und Mahnung bis zur Anfrage und Bestellung, dazu Leistungsnachweise, Kontoauszüge, Belege und der freie Geschäftsbrief. Ziel ist alles, was ein deutsches Unternehmen aus ERPNext druckt oder versendet, in einem Gestaltungssystem: Briefe mit Anschriftfeld für den Fensterumschlag, Informationsblock und Pflichtangaben im Fuß, und Listen mit Positionstabellen über viele Seiten.
-
-> **Status: in Entwicklung, noch nicht einsatzfähig.** Version 0.3.3 bringt die Druckformate [Rechnung](docs/rechnung.md) (Rechnung, Rechnungskorrektur, Stornorechnung und kaufmännische Gutschrift aus der Ausgangsrechnung), [Gutschrift](docs/gutschrift.md) (Gutschrift im Gutschriftsverfahren aus der Eingangsrechnung), [Leistungsnachweis](docs/leistungsnachweis.md) (die Stunden einer Rechnung aus ihren Stundenzetteln), [Angebot](docs/angebot.md), [Auftragsbestätigung](docs/auftragsbestaetigung.md), [Lieferschein](docs/lieferschein.md), [Zahlungserinnerung und Mahnung](docs/mahnung.md) mit Verzugszinsen und Pauschale nur, wo sie rechtmäßig sind, [Zahlungsbestätigung und Quittung](docs/zahlungsbestaetigung.md) und [Bestellung](docs/bestellung.md), neu den [Geschäftsbrief](docs/geschaeftsbrief-format.md) für den Business Letter von erpnext_germany, die Schlussrechnung mit [Anzahlungsrechnung](docs/anzahlungsrechnung.md) und [Proforma-Rechnung](docs/proforma-rechnung.md), das [Zahlungsavis](docs/zahlungsavis.md), [Anfrage](docs/anfrage.md), [Lieferantenrücksendung](docs/lieferantenruecksendung.md) und [Packliste](docs/packliste.md), dazu das Gestaltungssystem nach DIN 5008 mit der Gestaltung je Unternehmen und die Einrichtung ohne Oberfläche. „Drucken“ in der Druckansicht druckt dasselbe PDF wie „PDF“; Entwürfe und stornierte Belege tragen auf jeder Seite ihr Wasserzeichen, und ein Beleg, dem eine Pflichtangabe fehlt, sagt oben, was fehlt. Die Wortlaute der Pflichthinweise warten auf die Prüfung durch eine Steuerberatung (siehe „Offen für die fachliche Prüfung“ in der Dokumentation [Rechnung](docs/rechnung.md#offen-für-die-fachliche-prüfung) und auf der Seite jedes Druckformats). Für Mahnungen empfiehlt sich die Einrichtung [Mahnarten ohne Zinsen und Gebühr](docs/mahnung.md#empfohlene-einrichtung-mahnarten-ohne-zinsen-und-gebühr). Die übrigen Dokumente folgen in der Reihenfolge der [Roadmap](docs/roadmap.md); welche es geben soll, zählt der [Katalog](docs/katalog.md) auf.
 
 ## Was Briefbote macht
 
@@ -139,6 +181,10 @@ Die Beispiele druckt die CI aus den erfundenen Daten ihres Nachweises (Beispiel 
     </td>
   </tr>
 </table>
+
+## Stand
+
+**Status: in Entwicklung, noch nicht einsatzfähig.** Version 0.3.3 bringt die Druckformate [Rechnung](docs/rechnung.md) (Rechnung, Rechnungskorrektur, Stornorechnung und kaufmännische Gutschrift aus der Ausgangsrechnung), [Gutschrift](docs/gutschrift.md) (Gutschrift im Gutschriftsverfahren aus der Eingangsrechnung), [Leistungsnachweis](docs/leistungsnachweis.md) (die Stunden einer Rechnung aus ihren Stundenzetteln), [Angebot](docs/angebot.md), [Auftragsbestätigung](docs/auftragsbestaetigung.md), [Lieferschein](docs/lieferschein.md), [Zahlungserinnerung und Mahnung](docs/mahnung.md) mit Verzugszinsen und Pauschale nur, wo sie rechtmäßig sind, [Zahlungsbestätigung und Quittung](docs/zahlungsbestaetigung.md) und [Bestellung](docs/bestellung.md), neu den [Geschäftsbrief](docs/geschaeftsbrief-format.md) für den Business Letter von erpnext_germany, die Schlussrechnung mit [Anzahlungsrechnung](docs/anzahlungsrechnung.md) und [Proforma-Rechnung](docs/proforma-rechnung.md), das [Zahlungsavis](docs/zahlungsavis.md), [Anfrage](docs/anfrage.md), [Lieferantenrücksendung](docs/lieferantenruecksendung.md) und [Packliste](docs/packliste.md), dazu das Gestaltungssystem nach DIN 5008 mit der Gestaltung je Unternehmen und die Einrichtung ohne Oberfläche. „Drucken“ in der Druckansicht druckt dasselbe PDF wie „PDF“; Entwürfe und stornierte Belege tragen auf jeder Seite ihr Wasserzeichen, und ein Beleg, dem eine Pflichtangabe fehlt, sagt oben, was fehlt. Die Wortlaute der Pflichthinweise warten auf die Prüfung durch eine Steuerberatung (siehe „Offen für die fachliche Prüfung“ in der Dokumentation [Rechnung](docs/rechnung.md#offen-für-die-fachliche-prüfung) und auf der Seite jedes Druckformats). Für Mahnungen empfiehlt sich die Einrichtung [Mahnarten ohne Zinsen und Gebühr](docs/mahnung.md#empfohlene-einrichtung-mahnarten-ohne-zinsen-und-gebühr). Die übrigen Dokumente folgen in der Reihenfolge der [Roadmap](docs/roadmap.md); welche es geben soll, zählt der [Katalog](docs/katalog.md) auf.
 
 ## Voraussetzungen
 
