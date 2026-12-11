@@ -1,7 +1,7 @@
-"""Über Briefbote: who makes Briefbote and where its source, documentation, issues and disclaimer are, the block at the
-bottom of the workspace Geschäftspost. The block loads nothing from another site; its links open in a new tab and tell
-their target nothing of the site. Nothing of it reaches a printout: a business document carries no hint of the
-software that printed it."""
+"""Über Briefbote: who makes Briefbote and where its source, documentation, issues, community chat and disclaimer
+are, the block at the bottom of the workspace Geschäftspost. The block loads nothing from another site; its links open
+in a new tab and tell their target nothing of the site. Nothing of it reaches a printout: a business document carries
+no hint of the software that printed it."""
 
 from collections.abc import Callable
 from html import escape
@@ -14,10 +14,12 @@ BLOCK = "Über Briefbote"
 REPOSITORY = "https://github.com/encircle360-oss/briefbote"
 LOGO = "/assets/briefbote/images/briefbote-logo.svg"
 SERVICES = "https://encircle360.com/?ref=briefbote"
+COMMUNITY = "https://matrix.to/#/#oss:encircle360.com"
 LINKS = (
 	("Source Code", REPOSITORY),
 	("Documentation", f"{REPOSITORY}/tree/main/docs"),
 	("Report a Problem", f"{REPOSITORY}/issues"),
+	("Community (Matrix)", COMMUNITY),
 	("Disclaimer", f"{REPOSITORY}/blob/main/docs/haftungsausschluss.md"),
 )
 TITLE = "About Briefbote"

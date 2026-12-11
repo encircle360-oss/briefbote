@@ -30,6 +30,7 @@ LINKS = [
 	("Quelltext", REPOSITORY),
 	("Dokumentation", f"{REPOSITORY}/tree/main/docs"),
 	("Fehler melden", f"{REPOSITORY}/issues"),
+	("Community (Matrix)", "https://matrix.to/#/#oss:encircle360.com"),
 	("Haftungsausschluss", f"{REPOSITORY}/blob/main/docs/haftungsausschluss.md"),
 	("encircle360.com", "https://encircle360.com/?ref=briefbote"),
 ]
