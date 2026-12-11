@@ -146,7 +146,7 @@ Der Arbeitsbereich „Geschäftspost“ führt zu den Einstellungen, zur Liste j
 
 ## Zusammenspiel mit anderen Apps
 
-Briefbote setzt nur ERPNext voraus und nutzt andere Apps, wenn sie da sind. Was die verbreiteten Apps für deutsche Unternehmen beim Drucken tun, steht im Code ihrer Releases, die erpnext_germanized bündelt:
+Briefbote setzt nur ERPNext voraus und nutzt andere Apps, wenn sie da sind. Was die verbreiteten Apps für deutsche Unternehmen beim Drucken tun, steht im Code ihrer Releases, die ERP-Germany bündelt:
 
 - **ERPNext 16** bringt für die Belege des Verkaufs und Einkaufs Builder-Formate in vier Varianten ohne deutsche Pflichtangaben, siehe [Katalog](katalog.md), und eine deutsche Adressvorlage. Briefbote ersetzt diese Formate für deutsche Unternehmen; es ändert keine von ihnen.
 - **erpnext_germany** (16.3.0) bringt keine Druckformate. Es gibt Unternehmen, Kunden und Lieferanten Felder für das Handelsregister (Registerart, Registernummer, Registergericht) und Angebot, Auftrag und Ausgangsrechnung das Feld `tax_exemption_reason` aus der Steuervorlage. Briefbote liest beide, wenn sie da sind: die Registerfelder des Unternehmens, wenn die Einstellungen keine haben, den Grund der Steuerbefreiung, wenn der Steuerfall keinen nennt. erpnext_germany bringt auch die DocTypes Business Letter und Business Letter Template ohne Druckformat; Briefbote druckt den Business Letter mit dem [Geschäftsbrief](geschaeftsbrief-format.md), den es nur auf einer Site mit erpnext_germany anlegt (`briefbote/briefbote/optional/`).
