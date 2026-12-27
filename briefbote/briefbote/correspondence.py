@@ -16,7 +16,14 @@ import frappe
 from frappe import _
 from frappe.utils import formatdate, strip_html
 
-from briefbote.briefbote.printing import BREAKS, briefbote_letter, company_particulars, settings, t
+from briefbote.briefbote.printing import (
+	BREAKS,
+	briefbote_letter,
+	company_particulars,
+	file_content,
+	settings,
+	t,
+)
 from briefbote.correspondence import body, letter
 from briefbote.layout import letter as letters
 
@@ -84,22 +91,16 @@ def briefbote_business_letter_frame(doc, no_letterhead=0) -> dict:
 	return frame
 
 
-def image(source: str) -> str | None:
-	"""An image of the text as a data URL: a data URL as it is, a file of the site read from disk, nothing else."""
+def image(source: str, doc) -> str | None:
+	"""An image of the text of the letter as a data URL: a data URL as it is, a file of the site read from disk where
+	it is public or attached to the letter, nothing else. An image pasted into the editor is saved as a private File
+	attached to the letter (extract_images_from_html in frappe/core/doctype/file/utils.py), its address with ?fid=."""
 	if source.startswith("data:"):
 		return source
 	path = source.split("?", 1)[0]
 	if not path.startswith(FILES):
 		return None
-	name = frappe.db.get_value("File", {"file_url": path}, "name")
-	if not name:
-		return None
-	try:
-		content = frappe.get_doc("File", name).get_content()
-	except frappe.DoesNotExistError, OSError:
-		return None
-	if isinstance(content, str):
-		content = content.encode("utf-8")
+	content = file_content(path, doc.doctype, doc.name)
 	kind = mimetypes.guess_type(path)[0] or ""
 	return f"data:{kind};base64,{base64.b64encode(content).decode('ascii')}" if content else None
 
@@ -123,7 +124,7 @@ def briefbote_business_letter(doc) -> dict:
 	particulars = company_particulars(company, settings(company)) if company else None
 	home = particulars.country if particulars else ""
 	lines, postal = recipient(doc, home)
-	text = body.render(doc.get("content_preview"), image)
+	text = body.render(doc.get("content_preview"), lambda source: image(source, doc))
 	email = ""
 	if doc.get("employee"):
 		email = frappe.db.get_value("Employee", doc.employee, "company_email") or ""
