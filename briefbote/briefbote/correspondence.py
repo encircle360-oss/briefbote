@@ -96,16 +96,50 @@ def briefbote_business_letter_frame(doc, no_letterhead=0) -> dict:
 	return frame
 
 
+def _stored_company(doc) -> str:
+	"""The company the letter is saved with; the frame of the letter fills a missing one with the default company."""
+	stored = frappe.db.get_value(doc.doctype, doc.name, "company", as_dict=True) if doc.name else None
+	return (stored.company if stored else doc.get("company")) or ""
+
+
+def _template(doc) -> tuple[str, str] | None:
+	"""The template the letter names in its link field template, as DocType and name."""
+	field = doc.meta.get_field("template")
+	if not (field and field.fieldtype == "Link" and field.options and doc.get("template")):
+		return None
+	return field.options, doc.template
+
+
+def _carries(doc):
+	"""Which attachments an image of the text of the letter may come from: the letter itself; the template it names,
+	whose text with the addresses of its images goes into the letter as it is (get_template of the Business Letter
+	of erpnext_germany); another letter of its company, since a duplicated or amended letter keeps the addresses of
+	the files of the letter it was copied from."""
+	template = _template(doc)
+	company = _stored_company(doc)
+
+	def carries(doctype: str, name: str) -> bool:
+		if (doctype, name) in ((doc.doctype, doc.name), template):
+			return True
+		if doctype != doc.doctype:
+			return False
+		other = frappe.db.get_value(doctype, name, "company", as_dict=True)
+		return other is not None and (other.company or "") == company
+
+	return carries
+
+
 def image(source: str, doc) -> str | None:
 	"""An image of the text of the letter as a data URL: a data URL as it is, a file of the site read from disk where
-	it is public or attached to the letter, nothing else. An image pasted into the editor is saved as a private File
-	attached to the letter (extract_images_from_html in frappe/core/doctype/file/utils.py), its address with ?fid=."""
+	it is public or attached to a document the letter may draw on (_carries), nothing else. An image pasted into the
+	editor is saved as a private File attached to the document of the editor (extract_images_from_html in
+	frappe/core/doctype/file/utils.py), its address with ?fid=."""
 	if source.startswith("data:"):
 		return source
 	path = source.split("?", 1)[0]
 	if not path.startswith(FILES):
 		return None
-	content = file_content(path, doc.doctype, doc.name)
+	content = file_content(path, _carries(doc))
 	kind = mimetypes.guess_type(path)[0] or ""
 	return f"data:{kind};base64,{base64.b64encode(content).decode('ascii')}" if content else None
 

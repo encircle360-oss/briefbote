@@ -8,6 +8,7 @@ import base64
 import html
 import mimetypes
 import re
+from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
 from functools import cache
@@ -22,6 +23,8 @@ from briefbote.invoice import advances, completeness, document, self_billing, ta
 from briefbote.layout import columns, din5008, letter, logo, medium, status, theme
 
 SETTINGS = "Business Document Settings"
+# Whether a printed document may embed a private file attached to the document of this DocType and name.
+type Attachment = Callable[[str, str], bool]
 FONTS = Path(__file__).resolve().parents[1] / "public" / "fonts"
 FONT_FAMILY = "Inter Tabular"
 BLANK_PAPER = "Blank paper"
@@ -130,25 +133,31 @@ def company_particulars(company: str, config) -> letter.Company:
 	)
 
 
-def _embeddable_file(url: str, doctype: str, name: str) -> str | None:
-	"""The File of url whose content a printout of the document may embed: a public file, or a file attached to the
-	document. Frappe attaches an existing private file only for a user who may read it
-	(File.validate_private_file_access), so the attachment shows that the document may carry the file. Who prints
-	does not count: printouts are also made by users without rights on the document and by background jobs. Several
-	Files may share one url, each attached to another document; any of them may be the one that qualifies."""
+def _embeddable_file(url: str, carries: Attachment) -> str | None:
+	"""The File of url whose content a printout may embed: a public file, or a file attached to a document that
+	carries says the printed document may draw on. Frappe attaches an existing private file only for a user who may
+	read it (File.validate_private_file_access), so the attachment shows that the document may carry the file. Who
+	prints does not count: printouts are also made by users without rights on the document and by background jobs.
+	Several Files may share one url, each attached to another document; any of them may be the one that qualifies."""
 	if url.startswith("/files/"):
 		public = frappe.db.get_value("File", {"file_url": url, "is_private": 0}, "name")
 		if public:
 			return public
-	return frappe.db.get_value(
-		"File", {"file_url": url, "attached_to_doctype": doctype, "attached_to_name": name}, "name"
+	attached = frappe.get_all(
+		"File",
+		filters={"file_url": url, "attached_to_name": ("is", "set")},
+		fields=["name", "attached_to_doctype", "attached_to_name"],
+		order_by="creation",
+	)
+	return next(
+		(row.name for row in attached if carries(row.attached_to_doctype or "", row.attached_to_name)), None
 	)
 
 
-def file_content(url: str, doctype: str, name: str) -> bytes:
-	"""The content of a file of the site that a printout of the document may embed, or nothing where it may not or
+def file_content(url: str, carries: Attachment) -> bytes:
+	"""The content of a file of the site that a printout may embed (_embeddable_file), or nothing where it may not or
 	where the file cannot be read."""
-	found = _embeddable_file(url, doctype, name)
+	found = _embeddable_file(url, carries)
 	if not found:
 		return b""
 	try:
@@ -162,7 +171,7 @@ def file_content(url: str, doctype: str, name: str) -> bytes:
 
 def _logo_content(url: str | None, company: str) -> bytes:
 	"""The file of the logo in the settings of the company, or nothing where it cannot be read."""
-	return file_content(url, SETTINGS, company) if url else b""
+	return file_content(url, lambda doctype, name: (doctype, name) == (SETTINGS, company)) if url else b""
 
 
 def logo_proportions(url: str | None, company: str) -> logo.Size | None:
