@@ -112,3 +112,59 @@ class DateBreakTest(TestCase):
 			)
 		]
 		self.assertEqual(grid.date_breaks(pages), [])
+
+
+class AsWideAsTest(TestCase):
+	"""A font may set a single glyph for letters that follow one another; the text of the PDF still reads the
+	letters, but the word is narrower than they are."""
+
+	def test_a_word_as_wide_as_its_letters_is_none(self):
+		self.assertEqual(
+			grid.as_wide_as([page([word("USt-IdNr.:", 150, 270, 12.6)])], "USt-IdNr.:", 12.0), []
+		)
+
+	def test_a_word_narrower_than_its_letters_is_found_on_its_page(self):
+		pages = [page([word("USt-IdNr.:", 150, 270, 12.6)]), page([word("USt-IdNr.:", 150, 270, 9.7)])]
+		problems = grid.as_wide_as(pages, "USt-IdNr.:", 12.0)
+		self.assertEqual(len(problems), 1)
+		self.assertIn("Seite 2", problems[0])
+		self.assertIn("„USt-IdNr.:“", problems[0])
+		self.assertIn("9.7 mm", problems[0])
+
+	def test_a_printout_without_the_word_proves_nothing_and_says_so(self):
+		problems = grid.as_wide_as([page([word("USt-Id.:", 150, 270, 9.7)])], "USt-IdNr.:", 12.0)
+		self.assertEqual(problems, ["„USt-IdNr.:“ steht nirgends"])
+
+
+class PatchesTest(TestCase):
+	"""The letter paper of the proof carries dark patches at places of its own (briefbote/tests/paper_files.py)."""
+
+	def image(self, *places: tuple[int, int], grey: int = 51) -> Raster:
+		"""A sheet of 20 by 20 millimetres, a pixel to the millimetre, with a patch of 3 millimetres at each place."""
+		pixels = bytearray([255] * 400)
+		for left, top in places:
+			for y in range(top, top + 3):
+				pixels[y * 20 + left : y * 20 + left + 3] = bytes([grey] * 3)
+		return Raster(20, 20, 25.4, bytes(pixels))
+
+	def test_every_patch_at_its_place_and_none_elsewhere_is_none(self):
+		self.assertEqual(grid.patches(self.image((2, 2), (15, 10)), ((2, 2), (15, 10)), ((2, 10),), 3), [])
+
+	def test_a_missing_patch_is_named_with_its_place(self):
+		problems = grid.patches(self.image((2, 2)), ((2, 2), (15, 10)), (), 3)
+		self.assertEqual(problems, ["kein Fleck des Briefpapiers bei 15 mm von links, 10 mm von oben"])
+
+	def test_a_patch_of_the_other_image_is_named_with_its_place(self):
+		problems = grid.patches(self.image((2, 2), (2, 10)), ((2, 2),), ((2, 10),), 3)
+		self.assertEqual(problems, ["Fleck eines anderen Briefpapiers bei 2 mm von links, 10 mm von oben"])
+
+	def test_a_pale_patch_is_neither(self):
+		"""An image that shines through another one, or that a generator paints too light, is found both ways."""
+		pale = self.image((2, 2), grey=200)
+		self.assertEqual(len(grid.patches(pale, ((2, 2),), (), 3)), 1)
+		self.assertEqual(len(grid.patches(pale, (), ((2, 2),), 3)), 1)
+
+	def test_the_middle_of_a_patch_is_judged_not_its_edge(self):
+		shifted = self.image((3, 2))
+		self.assertEqual(grid.patches(shifted, ((2, 2),), (), 3), [])
+		self.assertEqual(len(grid.patches(shifted, (), ((2, 2),), 3)), 1)

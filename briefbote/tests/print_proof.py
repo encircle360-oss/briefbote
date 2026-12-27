@@ -29,9 +29,11 @@ from frappe.utils.pdf import get_pdf
 
 from briefbote.briefbote import printing
 from briefbote.invoice import taxes
-from briefbote.layout import din5008, letter, logo, theme
+from briefbote.layout import din5008, letter, logo, metrics, theme
+from briefbote.layout import paper as stationery
 from briefbote.proof import grid, raster
 from briefbote.proof import pages as checks
+from briefbote.tests import font_files, paper_files
 from briefbote.tests import print_documents as documents
 
 LANGUAGE = "de"
@@ -392,6 +394,65 @@ CASES = (
 		("Rechnung RE-2026-0102", RATE_19, "Umsatzsteuer 7 % auf", "Leistungspaket 40"),
 		variant="form-a",
 		settings={"letter_form": "A"},
+	),
+	# The letter paper of a company as an image: a scan behind the first page, a drawing behind the following ones,
+	# with the footer of the app; for pre-printed paper without the images; one image behind every page, without the
+	# footer of the app and without the marks; and under the mark of a draft and of a cancelled document.
+	Case(
+		"RE-2026-0102",
+		(2, 8),
+		"Gesamtbetrag",
+		("Rechnung RE-2026-0102", RATE_19, "Umsatzsteuer 7 % auf", "Leistungspaket 40"),
+		papers=("eigenes-papier", "briefpapier"),
+		variant="briefpapier-bild",
+		settings=documents.LETTER_PAPER,
+	),
+	Case(
+		"RE-2026-0102",
+		(2, 8),
+		"Gesamtbetrag",
+		("Rechnung RE-2026-0102", RATE_19, "Umsatzsteuer 7 % auf", "Leistungspaket 40"),
+		particulars=(),
+		variant="briefpapier-ein-bild",
+		settings=documents.LETTER_PAPER | {"paper_following": "", "paper_footer": 0, "print_fold_marks": 0},
+	),
+	Case(
+		"RE-2026-0101",
+		(1, 1),
+		"Gesamtbetrag",
+		(RATE_19,),
+		variant="briefpapier-bild",
+		settings=documents.LETTER_PAPER,
+	),
+	*(
+		Case(
+			"RE-2026-0102",
+			(2, 8),
+			"Gesamtbetrag",
+			("Rechnung RE-2026-0102",),
+			variant=f"briefpapier-bild-{name}",
+			settings=documents.LETTER_PAPER,
+			docstatus=docstatus,
+		)
+		for name, docstatus in (("entwurf", 0), ("storniert", 2))
+	),
+	# The font of a company from its files: other widths for the columns and the lines, on several pages.
+	Case(
+		"RE-2026-0102",
+		(2, 8),
+		"Gesamtbetrag",
+		("Rechnung RE-2026-0102", RATE_19, "Umsatzsteuer 7 % auf", "Leistungspaket 40"),
+		papers=("eigenes-papier", "briefpapier"),
+		variant="schrift",
+		settings=documents.COMPANY_FONT,
+	),
+	Case(
+		"RE-2026-0101",
+		(1, 1),
+		"Gesamtbetrag",
+		(RATE_19,),
+		variant="schrift",
+		settings=documents.COMPANY_FONT,
 	),
 	Case(
 		"RE-2026-0102",
@@ -908,7 +969,12 @@ def proof(out: Path, stem: str, doc, case: Case, paper: str, engine: str) -> tup
 	(out / f"{stem}.bbox.html").write_text(words.stdout, encoding="utf-8")
 	pages = checks.read_bbox(words.stdout)
 	problems = checks.check(checks.without_mark(pages), expectations(doc, case, own_paper))
-	problems += fonts(path, theme.embeds(printing.settings(doc.company).get("font")))
+	problems += fonts(
+		path,
+		theme.embeds(printing.settings(doc.company).get("font")),
+		own_font(printing.settings(doc.company)),
+	)
+	problems += letters_kept(pages, doc.company) if own_paper else []
 	problems += hours_billed(doc)
 	frame = printing.briefbote_letter(doc, 0 if own_paper else 1)
 	config = printing.settings(doc.company)
@@ -929,6 +995,7 @@ def proof(out: Path, stem: str, doc, case: Case, paper: str, engine: str) -> tup
 	problems += foot_problems(feet, max((lines for _name, lines in needed), default=FOOT_LINES))
 	FEET.append((path.stem, own_paper and bool(frame["footer"]), feet))
 	problems += marks_on_every_page(path, len(pages), fold_marks(frame))
+	problems += paper_behind_every_page(path, len(pages), config, own_paper, case.docstatus is None)
 	if case.docstatus is not None:
 		# wkhtmltopdf repeats no fixed element: there the mark across stands on the first page, the framed mark in the
 		# foot and the word in the page line on every page.
@@ -937,7 +1004,7 @@ def proof(out: Path, stem: str, doc, case: Case, paper: str, engine: str) -> tup
 		)
 		problems += mark_painted(path, pages if engine == "chrome" else pages[:1])
 		problems += [f"PDF/A: {problem}" for problem in marked_as_pdfa(path, case, engine)]
-	if own_paper and config.logo:
+	if frame["own_paper"] and config.logo:
 		problems += logo_painted(path, frame["form"], config)
 	return problems, len(pages)
 
@@ -1101,6 +1168,83 @@ def marks_on_every_page(path: Path, count: int, tops: tuple[float, ...]) -> list
 		]
 		if raster.painted(image, TYPE_AREA) is None:
 			problems.append(f"Seite {number}: im Textbereich ist nichts zu sehen")
+	return problems
+
+
+# The strip right of the text and the foot that holds the patches of the letter paper of the proof.
+PAPER_STRIP = raster.Area(paper_files.LEFT - 1.5, 0, din5008.PAGE[0], din5008.PAGE[1])
+PAPER_TOLERANCE = 0.6
+# How far from its place a patch may stand, in millimetres: less than an image drifts on the third page where a
+# generator repeats it at a height that is a pixel off the height of its pages.
+PAPER_SHIFT = 0.4
+
+
+def paper_behind_every_page(path: Path, count: int, config, own_paper: bool, unmarked: bool) -> list[str]:
+	"""Where the settings choose the letter paper image of the proof, the first page carries the patches of its
+	first image and none of the other, in the top margin, beside the text, low on the page and in the zone of the
+	foot, and every later page those of the image of the following pages; with one image every page carries its
+	patches. A printout for pre-printed paper carries none. Every patch stands at its place, on the last page as on
+	the first, and nothing else is painted in the strip of the patches, as a part of an image at a wrong place
+	would be, unless the mark of a draft or a cancelled document runs across it. Measured on each page rendered as an image (briefbote/tests/paper_files.py); that the text stays visible
+	over the image is the check of the marks."""
+	if not stationery.chosen(config.stationery):
+		return []
+	places = {
+		documents.PAPER_FIRST: paper_files.FIRST_PAGE,
+		documents.PAPER_FOLLOWING: paper_files.FOLLOWING_PAGES,
+	}
+	# The files are those of the proof and can be used: a printout on own paper that carries no image has lost them
+	# and is a problem, not another case.
+	first = places.get(config.paper_first, ()) if own_paper else ()
+	following = places.get(config.paper_following, first) if own_paper else ()
+	every = {*paper_files.FIRST_PAGE, *paper_files.FOLLOWING_PAGES}
+	pdftoppm = shutil.which("pdftoppm") or "pdftoppm"
+	problems = []
+	for number in range(1, count + 1):
+		root = path.parent / f"{path.stem}-paper-{number}"
+		subprocess.run(  # noqa: S603 - Poppler on a PDF this run wrote
+			[
+				pdftoppm,
+				"-r",
+				str(RASTER_DPI),
+				"-gray",
+				"-f",
+				str(number),
+				"-l",
+				str(number),
+				"-singlefile",
+				str(path),
+				str(root),
+			],
+			capture_output=True,
+			check=True,
+			timeout=TOOL_SECONDS,
+		)
+		pgm = path.parent / f"{root.name}.pgm"
+		image = raster.read_pgm(pgm.read_bytes(), RASTER_DPI)
+		pgm.unlink()
+		inked = first if number == 1 else following
+		problems += [
+			f"Seite {number}: {problem}"
+			for problem in grid.patches(image, inked, sorted(every - set(inked)), paper_files.PATCH)
+		]
+		# The zone of the foot hangs at the bottom edge of the page, which the Chromium-based generator makes a
+		# fraction of a millimetre higher than the sheet.
+		surplus = image.height / RASTER_DPI * raster.INCH_MM - din5008.PAGE[1]
+		tops = tuple(
+			top + (surplus if top > din5008.PAGE[1] - printing.FOOTER_ZONE else 0) for _left, top in inked
+		)
+		problems += [
+			f"Seite {number}: der Fleck des Briefpapiers von {top:.1f} mm von oben steht bei {band[0]:.1f} mm"
+			for top in (tops if unmarked else ())
+			for band in raster.bands(image, PAPER_STRIP)
+			if PAPER_SHIFT < abs(band[0] - top) <= paper_files.PATCH
+		]
+		_missing, stray = raster.strokes(image, PAPER_STRIP, tops, PAPER_TOLERANCE)
+		problems += [
+			f"Seite {number}: Farbe am rechten Rand bei {top:.1f} mm, wo das Briefpapier nichts zeigt"
+			for top in (stray if unmarked else ())
+		]
 	return problems
 
 
@@ -1297,9 +1441,17 @@ def hours_billed(doc) -> list[str]:
 	)
 
 
-def fonts(path: Path, embedded: bool) -> list[str]:
+def own_font(config) -> str:
+	"""The start of the names of the company font of the proof in a PDF, empty where these settings choose another
+	font. Where they choose the font of the company, its files are those of the proof and can be used: a printout
+	that falls back to Inter has lost them and is a problem, not another case."""
+	return f"{font_files.FAMILY.replace(' ', '')}-" if config.get("font") == theme.COMPANY else ""
+
+
+def fonts(path: Path, embedded: bool, own: str = "") -> list[str]:
 	"""The PDF sets its text in the embedded Inter and in no font of the system, or, where the theme of the company
-	asks for the font of the system, in no Inter."""
+	asks for the font of the system, in no Inter, or, where it asks for the font of the company, in that font alone:
+	the font of the proof has every character Inter has."""
 	pdffonts = shutil.which("pdffonts") or "pdffonts"
 	listed = subprocess.run(  # noqa: S603 - Poppler on a PDF this run wrote
 		[pdffonts, str(path)], capture_output=True, text=True, check=True, timeout=TOOL_SECONDS
@@ -1309,8 +1461,24 @@ def fonts(path: Path, embedded: bool) -> list[str]:
 		return [
 			f"Schrift {name} statt der Schrift des Systems" for name in names if name.startswith("Inter-")
 		]
-	others = [name for name in names if not name.startswith("Inter-")]
-	return [f"Schrift {name} statt Inter" for name in others] if others or not names else []
+	expected, called = (own, "der Schrift des Unternehmens") if own else ("Inter-", "Inter")
+	others = [name for name in names if not name.startswith(expected)]
+	return [f"Schrift {name} statt {called}" for name in others] if others or not names else []
+
+
+# A word of the foot the company font of the proof would set narrower: its ligature sets a single dot for „Nr.“
+# (briefbote/tests/font_files.py). The text of the PDF does not show it, the Chromium-based generator keeps the letters
+# there; the width does. The generators set a word within a few percent of its advance widths.
+LIGATED = "USt-IdNr.:"
+LIGATED_LEAST = 0.92
+
+
+def letters_kept(pages, company: str) -> list[str]:
+	"""With the font of the company, the foot sets „Nr.“ in its letters, as wide as the font makes them."""
+	if not own_font(printing.settings(company)):
+		return []
+	width = float(metrics.width(LIGATED, letter.FOOT_SIZE) / metrics.RESERVE)
+	return grid.as_wide_as(pages, LIGATED, width * LIGATED_LEAST)
 
 
 class RenderTimeout(BaseException):

@@ -38,6 +38,55 @@ class FontTest(TestCase):
 		self.assertTrue(theme.embeds(theme.EMBEDDED))
 		self.assertFalse(theme.embeds(theme.SYSTEM))
 
+	def test_the_font_of_the_company_comes_before_inter_which_prints_what_it_lacks(self):
+		stack = theme.font_stack(theme.COMPANY, usable=True)
+		self.assertEqual(stack, f'"{theme.COMPANY_FAMILY}", "Inter Tabular", {theme.SYSTEM_STACK}')
+		self.assertTrue(theme.embeds(theme.COMPANY))
+		self.assertTrue(theme.company_font(theme.COMPANY, usable=True))
+
+	def test_a_company_font_that_cannot_be_used_gives_way_to_inter(self):
+		self.assertEqual(theme.font_stack(theme.COMPANY, usable=False), theme.font_stack(theme.EMBEDDED))
+		self.assertFalse(theme.company_font(theme.COMPANY, usable=False))
+		self.assertTrue(theme.embeds(theme.COMPANY))
+
+	def test_files_of_a_font_count_only_where_the_company_font_is_chosen(self):
+		for font in (theme.EMBEDDED, theme.SYSTEM, None, "Comic Sans"):
+			with self.subTest(font=font):
+				self.assertFalse(theme.company_font(font, usable=True))
+				self.assertEqual(theme.font_stack(font, usable=True), theme.font_stack(font))
+
+	def test_the_name_of_the_family_is_the_app_s_own_so_that_no_file_names_css(self):
+		self.assertRegex(theme.COMPANY_FAMILY, r"^[A-Za-z ]+$")
+
+	def test_the_name_of_the_family_gives_no_hint_of_the_software_that_printed(self):
+		"""A business document carries no hint of the app (briefbote/tests/test_about_files.py), and the name of the
+		family stands in the stylesheet of every printout."""
+		self.assertNotRegex(theme.COMPANY_FAMILY, r"(?i)briefbote|encircle360")
+
+	def test_a_company_font_prints_without_the_features_that_replace_letters(self):
+		"""A font may print „№“ for „Nr.“ through a ligature; the Chromium-based generator applies liga, clig, calt
+		and rlig unasked, measured with Chromium 156. wkhtmltopdf 0.12.6.1 applies liga where the text is rendered for
+		legibility, which the stylesheet of Frappe asks for in the foot of a page and no property but text-rendering
+		takes back."""
+		rules = theme.font_features(theme.COMPANY, usable=True)
+		self.assertIn("text-rendering: optimizeSpeed;", rules)
+		self.assertIn("font-variant-ligatures: none;", rules)
+		for feature in ("liga", "clig", "dlig", "hlig", "calt", "rlig"):
+			with self.subTest(feature=feature):
+				self.assertIn(f'"{feature}" 0', rules)
+		self.assertNotIn("kern", rules)
+		self.assertNotIn("ccmp", rules)
+
+	def test_inter_and_the_system_font_keep_their_rules(self):
+		for font, usable in (
+			(theme.EMBEDDED, True),
+			(theme.SYSTEM, True),
+			(None, True),
+			(theme.COMPANY, False),
+		):
+			with self.subTest(font=font):
+				self.assertEqual(theme.font_features(font, usable=usable), "")
+
 
 class TextColourTest(TestCase):
 	"""Small text in the accent colour stays readable: WCAG 2.2 asks for a contrast of 4.5:1 against the paper."""

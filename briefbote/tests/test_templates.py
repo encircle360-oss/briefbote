@@ -4,8 +4,9 @@ The Chromium-based generator opens a page of its own for a running head, an elem
 in Frappe 16.60.2 adds the header-spacing of the print CSS to its height as a string, which fails
 (frappe/utils/pdf_generator/browser.py, set right in 16.61.0). Briefbote's stylesheet sets header-spacing, so a
 printout for that generator has no such head: the letterhead stands on the first page, the running line in the
-foot. Only wkhtmltopdf gets a running head, which carries the fold and punch marks to every page
-(briefbote/layout/medium.py); test_printing.py renders both.
+foot. Only wkhtmltopdf gets a running head, which carries the fold and punch marks to every page and, of a letter
+paper image, the top margin (briefbote/layout/medium.py, paper.py); test_printing.py and
+test_letter_paper_printing.py render both.
 """
 
 from pathlib import Path
@@ -17,11 +18,13 @@ TEMPLATES = [*(APP / "templates").rglob("*.html"), *(APP / "briefbote" / "print_
 
 HEAD = 'id="header-html"'
 # The one running head, for wkhtmltopdf alone.
-MARKS_HEAD = '{%- if letter.fold_marks and letter.page_marks == "running_head" %}\n<div id="header-html"'
+MARKS_HEAD = (
+	'{%- if (letter.fold_marks or paper) and letter.page_marks == "running_head" %}\n<div id="header-html"'
+)
 
 
 class TemplatesTest(TestCase):
-	def test_only_the_marks_for_wkhtmltopdf_give_a_printout_a_running_head(self):
+	def test_only_the_marks_and_the_letter_paper_for_wkhtmltopdf_give_a_printout_a_running_head(self):
 		self.assertTrue(TEMPLATES)
 		heads = {
 			path.name: path.read_text(encoding="utf-8")

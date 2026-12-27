@@ -6,8 +6,12 @@
 	in the way of the printout (page_marks in briefbote/layout/medium.py): elements fixed to the page for the
 	Chromium-based generator and the print of a browser, the running head for wkhtmltopdf, which it paints on every
 	page and from which they reach down into the page; neither takes part in the layout. The screen shows them on the
-	first page only, as does /printview until the browser prints it. The print format sets letter and information, a
-	list of label and value, before it includes the part.
+	first page only, as does /printview until the browser prints it. The letter paper of a company as an image
+	(letter.paper, briefbote/layout/paper.py) lies behind every page in the same ways: fixed to the page, with the
+	image of the first page over it on the first page, or for wkhtmltopdf its top margin in the running head, where
+	a script of one line tells the first page from the others, and the area of the text as a background of the
+	document (style.html); the zone of the foot is the part of footer.html. The print format sets letter and
+	information, a list of label and value, before it includes the part.
 -#}
 {%- macro marks(letter) %}
 	{%- for mark in letter.form.fold_marks %}
@@ -15,7 +19,21 @@
 	{%- endfor %}
 	<div class="bb-mark bb-punch" style="top: {{ letter.punch_mark - letter.top }}mm;"></div>
 {%- endmacro %}
+{#- The running head and the running foot of wkhtmltopdf are documents of their own with the stylesheet of the
+	printout: each says that it is a part, so that it does not paint the background of the document, and, where
+	the following pages have an image of their own, whether its page is a later one. wkhtmltopdf gives the number
+	of the page in the address of each. The foot does the same (footer.html). -#}
+{%- macro paper_part(paper, part, script) %}
+	<div class="bb-paper-{{ part }}{{ ' bb-paper-first' if paper.distinct else '' }}"><img src="{{ paper.first }}" alt=""></div>
+	{%- if paper.distinct %}
+	<div class="bb-paper-{{ part }} bb-paper-following"><img src="{{ paper.following }}" alt=""></div>
+	{%- endif %}
+	{%- if script %}
+	<script>document.documentElement.className += " bb-paper-part"{% if paper.distinct %} + (/[?&]page=1(&|$)/.test(window.location.search) ? "" : " bb-paper-later"){% endif %};</script>
+	{%- endif %}
+{%- endmacro %}
 {%- set form = letter.form -%}
+{%- set paper = letter.paper -%}
 {%- set subject_top = form.address.top + form.address.height + 8.46 -%}
 <div class="bb-first" style="height: {{ subject_top - letter.top }}mm;">
 	{%- if letter.own_paper %}
@@ -54,10 +72,23 @@
 	{{- marks(letter) }}
 	{%- endif %}
 </div>
-{%- if letter.fold_marks and letter.page_marks == "running_head" %}
+{%- if paper and letter.page_marks == "fixed" %}
+<div class="bb-paper-fixed"><img src="{{ paper.following }}" alt=""></div>
+{%- endif %}
+{%- if paper and (paper.distinct or letter.page_marks == "first_page" or letter.medium == "browser") %}
+<div class="bb-paper-page"><img src="{{ paper.first }}" alt=""></div>
+{%- endif %}
+{%- if (letter.fold_marks or paper) and letter.page_marks == "running_head" %}
 <div id="header-html" class="visible-pdf">
+	{%- if paper %}
+	<div class="bb-paper-margin">
+		{{- paper_part(paper, "top", true) }}
+	</div>
+	{%- endif %}
 	<div class="bb-running-marks">
+		{%- if letter.fold_marks %}
 		{{- marks(letter) }}
+		{%- endif %}
 	</div>
 </div>
 {%- elif letter.fold_marks and letter.page_marks == "fixed" %}

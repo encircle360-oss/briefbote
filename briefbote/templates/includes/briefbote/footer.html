@@ -7,8 +7,27 @@
 	comes loose can be put back. On pre-printed paper the blocks stay empty and the page line keeps its place. The
 	spans page and topage are the ones the generators fill in. The print format sets letter and running_title before
 	it includes the part; the preview in the browser hides the foot (visible-pdf).
+
+	On a letter paper image (letter.paper, briefbote/layout/paper.py) the foot of a PDF is as high as its zone and
+	holds the part of the image that lies there, below its text: the image of the first page on the first page, that
+	of the following pages on the others. The Chromium-based generator prints the foot of every page as a copy of
+	the first in one document, where the copies follow the first; wkhtmltopdf loads the foot once for each page,
+	where a script of one line reads the number of the page. For wkhtmltopdf a block after the foot ends the
+	document at the end of its last page, so that the background of the document reaches that far (style.html).
 -#}
+{%- set paper = letter.paper if letter.medium == "pdf" else {} -%}
 <div id="footer-html" class="visible-pdf">
+	{%- if paper %}
+	<div class="bb-paper-zone">
+	<div class="bb-paper-foot{{ ' bb-paper-first' if paper.distinct else '' }}"><img src="{{ paper.first }}" alt=""></div>
+	{%- if paper.distinct %}
+	<div class="bb-paper-foot bb-paper-following"><img src="{{ paper.following }}" alt=""></div>
+	{%- endif %}
+	{%- if letter.page_marks == "running_head" %}
+	{#- As in the running head (first_page.html): this document is a part, and its page a later one or not. -#}
+	<script>document.documentElement.className += " bb-paper-part"{% if paper.distinct %} + (/[?&]page=1(&|$)/.test(window.location.search) ? "" : " bb-paper-later"){% endif %};</script>
+	{%- endif %}
+	{%- endif %}
 	<div class="bb-foot">
 		<div class="bb-foot-blocks{{ ' bb-foot-ruled' if letter.footer else '' }}">
 			{%- if letter.footer %}
@@ -35,4 +54,10 @@
 			</tr>
 		</table>
 	</div>
+	{%- if paper %}
+	</div>
+	{%- endif %}
 </div>
+{%- if paper and letter.page_marks == "running_head" %}
+<div class="bb-paper-end"></div>
+{%- endif %}

@@ -3,7 +3,8 @@
 Each column of figures, units and short labels takes the width of its widest cell, its head included, and the
 padding of its cells; the column of the descriptions takes the rest of the width of the text. The totals below the
 table start with the column of the quantity where their labels fit in one line, else further left. The widths are
-measured in the regular weight of Inter (briefbote/layout/metrics.py) with a reserve for the semibold weight.
+measured in the font of the printout (briefbote/layout/metrics.py), a semibold cell in its bold weight or, for
+Inter, in the regular weight with a reserve.
 """
 
 from collections.abc import Iterable
@@ -12,7 +13,6 @@ from decimal import ROUND_CEILING, Decimal
 
 from briefbote.layout import metrics
 
-SEMIBOLD = Decimal("1.06")
 STEP = Decimal("0.5")
 
 
@@ -26,7 +26,7 @@ class Cell:
 def need(cells: Iterable[Cell]) -> Decimal:
 	"""The width the widest cell needs in millimetres, rounded up to half a millimetre."""
 	widest = max(
-		(metrics.width(cell.text, cell.size) * (SEMIBOLD if cell.semibold else 1) for cell in cells),
+		(metrics.width(cell.text, cell.size, cell.semibold) for cell in cells),
 		default=Decimal(0),
 	)
 	return (widest / STEP).to_integral_value(rounding=ROUND_CEILING) * STEP

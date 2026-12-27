@@ -19,6 +19,15 @@ class ColumnsTest(TestCase):
 	def test_a_semibold_cell_needs_more_room(self):
 		self.assertGreater(columns.need([Cell("Betrag", HEAD, True)]), columns.need([Cell("Betrag", HEAD)]))
 
+	def test_a_semibold_cell_of_a_company_font_is_measured_with_its_bold_weight(self):
+		self.addCleanup(metrics.use, None)
+		metrics.use(metrics.Face(1000, {"1": 500}), metrics.Face(1000, {"1": 1000}))
+		self.assertEqual(
+			columns.need([Cell("1", HEAD, True)]),
+			metrics.width("1", HEAD, bold=True).quantize(D("0.5"), "ROUND_CEILING"),
+		)
+		self.assertGreater(columns.need([Cell("1", HEAD, True)]), columns.need([Cell("1", HEAD)]) * D("1.5"))
+
 	def test_an_empty_column_needs_nothing(self):
 		self.assertEqual(columns.need([]), 0)
 

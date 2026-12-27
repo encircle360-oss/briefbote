@@ -8,7 +8,7 @@ import re
 from itertools import pairwise
 
 from briefbote.proof.pages import MM, Page, Word, lines, text_of
-from briefbote.proof.raster import INCH_MM, Area, Raster
+from briefbote.proof.raster import INCH_MM, PAPER, Area, Raster
 
 # A date as the printouts set it, 20.11.2026; and the words that introduce one.
 DATE = re.compile(r"\d{2}\.\d{2}\.\d{4}")
@@ -88,3 +88,46 @@ def darkest(raster: Raster, within: Area) -> int:
 def above(word: Word, height: float) -> Area:
 	"""The band of the given height in millimetres right above a word and as wide as it."""
 	return Area(word.x0 / MM, word.y0 / MM - height, word.x1 / MM, word.y0 / MM)
+
+
+def as_wide_as(pages: list[Page], text: str, least: float) -> list[str]:
+	"""Every word that reads as the text is at least so many millimetres wide, and one is there. A font that sets a
+	ligature for letters of the word keeps the letters in the text of the PDF and sets the word narrower."""
+	found = [
+		(number, word)
+		for number, page in enumerate(pages, start=1)
+		for word in page.words
+		if word.text == text
+	]
+	if not found:
+		return [f"„{text}“ steht nirgends"]
+	return [
+		f"Seite {number}: „{text}“ ist {(word.x1 - word.x0) / MM:.1f} mm breit statt mindestens {least:.1f} mm, "
+		+ "die Schrift setzt eine Ligatur"
+		for number, word in found
+		if (word.x1 - word.x0) / MM < least
+	]
+
+
+# A patch of a letter paper image is darker than INKED; where there is none, the page is lighter than PAPER.
+INKED = 128
+
+
+def patches(raster: Raster, inked, blank, side: float) -> list[str]:
+	"""Each place of inked, left and top in millimetres from the corner of the sheet, carries a dark patch of the
+	side in millimetres, and each place of blank carries none. The middle third of a patch is judged: a generator
+	blurs its edge and may set it a fraction of a millimetre off."""
+
+	def darkness(left: float, top: float) -> int:
+		return darkest(raster, Area(left + side / 3, top + side / 3, left + 2 * side / 3, top + 2 * side / 3))
+
+	missing = [
+		f"kein Fleck des Briefpapiers bei {left:g} mm von links, {top:g} mm von oben"
+		for left, top in inked
+		if darkness(left, top) >= INKED
+	]
+	return missing + [
+		f"Fleck eines anderen Briefpapiers bei {left:g} mm von links, {top:g} mm von oben"
+		for left, top in blank
+		if darkness(left, top) < PAPER
+	]
