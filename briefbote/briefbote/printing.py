@@ -1,7 +1,8 @@
 """What the print formats read beyond the fields of their document: the settings of the company, its particulars,
 the address of the recipient, the fonts and the logo, and for an invoice its kind, notices and totals. The print
 formats call these as Jinja methods (hooks.py); the rules live in the pure modules under briefbote/layout and
-briefbote/invoice. Nothing here loads anything over the network: the fonts and the logo come from disk as data URLs.
+briefbote/invoice. Nothing here loads anything over the network: the fonts, also those of a company, and the logo
+come from disk as data URLs.
 """
 
 import base64
@@ -10,7 +11,7 @@ import mimetypes
 import re
 from datetime import date
 from decimal import Decimal
-from functools import cache
+from functools import cache, lru_cache
 from pathlib import Path
 
 import frappe
@@ -19,7 +20,7 @@ from frappe.contacts.doctype.address.address import get_default_address
 from frappe.utils import cint, flt, formatdate, getdate, strip_html
 
 from briefbote.invoice import advances, completeness, document, self_billing, taxes
-from briefbote.layout import columns, din5008, letter, logo, medium, status, theme
+from briefbote.layout import columns, din5008, font, letter, logo, medium, metrics, status, theme
 
 SETTINGS = "Business Document Settings"
 FONTS = Path(__file__).resolve().parents[1] / "public" / "fonts"
@@ -68,10 +69,70 @@ def font_faces() -> str:
 
 
 def settings(company: str):
-	"""The Einstellungen Geschäftspost of the company, or empty ones with the defaults of the DocType."""
+	"""The Einstellungen Geschäftspost of the company, or empty ones with the defaults of the DocType. Whatever is
+	measured after reading them is measured in the font they choose (measure_in_font)."""
 	if frappe.db.exists(SETTINGS, company):
-		return frappe.get_cached_doc(SETTINGS, company)
-	return frappe.new_doc(SETTINGS, company=company)
+		config = frappe.get_cached_doc(SETTINGS, company)
+	else:
+		config = frappe.new_doc(SETTINGS, company=company)
+	measure_in_font(config)
+	return config
+
+
+# The files of the font of a company in the settings, by the weight their @font-face rule gives them: the
+# stylesheet sets bold text at 600 (style.html).
+COMPANY_FONT_FILES = {"font_regular": 400, "font_bold": 600}
+
+
+@lru_cache(maxsize=8)
+def _judged(content: bytes) -> font.Judged:
+	"""A file of a font as briefbote/layout/font.py judges it, kept for the files last printed with."""
+	return font.judge(content)
+
+
+def company_font_files(config) -> tuple[tuple[bytes, font.Judged], ...]:
+	"""The files of the font of the company, regular then bold, each with its content and as the app judges it;
+	none where the settings choose another font."""
+	if config.get("font") != theme.COMPANY:
+		return ()
+	contents = [_file_content(config.get(field)) for field in COMPANY_FONT_FILES]
+	return tuple((content, _judged(content)) for content in contents)
+
+
+def company_font(config) -> tuple[tuple[bytes, font.Judged], ...]:
+	"""The files of the font of the company where the printouts use it: chosen, and both files usable."""
+	files = company_font_files(config)
+	return files if files and all(judged.usable for _content, judged in files) else ()
+
+
+def measure_in_font(config) -> None:
+	"""Measure the lines of the printouts of these settings in their font from now on: the font of the company by
+	the widths of its files, any other by those of Inter (briefbote/layout/metrics.py)."""
+	files = company_font(config)
+	metrics.use(
+		*(metrics.Face(judged.font.units_per_em, judged.font.advances) for _content, judged in files)
+		if files
+		else (None,)
+	)
+
+
+@lru_cache(maxsize=8)
+def _face(content: bytes, weight: int, postscript: bool) -> str:
+	kind, form = ("otf", "opentype") if postscript else ("ttf", "truetype")
+	data = base64.b64encode(content).decode("ascii")
+	return (
+		f'@font-face {{ font-family: "{theme.COMPANY_FAMILY}"; font-style: normal; font-weight: {weight}; '
+		f'src:  url(data:font/{kind};base64,{data}) format("{form}"); }}'
+	)
+
+
+def company_font_faces(config) -> str:
+	"""The @font-face rules of the font of the company, its files embedded as data like those of Inter
+	(font_faces); the family name is the app's own, and of the file only its data reaches the stylesheet."""
+	return "\n".join(
+		_face(content, weight, judged.font.postscript)
+		for (content, judged), weight in zip(company_font(config), COMPANY_FONT_FILES.values(), strict=False)
+	)
 
 
 def _lines(text: str | None) -> tuple[str, ...]:
@@ -127,8 +188,8 @@ def company_particulars(company: str, config) -> letter.Company:
 	)
 
 
-def _logo_content(url: str | None) -> bytes:
-	"""The file of the logo from the files of the site, or nothing where it cannot be read."""
+def _file_content(url: str | None) -> bytes:
+	"""A file of the settings, a logo or a font, from the files of the site, or nothing where it cannot be read."""
 	if not url:
 		return b""
 	name = frappe.db.get_value("File", {"file_url": url}, "name")
@@ -145,13 +206,13 @@ def _logo_content(url: str | None) -> bytes:
 
 def logo_proportions(url: str | None) -> logo.Size | None:
 	"""Width and height of the logo in its own units, or None where it cannot be read or has no size."""
-	return logo.size(_logo_content(url))
+	return logo.size(_file_content(url))
 
 
 def _logo(url: str | None, height: float) -> dict:
 	"""The logo as a data URL with the width and height it prints at, in millimetres; empty where it cannot be read or
 	has no size, so that the letterhead shows the name of the company (briefbote/layout/logo.py)."""
-	content = _logo_content(url)
+	content = _file_content(url)
 	proportions = logo.size(content)
 	if not proportions:
 		return {}
@@ -204,6 +265,8 @@ def briefbote_letter(doc, no_letterhead=0) -> dict:
 	bottom = BOTTOM_MARGIN.get(generator, FOOTER_ZONE)
 	request = getattr(frappe.local, "request", None)
 	way = medium.medium(request.path if request else None)
+	own_faces = company_font_faces(config)
+	own_font = bool(own_faces)
 	return {
 		"form": form,
 		"medium": way,
@@ -224,8 +287,11 @@ def briefbote_letter(doc, no_letterhead=0) -> dict:
 		"logo_side": theme.logo_side(config.get("logo_position")),
 		"accent": theme.colour(config.get("accent_color")),
 		"accent_text": theme.text_colour(theme.colour(config.get("accent_color"))),
-		"font_stack": theme.font_stack(config.get("font")),
-		"fonts": font_faces() if theme.embeds(config.get("font")) else "",
+		"font_stack": theme.font_stack(config.get("font"), own_font),
+		"font_features": theme.font_features(config.get("font"), own_font),
+		"fonts": "\n".join(
+			part for part in (own_faces, font_faces() if theme.embeds(config.get("font")) else "") if part
+		),
 		"footer": footer,
 		"punch_mark": din5008.PUNCH_MARK,
 		**status_marks(doc),

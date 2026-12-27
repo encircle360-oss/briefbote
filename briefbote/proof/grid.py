@@ -88,3 +88,22 @@ def darkest(raster: Raster, within: Area) -> int:
 def above(word: Word, height: float) -> Area:
 	"""The band of the given height in millimetres right above a word and as wide as it."""
 	return Area(word.x0 / MM, word.y0 / MM - height, word.x1 / MM, word.y0 / MM)
+
+
+def as_wide_as(pages: list[Page], text: str, least: float) -> list[str]:
+	"""Every word that reads as the text is at least so many millimetres wide, and one is there. A font that sets a
+	ligature for letters of the word keeps the letters in the text of the PDF and sets the word narrower."""
+	found = [
+		(number, word)
+		for number, page in enumerate(pages, start=1)
+		for word in page.words
+		if word.text == text
+	]
+	if not found:
+		return [f"„{text}“ steht nirgends"]
+	return [
+		f"Seite {number}: „{text}“ ist {(word.x1 - word.x0) / MM:.1f} mm breit statt mindestens {least:.1f} mm, "
+		+ "die Schrift setzt eine Ligatur"
+		for number, word in found
+		if (word.x1 - word.x0) / MM < least
+	]

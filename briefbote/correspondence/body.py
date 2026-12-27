@@ -22,6 +22,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
+from briefbote.layout import metrics
+
 type Resolver = Callable[[str], str | None]
 
 # Elements dropped with all they hold: they carry code, styles or embedded content, never text of the letter.
@@ -115,11 +117,17 @@ MOST_SPAN = 20
 SPACES = re.compile(r"[ \t\n\r\f]+")
 # A line of bold text this long or shorter reads as a heading.
 HEADING_LENGTH = 60
-# About as many characters as a line of the text holds: 175 mm of Inter at 9.5 pt.
+# About as many characters as a line of the text holds: 175 mm of Inter at 9.5 pt; of a font of the company as many
+# as its widths allow (metrics.characters).
 CHARACTERS_PER_LINE = 95
 # The closing of a letter and the lines before it that stay on one page, in lines of text.
 CLOSING_LINES = 8
 KEEP = '<div class="bb-keep">{0}</div>'
+
+
+def _lines(text: str) -> int:
+	"""About as many lines as the text takes in the font of the printout."""
+	return max(1, math.ceil(len(text) / max(metrics.characters(CHARACTERS_PER_LINE), 1)))
 
 
 @dataclass
@@ -346,7 +354,7 @@ class _Writer:
 		kind = "paragraph"
 		if re.fullmatch(r"<strong>(?:(?!</strong>).)*</strong>", markup) and len(text) <= HEADING_LENGTH:
 			kind = "heading"
-		lines = max(1, math.ceil(len(text) / CHARACTERS_PER_LINE))
+		lines = _lines(text)
 		self.add(kind, f"<p{self.classes(node, indent)}>{markup}</p>", text, lines)
 
 	def heading(self, node: Node) -> None:
@@ -389,7 +397,7 @@ class _Writer:
 				f'<div class="bb-li bb-level-{level}"><span class="bb-li-mark">{mark}</span>{markup}</div>'
 			)
 		text = " ".join(_plain(markup) for _kind, _level, markup in found)
-		lines = sum(max(1, math.ceil(len(_plain(markup)) / CHARACTERS_PER_LINE)) for _k, _l, markup in found)
+		lines = sum(_lines(_plain(markup)) for _k, _l, markup in found)
 		self.add("list", f'<div class="bb-list">{"".join(rows)}</div>', text, lines)
 
 	def cell(self, node: Node) -> str:

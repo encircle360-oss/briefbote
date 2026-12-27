@@ -55,6 +55,7 @@ def _company(company: str) -> checks.Company:
 	if not frappe.db.exists(SETTINGS, company):
 		return checks.Company(name=company, has_settings=False)
 	config = frappe.get_doc(SETTINGS, company)
+	printing.measure_in_font(config)
 	tax_id = frappe.db.get_value("Company", company, "tax_id")
 	mapped_sales = {row.taxes_and_charges for row in config.tax_cases}
 	mapped_purchase = {row.purchase_taxes_and_charges for row in config.purchase_tax_cases}
@@ -74,6 +75,12 @@ def _company(company: str) -> checks.Company:
 		logo_readable=not config.logo or bool(printing.logo_proportions(config.logo)),
 		return_address_fits=not config.print_return_address or letter.return_address(particulars).fits,
 		foot_overflows=_foot_overflows(particulars),
+		font_files=tuple(
+			(_(config.meta.get_label(field)), judged)
+			for field, (_content, judged) in zip(
+				printing.COMPANY_FONT_FILES, printing.company_font_files(config), strict=False
+			)
+		),
 		advance_invoices=bool(cint(frappe.db.get_single_value("Selling Settings", "enable_proforma_invoice")))
 		and bool(frappe.db.exists("Print Format", {"name": printing.ADVANCE_FORMAT, "disabled": 0})),
 		unmapped_sales=tuple(

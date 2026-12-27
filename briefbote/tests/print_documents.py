@@ -21,6 +21,7 @@ import frappe
 
 from briefbote.invoice.document import Case
 from briefbote.invoice.self_billing import PurchaseCase
+from briefbote.tests import font_files
 
 COMPANY = "Beispiel GmbH"
 ABBR = "BSP"
@@ -93,6 +94,10 @@ LOGOS = {
 	"/files/briefbote-proof-logo-wide.jpg": base64.b64decode(JPEG_300_60),
 	"/files/briefbote-proof-logo-tall.png": png(60, 120),
 }
+# The font of a company (briefbote/tests/font_files.py), as private files: a font is licensed, not published.
+FONT_REGULAR = "/private/files/briefbote-proof-font-regular.ttf"
+FONT_BOLD = "/private/files/briefbote-proof-font-bold.ttf"
+COMPANY_FONT = {"font": "Company font", "font_regular": FONT_REGULAR, "font_bold": FONT_BOLD}
 GERMAN_REGIONAL_SETTINGS = {
 	"date_format": "dd.mm.yyyy",
 	"time_format": "HH:mm",
@@ -671,6 +676,7 @@ def run() -> None:
 		LONG_COMPANY, "Industriestraße 123, Gebäude C", "12355", "Musterstadt-Nord", "+49 30 5550123", ""
 	)
 	make_logo()
+	make_fonts()
 	# The logo of the company, without which ERPNext asks for it in the print view of the desk.
 	for company in (COMPANY, SMALL_COMPANY):
 		frappe.db.set_value("Company", company, "company_logo", LOGO)
@@ -785,6 +791,31 @@ def make_logo() -> None:
 				"is_private": 0,
 			}
 		).insert(ignore_permissions=True)
+
+
+def make_file(url: str, content: bytes) -> None:
+	"""A file of the site at the address, private where the address says so. Frappe gives a file another name where
+	the folder of the site holds one of its name without a File; the settings of the proof would then point at
+	nothing, so that is an error here."""
+	if frappe.db.exists("File", {"file_url": url}):
+		return
+	file = frappe.get_doc(
+		{
+			"doctype": "File",
+			"file_name": url.rsplit("/", 1)[1],
+			"content": content,
+			"is_private": int(url.startswith("/private/")),
+		}
+	).insert(ignore_permissions=True)
+	if file.file_url != url:
+		raise ValueError(
+			f"{url}: the site holds a file of this name without a File, remove it ({file.file_url})"
+		)
+
+
+def make_fonts() -> None:
+	make_file(FONT_REGULAR, font_files.company("Regular"))
+	make_file(FONT_BOLD, font_files.company("Bold"))
 
 
 def make_templates() -> None:

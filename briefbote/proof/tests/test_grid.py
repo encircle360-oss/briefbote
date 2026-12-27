@@ -112,3 +112,25 @@ class DateBreakTest(TestCase):
 			)
 		]
 		self.assertEqual(grid.date_breaks(pages), [])
+
+
+class AsWideAsTest(TestCase):
+	"""A font may set a single glyph for letters that follow one another; the text of the PDF still reads the
+	letters, but the word is narrower than they are."""
+
+	def test_a_word_as_wide_as_its_letters_is_none(self):
+		self.assertEqual(
+			grid.as_wide_as([page([word("USt-IdNr.:", 150, 270, 12.6)])], "USt-IdNr.:", 12.0), []
+		)
+
+	def test_a_word_narrower_than_its_letters_is_found_on_its_page(self):
+		pages = [page([word("USt-IdNr.:", 150, 270, 12.6)]), page([word("USt-IdNr.:", 150, 270, 9.7)])]
+		problems = grid.as_wide_as(pages, "USt-IdNr.:", 12.0)
+		self.assertEqual(len(problems), 1)
+		self.assertIn("Seite 2", problems[0])
+		self.assertIn("„USt-IdNr.:“", problems[0])
+		self.assertIn("9.7 mm", problems[0])
+
+	def test_a_printout_without_the_word_proves_nothing_and_says_so(self):
+		problems = grid.as_wide_as([page([word("USt-Id.:", 150, 270, 9.7)])], "USt-IdNr.:", 12.0)
+		self.assertEqual(problems, ["„USt-IdNr.:“ steht nirgends"])

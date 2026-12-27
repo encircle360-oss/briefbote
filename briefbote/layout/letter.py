@@ -23,7 +23,8 @@ type Translate = Callable[[str], str]
 
 # The Anschriftzone of DIN 5008 holds six lines.
 ADDRESS_LINES = 6
-# About as many characters as a line of the address zone holds at 10 pt, 80 mm wide.
+# About as many characters of Inter as a line of the address zone holds at 10 pt, 80 mm wide; of a font of the
+# company as many as its widths allow (metrics.characters).
 CHARACTERS_PER_LINE = 36
 
 
@@ -131,7 +132,8 @@ def address_lines(party: Party, home_country: str, translate: Translate) -> list
 def dense(lines: list[str]) -> bool:
 	"""Whether the address, wrapped at 10 pt, would run beyond the six lines of its zone, so that the print format
 	sets it smaller."""
-	return sum(max(1, -(-len(line) // CHARACTERS_PER_LINE)) for line in lines) > ADDRESS_LINES
+	room = max(metrics.characters(CHARACTERS_PER_LINE), 1)
+	return sum(max(1, -(-len(line) // room)) for line in lines) > ADDRESS_LINES
 
 
 def iban(number: str) -> str:
@@ -151,7 +153,7 @@ IBAN_SLACK = Decimal(1)
 
 
 def _foot_width(text: str) -> Decimal:
-	"""The width of a line of the foot by the advance widths of Inter: both PDF generators set the foot at these
+	"""The width of a line of the foot by the advance widths of its font: both PDF generators set the foot at these
 	widths, as the lines of the printouts of the proof measure, and the proof checks every foot against the lines
 	this width predicts."""
 	return metrics.width(text, FOOT_SIZE) / metrics.RESERVE

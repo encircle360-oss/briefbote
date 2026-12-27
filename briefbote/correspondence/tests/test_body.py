@@ -484,3 +484,15 @@ class ClosingHeadingTest(TestCase):
 			'<div class="bb-keep"><div class="bb-heading">Ablauf</div>\n<p class="bb-blank"></p>\n<p>', found
 		)
 		self.assertEqual(found.count("bb-keep"), 1)
+
+
+class CompanyFontTest(TestCase):
+	def test_a_wider_font_of_the_company_gives_a_paragraph_more_lines(self):
+		from briefbote.layout import metrics
+
+		self.addCleanup(metrics.use, None)
+		content = f"<p>{TWO_LINES}</p><ul><li>{TWO_LINES}</li></ul>"
+		self.assertEqual([block.lines for block in body.blocks(content, lambda source: "")], [2, 2])
+		units, advances = metrics._table()
+		metrics.use(metrics.Face(units, {char: advance * 2 for char, advance in advances.items()}))
+		self.assertEqual([block.lines for block in body.blocks(content, lambda source: "")], [3, 3])

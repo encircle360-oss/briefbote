@@ -1,7 +1,9 @@
 {#-
 	The one stylesheet of the print formats of Briefbote: A4 portrait, the text 25 mm from the left and 10 mm from the
 	right edge, where the information block of DIN 5008 ends, so that logo, information block, table and footer share
-	one right edge (briefbote/layout/din5008.py), the font Inter embedded from the app, black on white with grey rules. Classes of their own
+	one right edge (briefbote/layout/din5008.py), the font Inter embedded from the app or the font of the company
+	embedded from its files, without the features that replace letters (briefbote/layout/theme.py), black on white
+	with grey rules. Classes of their own
 	under .bb, since Frappe's print stylesheet styles bare elements and classes. Both PDF generators of Frappe read the
 	page margins from the rule on .print-format alone; wkhtmltopdf ignores @page, page-break-after and flexbox, so the
 	sheet keeps to blocks, tables and absolute positions, and keeps rows and blocks together with
@@ -68,6 +70,7 @@
 			color: #555;
 			content: {{ briefbote_page_counter(running_title ~ (' · ' ~ letter.status_label if letter.status_label else '')) }};
 			font-family: {{ letter.font_stack }};
+			{{ letter.font_features }}
 			font-size: 6.8pt;
 			padding-bottom: {{ letter.page_line_clearance }}mm;
 			padding-right: 10mm;
@@ -98,6 +101,7 @@
 	.bb-foot {
 		color: #111;
 		font-family: {{ letter.font_stack }};
+		{{ letter.font_features }}
 		font-weight: 400;
 	}
 
@@ -781,6 +785,7 @@
 	.bb-status {
 		color: rgba(0, 0, 0, 0.14);
 		font-family: {{ letter.font_stack }};
+		{{ letter.font_features }}
 		font-size: 84pt;
 		font-weight: 600;
 		left: 0;

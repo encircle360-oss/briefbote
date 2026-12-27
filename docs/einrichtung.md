@@ -16,7 +16,8 @@ Je Unternehmen gibt es einen Satz Einstellungen (DocType „Business Document Se
 | Falz- und Lochmarken drucken | die kurzen Striche am linken Rand, auf jeder Seite eines Ausdrucks: zwei Falzmarken an den Stellen der Briefform und die Lochmarke in der Mitte des Blatts, siehe [DIN 5008](din-5008.md#umsetzung); aus: keine Seite trägt sie |
 | Rücksendeangabe drucken | das Unternehmen in einer Zeile über der Anschrift |
 | Akzentfarbe | Farbe der Linien und, wo sie gegen Weiß gut lesbar ist, der Tabellenköpfe, als `#RRGGBB`; leer oder ungültig: Schwarz. Eine helle Akzentfarbe mit einem Kontrast unter 4,5 : 1 gegen Weiß (WCAG 2.2) bleibt für Linien und Marken; kleine Schrift wie die Tabellenköpfe bekommt einen dunkleren Ton derselben Farbe, der den Kontrast erreicht (`text_colour` in `briefbote/layout/theme.py`) |
-| Schrift | „Inter (eingebettet)“ druckt auf jedem Server gleich; „Serifenlose Schrift des Systems“ nimmt Nimbus Sans, Liberation Sans, Arial oder Helvetica, was der Server hat |
+| Schrift | „Inter (eingebettet)“ druckt auf jedem Server gleich; „Serifenlose Schrift des Systems“ nimmt Nimbus Sans, Liberation Sans, Arial oder Helvetica, was der Server hat; „Schrift des Unternehmens“ nimmt die Schrift der beiden Dateien darunter, siehe [Schrift des Unternehmens](#schrift-des-unternehmens) |
+| Schriftdatei normal, Schriftdatei fett | der normale und der fette oder halbfette Schnitt der Schrift des Unternehmens, je eine TrueType- oder OpenType-Datei (.ttf, .otf) bis 1 MB; sichtbar, wenn die Schrift des Unternehmens gewählt ist |
 | Stellung des Logos, Höhe des Logos (mm) | Logo rechts (Vorgabe) oder links im Briefkopf; die Höhe reicht höchstens bis 4 mm über das Anschriftfeld, bei Form B also 29 mm, bei Form A 11 mm |
 | Sitz, Registergericht, Registernummer, Geschäftsführer, Vorstand, Vorsitz des Aufsichtsrats | die Angaben nach § 35a GmbHG, § 80 AktG, §§ 37a, 125 HGB, siehe [Geschäftsbrief](geschaeftsbrief.md) |
 | Steuernummer | die Steuernummer vom Finanzamt; die USt-IdNr. kommt aus dem Feld `tax_id` des Unternehmens |
@@ -28,7 +29,19 @@ Die Einstellungen nehmen nur Bankkonten des eigenen Unternehmens und Vorlagen de
 
 ### Gestaltung im Erscheinungsbild
 
-Akzentfarbe, Schrift und Logo passen die Ausdrucke an das Erscheinungsbild eines Unternehmens an, ohne eine Vorlage zu ändern. Den Fuß setzt Briefbote selbst, in festen Blöcken und Spalten, siehe [Geschäftsbrief](geschaeftsbrief.md#der-fuß). Die Werte gehen geprüft in das Stylesheet (`briefbote/layout/theme.py`): Eine Farbe, die keine Hexadezimalfarbe ist, wird Schwarz, eine Logohöhe außerhalb des Briefkopfs wird begrenzt. Die Pflichtangaben im Fuß bleiben, was die [Geschäftsbrief](geschaeftsbrief.md)-Seite verlangt: Was im Unternehmen und in den Einstellungen steht, steht im Fuß.
+Akzentfarbe, Schrift, auch die eigene des Unternehmens, und Logo passen die Ausdrucke an das Erscheinungsbild eines Unternehmens an, ohne eine Vorlage zu ändern. Den Fuß setzt Briefbote selbst, in festen Blöcken und Spalten, siehe [Geschäftsbrief](geschaeftsbrief.md#der-fuß). Die Werte gehen geprüft in das Stylesheet (`briefbote/layout/theme.py`): Eine Farbe, die keine Hexadezimalfarbe ist, wird Schwarz, eine Logohöhe außerhalb des Briefkopfs wird begrenzt. Die Pflichtangaben im Fuß bleiben, was die [Geschäftsbrief](geschaeftsbrief.md)-Seite verlangt: Was im Unternehmen und in den Einstellungen steht, steht im Fuß.
+
+### Schrift des Unternehmens
+
+Wer eine Hausschrift hat, wählt unter Schrift „Schrift des Unternehmens“ und lädt zwei Dateien hoch: den normalen Schnitt und den fetten oder halbfetten, in dem Überschriften, Tabellenköpfe und Summen stehen. Briefbote bettet beide in jeden Ausdruck ein, wie es Inter einbettet; kein Ausdruck lädt die Dateien von der Site oder aus dem Netz.
+
+- **Lizenz:** Briefbote liefert keine weitere Schrift mit. Ob die Lizenz einer Schrift das Einbetten in Dokumente erlaubt, die an Dritte gehen, und den Betrieb auf einem Server, klärt, wer sie hochlädt; viele Lizenzen für den Schreibtisch decken beides nicht. Die Dateien als private Dateien hochladen, damit die Site sie nicht öffentlich ausliefert. Sagt eine Datei selbst, dass sie nicht eingebettet werden darf (OS/2 fsType), warnt die Prüfung der Einstellungen.
+- **Dateien:** TrueType (.ttf) und OpenType (.otf), je bis 1 MB, denn jeder Ausdruck trägt beide Dateien in seinem Stylesheet. Webfonts (WOFF, WOFF2), Sammlungen (.ttc) und variable Schriften mit einer Datei für alle Schnitte liest Briefbote nicht als solche: Eine variable Schrift druckt in ihrem Grundschnitt. Eine Schrift mit weniger Zeichen als nötig lässt sich oft als Untermenge mit dem vollen deutschen Zeichensatz neu exportieren.
+- **Maße:** Die Breiten der Spalten, die Zeilen des Fußes und die Rücksendeangabe rechnet Briefbote aus den Breiten der hochgeladenen Schrift (`briefbote/layout/font.py`, `metrics.py`), nicht aus denen von Inter. Eine breiter laufende Schrift füllt den Fuß früher: Die Prüfung der Einstellungen misst ihn mit der gewählten Schrift und nennt einen Block, der mehr als vier Zeilen braucht.
+- **Was die Prüfung meldet:** eine fehlende Datei, eine Datei über 1 MB, eine Datei, die keine Schrift ist, und eine Schrift, der Zeichen fehlen, die die Ausdrucke brauchen (Buchstaben, Ziffern und Satzzeichen von ASCII, ÄÖÜäöüß, €, §, „“, – und ·), mit den fehlenden Zeichen. In jedem dieser Fälle drucken die Ausdrucke vollständig in Inter, nie mit Kästchen oder einer Schrift des Servers. Fehlt einer brauchbaren Schrift ein selteneres Zeichen, etwa ein Buchstabe einer anderen Sprache im Namen eines Kunden, setzt Inter dieses eine Zeichen.
+- **Ziffern:** Beträge stehen rechtsbündig in ihrer Spalte. Untereinander stehen ihre Ziffern nur, wenn die Ziffern der Schrift gleich breit sind (Tabellenziffern). Hat die Schrift von sich aus Ziffern verschiedener Breite, warnt die Prüfung; die Ausdrucke bleiben richtig, die Spalten wirken unruhiger. Briefbote schaltet die Tabellenziffern nicht über ein Schriftfeature ein, weil wkhtmltopdf keins anwendet und die beiden Generatoren dann verschieden druckten: Wer Tabellenziffern will, lädt einen Schnitt hoch, der sie als Standard hat.
+- **Ligaturen:** Manche Schriften ersetzen „Nr.“ durch „№“ oder setzen andere Buchstabenfolgen als ein Zeichen. Briefbote schaltet für die Schrift des Unternehmens die Features aus, die Buchstabenfolgen ersetzen (liga, clig, dlig, hlig, calt, rlig), in beiden Generatoren; damit entfallen auch gewöhnliche Ligaturen wie „fi“. Nicht ausgeschaltet sind die Features, die Glyphen zusammensetzen und an die Sprache anpassen (ccmp, locl) und die Unterschneidung: Eine Schrift, die dort Buchstaben ersetzt, druckt, was sie vorsieht.
+- **Zeilenhöhe:** Die Höhen der Zeilen setzt das Stylesheet, nicht die Schrift. Eine Schrift mit ungewöhnlich hohen Ober- und Unterlängen kann in engen Zeilen wie dem Fuß dichter wirken; ein Ausdruck auf Papier zeigt es.
 
 ### Warum eigene Einstellungen und kein Briefkopf
 
@@ -62,7 +75,7 @@ curl -X POST https://<site>/api/resource/Business%20Document%20Settings \
   }'
 ```
 
-Die Werte der Auswahlfelder sind die englischen Werte der Tabelle oben („Blank paper“, „Pre-printed letter paper“, „Right“, „Left“, „Inter (embedded)“, „System sans-serif“, „With the invoice“, „Separate document“, „Not printed“, „Name“, „Initials“, „Role“, „None“); das Logo ist die Adresse einer Datei der Site (`file_url` eines File). Ändern geht mit `PUT /api/resource/Business%20Document%20Settings/<Unternehmen>`.
+Die Werte der Auswahlfelder sind die englischen Werte der Tabelle oben („Blank paper“, „Pre-printed letter paper“, „Right“, „Left“, „Inter (embedded)“, „System sans-serif“, „Company font“, „With the invoice“, „Separate document“, „Not printed“, „Name“, „Initials“, „Role“, „None“); das Logo und die Schriftdateien (`font_regular`, `font_bold`) sind Adressen von Dateien der Site (`file_url` eines File). Ändern geht mit `PUT /api/resource/Business%20Document%20Settings/<Unternehmen>`.
 
 ### Steuerfälle nach Regel
 
@@ -96,7 +109,7 @@ Bewusst ohne Fall bleiben „Nullsteuersatz nach § 12 Abs. 3 UStG“ (ein steue
 
 ### Prüfen, was fehlt
 
-`check` sagt, was einem Unternehmen für seine Ausdrucke fehlt: Einstellungen, Anschrift, USt-IdNr. oder Steuernummer (Fehler), Sitz, Registergericht und -nummer, Geschäftsführung, Bankkonto, Angaben, die in einem Block des Fußes mehr als vier Zeilen brauchen, Steuervorlagen ohne Fall (Warnung), Logo, Einkaufsvorlagen ohne Fall (Hinweis). Eine leere Liste heißt: nichts fehlt.
+`check` sagt, was einem Unternehmen für seine Ausdrucke fehlt: Einstellungen, Anschrift, USt-IdNr. oder Steuernummer (Fehler), Sitz, Registergericht und -nummer, Geschäftsführung, Bankkonto, Angaben, die in einem Block des Fußes mehr als vier Zeilen brauchen, Steuervorlagen ohne Fall, eine Schrift des Unternehmens, deren Dateien fehlen, sich nicht verwenden lassen, Ziffern verschiedener Breite haben oder das Einbetten untersagen (Warnung), Logo, Einkaufsvorlagen ohne Fall (Hinweis). Eine leere Liste heißt: nichts fehlt.
 
 Im Formular der Einstellungen Geschäftspost führt die Schaltfläche „Einstellungen prüfen“ dieselbe Prüfung aus und zeigt ihre Befunde in einem Dialog.
 

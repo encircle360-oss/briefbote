@@ -19,6 +19,8 @@
   "theme_section",
   "accent_color",
   "font",
+  "font_regular",
+  "font_bold",
   "column_break_theme",
   "logo_position",
   "logo_height",
@@ -137,12 +139,26 @@
   },
   {
    "default": "Inter (embedded)",
-   "description": "Inter comes with Briefbote and prints the same on every server; the system font is the sans-serif font of the server.",
+   "description": "Inter comes with Briefbote and prints the same on every server; the system font is the sans-serif font of the server; the company font is the font of the two files below, embedded in every printout.",
    "fieldname": "font",
    "fieldtype": "Select",
    "label": "Font",
-   "options": "Inter (embedded)\nSystem sans-serif",
+   "options": "Inter (embedded)\nSystem sans-serif\nCompany font",
    "reqd": 1
+  },
+  {
+   "depends_on": "eval:doc.font == \"Company font\"",
+   "description": "The regular weight of the company font as a TrueType or OpenType file (.ttf, .otf) of at most 1 MB. The company must hold the right to embed the font in documents; upload the file as a private file.",
+   "fieldname": "font_regular",
+   "fieldtype": "Attach",
+   "label": "Font File Regular"
+  },
+  {
+   "depends_on": "eval:doc.font == \"Company font\"",
+   "description": "The bold or semibold weight of the same font, for headings, the heads of the tables and totals.",
+   "fieldname": "font_bold",
+   "fieldtype": "Attach",
+   "label": "Font File Bold"
   },
   {
    "fieldname": "column_break_theme",
@@ -350,7 +366,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-26 09:00:00.000000",
+ "modified": "2026-12-27 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Briefbote",
  "name": "Business Document Settings",

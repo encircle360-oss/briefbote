@@ -38,6 +38,7 @@ from briefbote.tests.print_proof import (
 	mark_painted,
 	marked_as_pdfa,
 	marks_on_every_page,
+	own_font,
 	render_in_time,
 )
 
@@ -190,7 +191,11 @@ def proof(
 	(out / f"{stem}.bbox.html").write_text(words.stdout, encoding="utf-8")
 	pages = checks.read_bbox(words.stdout)
 	problems = checks.check(checks.without_mark(pages), expected(doc, case, own_paper))
-	problems += fonts(path, theme.embeds(printing.settings(company_of(doc)).get("font")))
+	problems += fonts(
+		path,
+		theme.embeds(printing.settings(company_of(doc)).get("font")),
+		own_font(printing.settings(company_of(doc))),
+	)
 	bare = checks.without_mark(pages)
 	for head, label in layout.aligned:
 		problems += grid.aligned(bare, head, label)

@@ -29,9 +29,10 @@ from frappe.utils.pdf import get_pdf
 
 from briefbote.briefbote import printing
 from briefbote.invoice import taxes
-from briefbote.layout import din5008, letter, logo, theme
+from briefbote.layout import din5008, letter, logo, metrics, theme
 from briefbote.proof import grid, raster
 from briefbote.proof import pages as checks
+from briefbote.tests import font_files
 from briefbote.tests import print_documents as documents
 
 LANGUAGE = "de"
@@ -392,6 +393,24 @@ CASES = (
 		("Rechnung RE-2026-0102", RATE_19, "Umsatzsteuer 7 % auf", "Leistungspaket 40"),
 		variant="form-a",
 		settings={"letter_form": "A"},
+	),
+	# The font of a company from its files: other widths for the columns and the lines, on several pages.
+	Case(
+		"RE-2026-0102",
+		(2, 8),
+		"Gesamtbetrag",
+		("Rechnung RE-2026-0102", RATE_19, "Umsatzsteuer 7 % auf", "Leistungspaket 40"),
+		papers=("eigenes-papier", "briefpapier"),
+		variant="schrift",
+		settings=documents.COMPANY_FONT,
+	),
+	Case(
+		"RE-2026-0101",
+		(1, 1),
+		"Gesamtbetrag",
+		(RATE_19,),
+		variant="schrift",
+		settings=documents.COMPANY_FONT,
 	),
 	Case(
 		"RE-2026-0102",
@@ -908,7 +927,12 @@ def proof(out: Path, stem: str, doc, case: Case, paper: str, engine: str) -> tup
 	(out / f"{stem}.bbox.html").write_text(words.stdout, encoding="utf-8")
 	pages = checks.read_bbox(words.stdout)
 	problems = checks.check(checks.without_mark(pages), expectations(doc, case, own_paper))
-	problems += fonts(path, theme.embeds(printing.settings(doc.company).get("font")))
+	problems += fonts(
+		path,
+		theme.embeds(printing.settings(doc.company).get("font")),
+		own_font(printing.settings(doc.company)),
+	)
+	problems += letters_kept(pages, doc.company) if own_paper else []
 	problems += hours_billed(doc)
 	frame = printing.briefbote_letter(doc, 0 if own_paper else 1)
 	config = printing.settings(doc.company)
@@ -1297,9 +1321,17 @@ def hours_billed(doc) -> list[str]:
 	)
 
 
-def fonts(path: Path, embedded: bool) -> list[str]:
+def own_font(config) -> str:
+	"""The start of the names of the company font of the proof in a PDF, empty where these settings choose another
+	font. Where they choose the font of the company, its files are those of the proof and can be used: a printout
+	that falls back to Inter has lost them and is a problem, not another case."""
+	return f"{font_files.FAMILY.replace(' ', '')}-" if config.get("font") == theme.COMPANY else ""
+
+
+def fonts(path: Path, embedded: bool, own: str = "") -> list[str]:
 	"""The PDF sets its text in the embedded Inter and in no font of the system, or, where the theme of the company
-	asks for the font of the system, in no Inter."""
+	asks for the font of the system, in no Inter, or, where it asks for the font of the company, in that font alone:
+	the font of the proof has every character Inter has."""
 	pdffonts = shutil.which("pdffonts") or "pdffonts"
 	listed = subprocess.run(  # noqa: S603 - Poppler on a PDF this run wrote
 		[pdffonts, str(path)], capture_output=True, text=True, check=True, timeout=TOOL_SECONDS
@@ -1309,8 +1341,24 @@ def fonts(path: Path, embedded: bool) -> list[str]:
 		return [
 			f"Schrift {name} statt der Schrift des Systems" for name in names if name.startswith("Inter-")
 		]
-	others = [name for name in names if not name.startswith("Inter-")]
-	return [f"Schrift {name} statt Inter" for name in others] if others or not names else []
+	expected, called = (own, "der Schrift des Unternehmens") if own else ("Inter-", "Inter")
+	others = [name for name in names if not name.startswith(expected)]
+	return [f"Schrift {name} statt {called}" for name in others] if others or not names else []
+
+
+# A word of the foot the company font of the proof would set narrower: its ligature sets a single dot for „Nr.“
+# (briefbote/tests/font_files.py). The text of the PDF does not show it, the Chromium-based generator keeps the letters
+# there; the width does. The generators set a word within a few percent of its advance widths.
+LIGATED = "USt-IdNr.:"
+LIGATED_LEAST = 0.92
+
+
+def letters_kept(pages, company: str) -> list[str]:
+	"""With the font of the company, the foot sets „Nr.“ in its letters, as wide as the font makes them."""
+	if not own_font(printing.settings(company)):
+		return []
+	width = float(metrics.width(LIGATED, letter.FOOT_SIZE) / metrics.RESERVE)
+	return grid.as_wide_as(pages, LIGATED, width * LIGATED_LEAST)
 
 
 class RenderTimeout(BaseException):

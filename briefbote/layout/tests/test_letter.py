@@ -281,6 +281,37 @@ class DensityTest(TestCase):
 		self.assertTrue(letter.dense(lines))
 		self.assertTrue(letter.dense(["x" * (letter.CHARACTERS_PER_LINE + 1)] + ["y"] * 5))
 
+	def test_a_wider_font_of_the_company_holds_fewer_characters_in_a_line(self):
+		self.addCleanup(metrics.use, None)
+		lines = ["x" * letter.CHARACTERS_PER_LINE] * 6
+		self.assertFalse(letter.dense(lines))
+		units, advances = metrics._table()
+		metrics.use(metrics.Face(units, {char: advance * 5 // 4 for char, advance in advances.items()}))
+		self.assertTrue(letter.dense(lines))
+
+
+class CompanyFontTest(TestCase):
+	"""Return address and foot fit by the widths of the font the company prints in."""
+
+	COMPANY = Company(name="Beispiel GmbH", street="Musterweg 1", pincode="12345", city="Musterstadt")
+
+	def test_a_wide_font_sets_the_return_address_smaller(self):
+		self.addCleanup(metrics.use, None)
+		self.assertEqual(letter.return_address(self.COMPANY).size, letter.RETURN_SIZE)
+		units, advances = metrics._table()
+		metrics.use(metrics.Face(units, {char: advance * 2 for char, advance in advances.items()}))
+		found = letter.return_address(self.COMPANY)
+		self.assertEqual(len(found.lines), 2)
+		self.assertTrue(found.fits)
+
+	def test_a_wide_font_wraps_a_line_of_the_foot_earlier(self):
+		self.addCleanup(metrics.use, None)
+		line = ["Geschäftsführer: Erika Mustermann, Max Mustermann"]
+		self.assertEqual(letter.wrapped_lines(line, Decimal(90)), 1)
+		units, advances = metrics._table()
+		metrics.use(metrics.Face(units, {char: advance * 2 for char, advance in advances.items()}))
+		self.assertEqual(letter.wrapped_lines(line, Decimal(90)), 2)
+
 
 class ReturnAddressTest(TestCase):
 	LONG = Company(

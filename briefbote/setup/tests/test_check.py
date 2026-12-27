@@ -1,6 +1,7 @@
 from dataclasses import replace
 from unittest import TestCase
 
+from briefbote.layout import font
 from briefbote.setup import check
 from briefbote.setup.check import Company, Finding
 
@@ -108,3 +109,60 @@ class LetterheadCheckTest(TestCase):
 	def test_a_return_address_that_does_not_fit_the_remarks_zone_is_a_warning(self):
 		found = check.findings(replace(COMPLETE, return_address_fits=False))
 		self.assertEqual(found, [Finding(check.WARNING, check.RETURN_ADDRESS_TOO_LONG, ())])
+
+
+class CompanyFontCheckTest(TestCase):
+	"""The font of the company: what keeps the printouts from using it, and what its files say about it."""
+
+	GOOD = font.Judged(font.Font(1000, dict.fromkeys(font.REQUIRED, 600)))
+	REGULAR, BOLD = "Schriftdatei normal", "Schriftdatei fett"
+
+	def found(self, regular: font.Judged, bold: font.Judged) -> list[Finding]:
+		files = ((self.REGULAR, regular), (self.BOLD, bold))
+		return check.findings(replace(COMPLETE, font_files=files))
+
+	def test_two_good_files_are_no_finding(self):
+		self.assertEqual(self.found(self.GOOD, self.GOOD), [])
+
+	def test_a_missing_file_is_a_warning_and_the_printouts_use_inter(self):
+		self.assertEqual(
+			self.found(self.GOOD, font.Judged(None, font.NO_FILE)),
+			[Finding(check.WARNING, check.FONT_NO_FILE, (self.BOLD,))],
+		)
+
+	def test_each_file_that_cannot_be_used_is_named_with_its_reason(self):
+		lacking = font.Judged(
+			font.Font(1000, {char: 600 for char in font.REQUIRED if char not in "ß€"}), font.LACKS
+		)
+		self.assertEqual(
+			self.found(font.Judged(None, font.TOO_LARGE), font.Judged(None, font.NO_FONT)),
+			[
+				Finding(check.WARNING, check.FONT_TOO_LARGE, (self.REGULAR,)),
+				Finding(check.WARNING, check.FONT_NO_FONT, (self.BOLD,)),
+			],
+		)
+		self.assertEqual(
+			self.found(lacking, self.GOOD), [Finding(check.WARNING, check.FONT_LACKS, (self.REGULAR, "ß €"))]
+		)
+
+	def test_digits_of_different_widths_are_a_warning(self):
+		proportional = font.Judged(font.Font(1000, dict.fromkeys(font.REQUIRED, 600) | {"1": 380}))
+		self.assertEqual(
+			self.found(proportional, self.GOOD), [Finding(check.WARNING, check.FONT_DIGITS, (self.REGULAR,))]
+		)
+
+	def test_a_font_that_forbids_embedding_is_a_warning(self):
+		restricted = font.Judged(font.Font(1000, dict.fromkeys(font.REQUIRED, 600), restricted=True))
+		self.assertEqual(
+			self.found(self.GOOD, restricted), [Finding(check.WARNING, check.FONT_RESTRICTED, (self.BOLD,))]
+		)
+
+	def test_a_font_the_printouts_do_not_use_is_not_judged_further(self):
+		proportional = font.Judged(font.Font(1000, dict.fromkeys(font.REQUIRED, 600) | {"1": 380}))
+		self.assertEqual(
+			self.found(proportional, font.Judged(None, font.NO_FILE)),
+			[Finding(check.WARNING, check.FONT_NO_FILE, (self.BOLD,))],
+		)
+
+	def test_another_font_has_no_files_to_judge(self):
+		self.assertEqual(check.findings(replace(COMPLETE, font_files=())), [])
