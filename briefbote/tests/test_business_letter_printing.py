@@ -183,9 +183,12 @@ class DefaultCompanyTest(IntegrationTestCase):
 		self.assertEqual(frame["company"].name, documents.COMPANY)
 
 
+TEMPLATE_DOCTYPE = "Business Letter Template"
+
+
 class LetterImageTest(IntegrationTestCase):
-	"""An image of the text prints from a public file or from a file attached to the letter that is printed; whoever
-	prints does not change that."""
+	"""An image of the text prints from a public file or from a file attached to the letter that is printed, to the
+	template it names, or to another letter of its company; whoever prints does not change that."""
 
 	@classmethod
 	def setUpClass(cls):
@@ -195,12 +198,52 @@ class LetterImageTest(IntegrationTestCase):
 				"erpnext_germany is not installed; CI runs this module again after installing it"
 			)
 		letters.run()
+		cls.foreign = cls.letter_of(documents.SMALL_COMPANY)
 
-	def doc(self, name: str):
-		return frappe.get_doc(letters.DOCTYPE, name)
+	@staticmethod
+	def letter_of(company: str) -> str:
+		"""A draft letter of the company, without address."""
+		return (
+			frappe.get_doc(
+				{
+					"doctype": letters.DOCTYPE,
+					"company": company,
+					"date": letters.WRITTEN,
+					"subject": "Ein Brief eines anderen Unternehmens",
+					"content": "<p>Guten Tag,</p>",
+				}
+			)
+			.insert(ignore_permissions=True)
+			.name
+		)
 
-	def image_file(self, private: int, letter: str | None = None, url: str | None = None) -> str:
-		"""A File of a picture in a colour of its own, or a further File of the file at url."""
+	@staticmethod
+	def template(name: str) -> str:
+		if not frappe.db.exists(TEMPLATE_DOCTYPE, name):
+			frappe.get_doc(
+				{
+					"doctype": TEMPLATE_DOCTYPE,
+					"subject": name,
+					"content": "<p>Sehr geehrte Damen und Herren,</p>",
+				}
+			).insert(ignore_permissions=True, set_name=name)
+		return name
+
+	def doc(self, name: str, template: str | None = None):
+		doc = frappe.get_doc(letters.DOCTYPE, name)
+		if template:
+			doc.template = template
+		return doc
+
+	def image_file(
+		self,
+		private: int,
+		letter: str | None = None,
+		url: str | None = None,
+		attached_to: tuple | None = None,
+	) -> str:
+		"""A File of a picture in a colour of its own, or a further File of the file at url, attached to the letter or
+		to another document."""
 		fields = {"doctype": "File", "is_private": private}
 		if url:
 			fields["file_url"] = url
@@ -208,12 +251,17 @@ class LetterImageTest(IntegrationTestCase):
 			colour = bytes.fromhex(frappe.generate_hash(length=6))
 			fields |= {"file_name": "briefbote-bild.png", "content": documents.png(60, 20, colour)}
 		if letter:
-			fields |= {"attached_to_doctype": letters.DOCTYPE, "attached_to_name": letter}
+			attached_to = (letters.DOCTYPE, letter)
+		if attached_to:
+			fields |= {"attached_to_doctype": attached_to[0], "attached_to_name": attached_to[1]}
 		return frappe.get_doc(fields).insert(ignore_permissions=True).file_url
 
-	def assertPrints(self, source: str, letter: str):
-		found = correspondence.image(source, self.doc(letter))
+	def assertPrints(self, source: str, letter: str, template: str | None = None):
+		found = correspondence.image(source, self.doc(letter, template))
 		self.assertTrue(found and found.startswith("data:image/png;base64,"), found)
+
+	def assertLeavesOut(self, source: str, letter: str, template: str | None = None):
+		self.assertIsNone(correspondence.image(source, self.doc(letter, template)))
 
 	def test_a_public_image_prints(self):
 		self.assertPrints(letters.IMAGE, "GB-2026-0001")
@@ -225,27 +273,52 @@ class LetterImageTest(IntegrationTestCase):
 		self.assertPrints(url, "GB-2026-0001")
 		self.assertPrints(f"{url}?fid=briefbote", "GB-2026-0001")
 
-	def test_a_private_image_of_another_document_does_not_print(self):
-		url = self.image_file(private=1, letter="GB-2026-0003")
-		self.assertIsNone(correspondence.image(url, self.doc("GB-2026-0001")))
-		self.assertPrints(url, "GB-2026-0003")
+	def test_a_private_image_of_a_letter_of_another_company_does_not_print(self):
+		url = self.image_file(private=1, letter=self.foreign)
+		self.assertLeavesOut(url, "GB-2026-0001")
+		self.assertPrints(url, self.foreign)
 		loose = self.image_file(private=1)
-		self.assertIsNone(correspondence.image(loose, self.doc("GB-2026-0001")))
+		self.assertLeavesOut(loose, "GB-2026-0001")
+
+	def test_a_private_image_of_another_letter_of_the_company_prints(self):
+		"""A duplicated or amended letter carries the address of the file of the letter it was copied from."""
+		url = self.image_file(private=1, letter="GB-2026-0003")
+		self.assertPrints(url, "GB-2026-0001")
+
+	def test_a_private_image_of_the_template_the_letter_names_prints(self):
+		"""The template's text, with the address of the image pasted into it, goes into the letter as it is
+		(get_template of the Business Letter of erpnext_germany)."""
+		template = self.template("Vorlage mit Bild")
+		url = self.image_file(private=1, attached_to=(TEMPLATE_DOCTYPE, template))
+		self.assertPrints(url, "GB-2026-0001", template=template)
+		self.assertLeavesOut(url, "GB-2026-0001")
+
+	def test_a_private_image_of_another_template_does_not_print(self):
+		named = self.template("Vorlage des Briefs")
+		other = self.template("Andere Vorlage")
+		url = self.image_file(private=1, attached_to=(TEMPLATE_DOCTYPE, other))
+		self.assertLeavesOut(url, "GB-2026-0001", template=named)
+
+	def test_a_private_image_of_a_document_of_another_doctype_does_not_print(self):
+		settings = self.image_file(private=1, attached_to=("Business Document Settings", documents.COMPANY))
+		self.assertLeavesOut(settings, "GB-2026-0001")
+		company = self.image_file(private=1, attached_to=("Company", documents.COMPANY))
+		self.assertLeavesOut(company, "GB-2026-0001")
 
 	def test_any_file_of_the_url_may_be_the_one_attached_to_the_letter(self):
-		url = self.image_file(private=1, letter="GB-2026-0003")
+		url = self.image_file(private=1, letter=self.foreign)
 		self.image_file(private=1, letter="GB-2026-0001", url=url)
 		self.assertPrints(url, "GB-2026-0001")
 
 	def test_who_prints_does_not_decide_whether_the_image_prints(self):
 		own = self.image_file(private=1, letter="GB-2026-0001")
-		foreign = self.image_file(private=1, letter="GB-2026-0003")
+		foreign = self.image_file(private=1, letter=self.foreign)
 		with self.set_user(users.restricted_to(documents.SMALL_COMPANY)):
 			self.assertPrints(own, "GB-2026-0001")
-		self.assertIsNone(correspondence.image(foreign, self.doc("GB-2026-0001")))
+		self.assertLeavesOut(foreign, "GB-2026-0001")
 
 	def test_a_private_image_of_another_document_is_left_out_of_the_text(self):
-		url = self.image_file(private=1, letter="GB-2026-0003")
+		url = self.image_file(private=1, letter=self.foreign)
 		doc = self.doc("GB-2026-0001")
 		doc.content_preview = f'<p>Sehr geehrte Frau Muster,</p><p><img src="{url}"></p>'
 		with print_language("de"):
