@@ -16,7 +16,14 @@ import frappe
 from frappe import _
 from frappe.utils import formatdate, strip_html
 
-from briefbote.briefbote.printing import BREAKS, briefbote_letter, company_particulars, settings, t
+from briefbote.briefbote.printing import (
+	BREAKS,
+	briefbote_letter,
+	company_particulars,
+	file_content,
+	settings,
+	t,
+)
 from briefbote.correspondence import body, letter
 from briefbote.layout import letter as letters
 
@@ -24,7 +31,12 @@ FILES = ("/files/", "/private/files/")
 
 
 def _company(doc) -> str:
-	return doc.get("company") or frappe.db.get_single_value("Global Defaults", "default_company") or ""
+	"""The company of the letter; without one, the default company of the site where the user may read it, else none,
+	so that a user limited to other companies does not print its particulars."""
+	if doc.get("company"):
+		return doc.company
+	default = frappe.db.get_single_value("Global Defaults", "default_company")
+	return default if default and frappe.has_permission("Company", "read", doc=default) else ""
 
 
 def _cached(doctype: str, name: str | None):
@@ -75,7 +87,7 @@ def recipient(doc, home_country: str) -> tuple[list[str], bool]:
 
 def briefbote_business_letter_frame(doc, no_letterhead=0) -> dict:
 	"""The frame of a business letter, addressed to the address and contact of the letter; the company of the letter,
-	or the default company where the letter names none."""
+	or the default company where the letter names none and the user may read it, else a frame without particulars."""
 	if not doc.get("company"):
 		doc.company = _company(doc)
 	frame = briefbote_letter(doc, no_letterhead)
@@ -84,22 +96,50 @@ def briefbote_business_letter_frame(doc, no_letterhead=0) -> dict:
 	return frame
 
 
-def image(source: str) -> str | None:
-	"""An image of the text as a data URL: a data URL as it is, a file of the site read from disk, nothing else."""
+def _stored_company(doc) -> str:
+	"""The company the letter is saved with; the frame of the letter fills a missing one with the default company."""
+	stored = frappe.db.get_value(doc.doctype, doc.name, "company", as_dict=True) if doc.name else None
+	return (stored.company if stored else doc.get("company")) or ""
+
+
+def _template(doc) -> tuple[str, str] | None:
+	"""The template the letter names in its link field template, as DocType and name."""
+	field = doc.meta.get_field("template")
+	if not (field and field.fieldtype == "Link" and field.options and doc.get("template")):
+		return None
+	return field.options, doc.template
+
+
+def _carries(doc):
+	"""Which attachments an image of the text of the letter may come from: the letter itself; the template it names,
+	whose text with the addresses of its images goes into the letter as it is (get_template of the Business Letter
+	of erpnext_germany); another letter of its company, since a duplicated or amended letter keeps the addresses of
+	the files of the letter it was copied from."""
+	template = _template(doc)
+	company = _stored_company(doc)
+
+	def carries(doctype: str, name: str) -> bool:
+		if (doctype, name) in ((doc.doctype, doc.name), template):
+			return True
+		if doctype != doc.doctype:
+			return False
+		other = frappe.db.get_value(doctype, name, "company", as_dict=True)
+		return other is not None and (other.company or "") == company
+
+	return carries
+
+
+def image(source: str, doc) -> str | None:
+	"""An image of the text of the letter as a data URL: a data URL as it is, a file of the site read from disk where
+	it is public or attached to a document the letter may draw on (_carries), nothing else. An image pasted into the
+	editor is saved as a private File attached to the document of the editor (extract_images_from_html in
+	frappe/core/doctype/file/utils.py), its address with ?fid=."""
 	if source.startswith("data:"):
 		return source
 	path = source.split("?", 1)[0]
 	if not path.startswith(FILES):
 		return None
-	name = frappe.db.get_value("File", {"file_url": path}, "name")
-	if not name:
-		return None
-	try:
-		content = frappe.get_doc("File", name).get_content()
-	except frappe.DoesNotExistError, OSError:
-		return None
-	if isinstance(content, str):
-		content = content.encode("utf-8")
+	content = file_content(path, _carries(doc))
 	kind = mimetypes.guess_type(path)[0] or ""
 	return f"data:{kind};base64,{base64.b64encode(content).decode('ascii')}" if content else None
 
@@ -123,7 +163,7 @@ def briefbote_business_letter(doc) -> dict:
 	particulars = company_particulars(company, settings(company)) if company else None
 	home = particulars.country if particulars else ""
 	lines, postal = recipient(doc, home)
-	text = body.render(doc.get("content_preview"), image)
+	text = body.render(doc.get("content_preview"), lambda source: image(source, doc))
 	email = ""
 	if doc.get("employee"):
 		email = frappe.db.get_value("Employee", doc.employee, "company_email") or ""

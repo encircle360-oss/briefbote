@@ -8,6 +8,7 @@ import base64
 import html
 import mimetypes
 import re
+from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
 from functools import cache
@@ -22,6 +23,8 @@ from briefbote.invoice import advances, completeness, document, self_billing, ta
 from briefbote.layout import columns, din5008, letter, logo, medium, status, theme
 
 SETTINGS = "Business Document Settings"
+# Whether a printed document may embed a private file attached to the document of this DocType and name.
+type Attachment = Callable[[str, str], bool]
 FONTS = Path(__file__).resolve().parents[1] / "public" / "fonts"
 FONT_FAMILY = "Inter Tabular"
 BLANK_PAPER = "Blank paper"
@@ -69,7 +72,7 @@ def font_faces() -> str:
 
 def settings(company: str):
 	"""The Einstellungen Geschäftspost of the company, or empty ones with the defaults of the DocType."""
-	if frappe.db.exists(SETTINGS, company):
+	if company and frappe.db.exists(SETTINGS, company):
 		return frappe.get_cached_doc(SETTINGS, company)
 	return frappe.new_doc(SETTINGS, company=company)
 
@@ -102,6 +105,9 @@ def _bank(row) -> letter.Bank:
 
 
 def company_particulars(company: str, config) -> letter.Company:
+	"""The particulars of the company for letterhead and footer; none for a letter without a company."""
+	if not company:
+		return letter.Company(name="")
 	company_doc = frappe.get_cached_doc("Company", company)
 	address = _address(config.company_address or get_default_address("Company", company))
 	court, number = _register(company_doc, config)
@@ -127,15 +133,35 @@ def company_particulars(company: str, config) -> letter.Company:
 	)
 
 
-def _logo_content(url: str | None) -> bytes:
-	"""The file of the logo from the files of the site, or nothing where it cannot be read."""
-	if not url:
-		return b""
-	name = frappe.db.get_value("File", {"file_url": url}, "name")
-	if not name:
+def _embeddable_file(url: str, carries: Attachment) -> str | None:
+	"""The File of url whose content a printout may embed: a public file, or a file attached to a document that
+	carries says the printed document may draw on. Frappe attaches an existing private file only for a user who may
+	read it (File.validate_private_file_access), so the attachment shows that the document may carry the file. Who
+	prints does not count: printouts are also made by users without rights on the document and by background jobs.
+	Several Files may share one url, each attached to another document; any of them may be the one that qualifies."""
+	if url.startswith("/files/"):
+		public = frappe.db.get_value("File", {"file_url": url, "is_private": 0}, "name")
+		if public:
+			return public
+	attached = frappe.get_all(
+		"File",
+		filters={"file_url": url, "attached_to_name": ("is", "set")},
+		fields=["name", "attached_to_doctype", "attached_to_name"],
+		order_by="creation",
+	)
+	return next(
+		(row.name for row in attached if carries(row.attached_to_doctype or "", row.attached_to_name)), None
+	)
+
+
+def file_content(url: str, carries: Attachment) -> bytes:
+	"""The content of a file of the site that a printout may embed (_embeddable_file), or nothing where it may not or
+	where the file cannot be read."""
+	found = _embeddable_file(url, carries)
+	if not found:
 		return b""
 	try:
-		content = frappe.get_doc("File", name).get_content()
+		content = frappe.get_doc("File", found).get_content()
 	except frappe.DoesNotExistError:
 		return b""
 	except OSError:
@@ -143,15 +169,22 @@ def _logo_content(url: str | None) -> bytes:
 	return content.encode("utf-8") if isinstance(content, str) else content or b""
 
 
-def logo_proportions(url: str | None) -> logo.Size | None:
-	"""Width and height of the logo in its own units, or None where it cannot be read or has no size."""
-	return logo.size(_logo_content(url))
+def _logo_content(url: str | None, company: str) -> bytes:
+	"""The file of the logo in the settings of the company, or nothing where it cannot be read."""
+	return file_content(url, lambda doctype, name: (doctype, name) == (SETTINGS, company)) if url else b""
 
 
-def _logo(url: str | None, height: float) -> dict:
-	"""The logo as a data URL with the width and height it prints at, in millimetres; empty where it cannot be read or
-	has no size, so that the letterhead shows the name of the company (briefbote/layout/logo.py)."""
-	content = _logo_content(url)
+def logo_proportions(url: str | None, company: str) -> logo.Size | None:
+	"""Width and height of the logo in the settings of the company in its own units, or None where it cannot be read
+	or has no size."""
+	return logo.size(_logo_content(url, company))
+
+
+def _logo(url: str | None, height: float, company: str) -> dict:
+	"""The logo in the settings of the company as a data URL with the width and height it prints at, in millimetres;
+	empty where it cannot be read or has no size, so that the letterhead shows the name of the company
+	(briefbote/layout/logo.py)."""
+	content = _logo_content(url, company)
 	proportions = logo.size(content)
 	if not proportions:
 		return {}
@@ -220,7 +253,7 @@ def briefbote_letter(doc, no_letterhead=0) -> dict:
 		"recipient": address,
 		"dense": letter.dense(address),
 		"company": company,
-		"logo": _logo(config.logo, height) if own_paper else {},
+		"logo": _logo(config.logo, height, doc.company) if own_paper else {},
 		"logo_side": theme.logo_side(config.get("logo_position")),
 		"accent": theme.colour(config.get("accent_color")),
 		"accent_text": theme.text_colour(theme.colour(config.get("accent_color"))),

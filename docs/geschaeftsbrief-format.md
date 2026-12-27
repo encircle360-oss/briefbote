@@ -26,7 +26,7 @@ Wie alle Druckformate von Briefbote macht sich der Geschäftsbrief nicht selbst 
 
 | Teil | Woher es kommt |
 |---|---|
-| Briefkopf, Rücksendeangabe, Fuß, Form A oder B, Falz- und Lochmarke | der Rahmen jedes Briefs von Briefbote aus den [Einstellungen Geschäftspost](einrichtung.md) des Unternehmens (`company`); ohne Unternehmen das Standardunternehmen der Site |
+| Briefkopf, Rücksendeangabe, Fuß, Form A oder B, Falz- und Lochmarke | der Rahmen jedes Briefs von Briefbote aus den [Einstellungen Geschäftspost](einrichtung.md) des Unternehmens (`company`); ohne Unternehmen das Standardunternehmen der Site, wenn der Benutzer es lesen darf, sonst ohne Angaben zu einem Unternehmen: kein Logo, keine Rücksendeangabe, kein Fuß |
 | Anschrift | die Adresse (`address`) und der Kontakt (`contact`) des Briefs, siehe [Anschrift](#anschrift) |
 | Informationsblock | siehe [Informationsblock](#informationsblock) |
 | Betreff | `subject_preview`, ohne das Wort „Betreff“, fett |
@@ -80,7 +80,7 @@ Der Inhalt ist Text aus dem Editor von Frappe (Quill 2) oder aus einer Textverar
 - **bleibt:** Absätze, leere Zeilen, Fett, Kursiv, Unterstrichen, Durchgestrichen, Hoch- und Tiefstellung, Ausrichtung zentriert und rechts, Einzug, Überschriften (als fette Zeile in der Größe des Texts), Listen mit Punkten und Nummern in bis zu vier Ebenen, einfache Tabellen mit wiederholtem Kopf, Bilder;
 - **entfällt:** Schriftart, Schriftgröße, Farbe, Hintergrund, Blocksatz und jedes andere Attribut des Inhalts, die Stile und Formatierungen einer Textverarbeitung, Skripte, Stylesheets und eingebettete Inhalte samt dem, was sie enthalten;
 - **Links** drucken ihren Text und dahinter in Klammern, wohin sie führen, wenn das nicht schon der Text ist; ein Link per E-Mail ohne „mailto:“;
-- **Bilder** drucken nur aus den Dateien der Site (`/files/…`) oder als Data-URL, als PNG, JPEG, GIF oder WebP, höchstens so breit wie der Text. Ein Bild von einer anderen Adresse druckt nicht: Ein Ausdruck lädt nichts nach.
+- **Bilder** drucken nur aus den Dateien der Site oder als Data-URL, als PNG, JPEG, GIF oder WebP, höchstens so breit wie der Text. Eine Datei der Site druckt, wenn sie öffentlich ist (`/files/…`) oder an dem Brief hängt, der gedruckt wird, an der Vorlage, die der Brief im Feld Vorlage (`template`) nennt, oder an einem anderen Brief desselben Unternehmens; so legt Frappe ein Bild an, das in den Text eingefügt wird: als private Datei am Brief oder an der Vorlage, und ein kopierter oder berichtigter Brief behält die Adressen der Bilder seines Originals. Eine private Datei, die an einem anderen Dokument hängt, etwa an einer anderen Vorlage oder an einem Brief eines anderen Unternehmens, druckt nicht, gleich wer druckt. Ein Bild von einer anderen Adresse druckt nicht: Ein Ausdruck lädt nichts nach.
 
 Absätze trennt DIN 5008 durch eine Leerzeile ([brief-wechsel.de](https://www.brief-wechsel.de/posts/brief-nach-din-5008), [din5008.net](https://din5008.net/)). Der Geschäftsbrief druckt die Zeilen so, wie der Editor sie zeigt: eine leere Zeile im Editor ist eine Leerzeile im Brief, zwei Absätze ohne leere Zeile dazwischen stehen ohne Abstand untereinander. Wer einen Text aus einer Textverarbeitung einfügt, setzt die Leerzeilen im Editor.
 

@@ -3,6 +3,8 @@ and the HTML it renders, in German; the settings that refuse what does not belon
 Über Briefbote."""
 
 import json
+from contextlib import contextmanager
+from unittest.mock import patch
 
 import frappe
 from frappe.desk.desktop import get_desktop_page
@@ -12,6 +14,7 @@ from frappe.translate import print_language
 from briefbote.briefbote import about, about_block, printing, setup
 from briefbote.setup import check as checks
 from briefbote.tests import print_documents as documents
+from briefbote.tests import users
 from briefbote.tests.print_proof import FETCHED, LINK, SCRIPT
 
 KINDS = {
@@ -261,6 +264,25 @@ class PrintingTest(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			settings.save(ignore_permissions=True)
 
+	def test_the_settings_refuse_a_purchase_tax_template_of_another_company(self):
+		title = "Sonstige Leistung aus dem Inland"
+		template = documents.insert(
+			"Purchase Taxes and Charges Template",
+			name=f"{title} - {documents.LONG_ABBR}",
+			title=title,
+			company=documents.LONG_COMPANY,
+		)
+		case = documents.PURCHASE_TEMPLATES[title][0].value
+		settings = frappe.get_doc("Business Document Settings", documents.COMPANY)
+		settings.append("purchase_tax_cases", {"purchase_taxes_and_charges": template, "tax_case": case})
+		with self.assertRaises(frappe.ValidationError):
+			settings.save(ignore_permissions=True)
+
+	def test_the_settings_take_the_purchase_tax_templates_of_their_company(self):
+		settings = frappe.get_doc("Business Document Settings", documents.COMPANY)
+		self.assertTrue(settings.purchase_tax_cases)
+		settings.save(ignore_permissions=True)
+
 
 class SetupTest(IntegrationTestCase):
 	@classmethod
@@ -355,6 +377,128 @@ class SetupTest(IntegrationTestCase):
 		cases = {row.taxes_and_charges: row.tax_case for row in settings.tax_cases}
 		self.assertEqual(cases[f"Lieferung in Drittland - {documents.ABBR}"], "Export")
 		self.assertEqual(setup.apply_tax_cases(documents.COMPANY), {"sales": [], "purchase": []})
+
+	def test_the_check_refuses_a_company_the_user_may_not_read_before_reading_it(self):
+		user = users.restricted_to(documents.SMALL_COMPANY)
+		with (
+			self.set_user(user),
+			patch.object(setup, "_company") as read,
+			self.assertRaises(frappe.PermissionError),
+		):
+			setup.check(documents.COMPANY)
+		read.assert_not_called()
+
+	def test_the_check_answers_for_the_company_the_user_may_read(self):
+		expected = [finding["level"] for finding in setup.check(documents.SMALL_COMPANY)]
+		with self.set_user(users.restricted_to(documents.SMALL_COMPANY)):
+			found = [finding["level"] for finding in setup.check(documents.SMALL_COMPANY)]
+		self.assertTrue(found)
+		self.assertEqual(found, expected)
+
+	def test_the_tax_cases_refuse_a_company_the_user_may_not_read_before_reading_it(self):
+		modified = frappe.db.get_value(printing.SETTINGS, documents.COMPANY, "modified")
+		user = users.restricted_to(documents.SMALL_COMPANY)
+		with (
+			self.set_user(user),
+			patch.object(setup, "_templates") as templates,
+			self.assertRaises(frappe.PermissionError),
+		):
+			setup.apply_tax_cases(documents.COMPANY)
+		templates.assert_not_called()
+		self.assertEqual(frappe.db.get_value(printing.SETTINGS, documents.COMPANY, "modified"), modified)
+
+	def test_the_tax_cases_apply_to_the_company_the_user_may_read(self):
+		with self.set_user(users.restricted_to(documents.SMALL_COMPANY)):
+			added = setup.apply_tax_cases(documents.SMALL_COMPANY)
+		self.assertEqual(added, {"sales": [], "purchase": []})
+
+
+class LogoTest(IntegrationTestCase):
+	"""The logo prints from a public file or from a file attached to the settings of the company whose settings are
+	printed; whoever prints does not change that."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		documents.run()
+
+	def logo_file(self, private: int, settings_of: str | None = None, url: str | None = None) -> str:
+		"""A File of a logo of 300 by 60 pixels in a colour of its own, or a further File of the file at url."""
+		fields = {"doctype": "File", "is_private": private}
+		if url:
+			fields["file_url"] = url
+		else:
+			colour = bytes.fromhex(frappe.generate_hash(length=6))
+			fields |= {"file_name": "briefbote-logo.png", "content": documents.png(300, 60, colour)}
+		if settings_of:
+			fields |= {"attached_to_doctype": printing.SETTINGS, "attached_to_name": settings_of}
+		return frappe.get_doc(fields).insert(ignore_permissions=True).file_url
+
+	@contextmanager
+	def logo_of(self, company: str, url: str):
+		"""The settings of the company with this logo, written without the save that attaches it."""
+		logo = frappe.db.get_value(printing.SETTINGS, company, "logo")
+		frappe.db.set_value(printing.SETTINGS, company, "logo", url)
+		frappe.clear_document_cache(printing.SETTINGS, company)
+		try:
+			yield
+		finally:
+			frappe.db.set_value(printing.SETTINGS, company, "logo", logo)
+			frappe.clear_document_cache(printing.SETTINGS, company)
+
+	def printed(self, company: str) -> dict:
+		with print_language("de"):
+			return printing.briefbote_letter(
+				frappe.get_doc("Sales Invoice", {"company": company, "docstatus": 1})
+			)
+
+	def test_a_public_logo_prints(self):
+		url = self.logo_file(private=0)
+		self.assertEqual(printing.logo_proportions(url, documents.COMPANY), (300, 60))
+		with self.logo_of(documents.COMPANY, url):
+			self.assertTrue(
+				self.printed(documents.COMPANY)["logo"]["src"].startswith("data:image/png;base64,")
+			)
+
+	def test_a_private_logo_attached_to_the_settings_of_the_company_prints(self):
+		url = self.logo_file(private=1, settings_of=documents.COMPANY)
+		self.assertTrue(url.startswith("/private/files/"))
+		self.assertEqual(printing.logo_proportions(url, documents.COMPANY), (300, 60))
+		with self.logo_of(documents.COMPANY, url):
+			self.assertTrue(
+				self.printed(documents.COMPANY)["logo"]["src"].startswith("data:image/png;base64,")
+			)
+
+	def test_a_private_logo_of_another_company_does_not_print(self):
+		url = self.logo_file(private=1, settings_of=documents.SMALL_COMPANY)
+		self.assertIsNone(printing.logo_proportions(url, documents.COMPANY))
+		self.assertEqual(printing.logo_proportions(url, documents.SMALL_COMPANY), (300, 60))
+		with self.logo_of(documents.COMPANY, url):
+			letter = self.printed(documents.COMPANY)
+			messages = [finding["message"] for finding in setup.check(documents.COMPANY)]
+		self.assertEqual(letter["logo"], {})
+		self.assertIn(checks.LOGO_UNREADABLE, messages)
+
+	def test_a_private_logo_attached_to_nothing_does_not_print(self):
+		url = self.logo_file(private=1)
+		self.assertIsNone(printing.logo_proportions(url, documents.COMPANY))
+
+	def test_any_file_of_the_url_may_be_the_one_attached_to_the_settings(self):
+		url = self.logo_file(private=1, settings_of=documents.SMALL_COMPANY)
+		self.logo_file(private=1, settings_of=documents.COMPANY, url=url)
+		self.assertEqual(printing.logo_proportions(url, documents.COMPANY), (300, 60))
+
+	def test_who_prints_does_not_decide_whether_the_logo_prints(self):
+		own = self.logo_file(private=1, settings_of=documents.COMPANY)
+		foreign = self.logo_file(private=1, settings_of=documents.SMALL_COMPANY)
+		with self.set_user(users.restricted_to(documents.SMALL_COMPANY)):
+			self.assertEqual(printing.logo_proportions(own, documents.COMPANY), (300, 60))
+		self.assertIsNone(printing.logo_proportions(foreign, documents.COMPANY))
+
+	def test_the_logo_of_the_proof_still_prints(self):
+		"""A public file, as the logo of an installation is."""
+		self.assertTrue(printing.logo_proportions(documents.LOGO, documents.COMPANY))
+		self.assertTrue(self.printed(documents.COMPANY)["logo"])
 
 
 class AboutBlockTest(IntegrationTestCase):

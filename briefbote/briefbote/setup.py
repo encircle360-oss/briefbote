@@ -22,11 +22,14 @@ SETTINGS = printing.SETTINGS
 ROLES = ("Accounts Manager", "System Manager")
 
 
-def _allow() -> None:
+def _allow(company: str) -> None:
+	"""The role first, then the company: a user limited to some companies of the site by User Permissions reads and
+	sets up only those, as the settings themselves allow."""
 	if not set(ROLES) & set(frappe.get_roles()):
 		frappe.throw(
 			_("Only an Accounts Manager or a System Manager may set up Briefbote."), frappe.PermissionError
 		)
+	frappe.has_permission("Company", "read", doc=company, throw=True)
 
 
 # The languages a document prints in, with their names for the check.
@@ -71,7 +74,7 @@ def _company(company: str) -> checks.Company:
 		vat_id=bool(tax_id),
 		tax_number=bool(config.tax_number),
 		bank_accounts=len(config.bank_accounts),
-		logo_readable=not config.logo or bool(printing.logo_proportions(config.logo)),
+		logo_readable=not config.logo or bool(printing.logo_proportions(config.logo, company)),
 		return_address_fits=not config.print_return_address or letter.return_address(particulars).fits,
 		foot_overflows=_foot_overflows(particulars),
 		advance_invoices=bool(cint(frappe.db.get_single_value("Selling Settings", "enable_proforma_invoice")))
@@ -92,7 +95,7 @@ def _company(company: str) -> checks.Company:
 @frappe.whitelist()
 def check(company: str) -> list[dict]:
 	"""What the company lacks for its printouts: a list of level and message, in the language of the user."""
-	_allow()
+	_allow(company)
 	return [
 		{"level": finding.level, "message": _(finding.text).format(*finding.values)}
 		for finding in checks.findings(_company(company))
@@ -118,7 +121,7 @@ def _base_rate(company: str) -> list[dict]:
 def apply_tax_cases(company: str) -> dict:
 	"""Give each tax template of the company that has no tax case the case the rule knows for its title; leave the
 	others and every row that is there. Creates the settings where the company has none."""
-	_allow()
+	_allow(company)
 	abbreviation = frappe.db.get_value("Company", company, "abbr")
 	config = (
 		frappe.get_doc(SETTINGS, company)

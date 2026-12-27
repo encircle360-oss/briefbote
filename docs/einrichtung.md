@@ -12,7 +12,7 @@ Je Unternehmen gibt es einen Satz Einstellungen (DocType „Business Document Se
 | Anschrift des Unternehmens | Anschrift für Rücksendeangabe und Fuß; leer: die Hauptanschrift des Unternehmens |
 | Briefform | Form B (Anschriftfeld 45 mm unter der Oberkante) oder Form A (27 mm), siehe [DIN 5008](din-5008.md) |
 | Papier | „Leeres Papier“: die Formate drucken Briefkopf und Fuß mit den Angaben zum Unternehmen. „Vorgedrucktes Briefpapier“: beides bleibt frei, der Inhalt steht an den Stellen der Norm |
-| Logo | Bild im Briefkopf auf leerem Papier: PNG, JPEG oder SVG; ein SVG mit viewBox oder mit Breite und Höhe, auch so, wie ein Zeichenprogramm es exportiert. Es druckt in der Höhe der Einstellung und so breit, wie seine Proportionen es verlangen, höchstens so breit wie der Informationsblock (75 mm). Ohne Logo, oder wenn sich die Datei nicht lesen lässt, steht dort der Name des Unternehmens; die Prüfung der Einstellungen warnt dann |
+| Logo | Bild im Briefkopf auf leerem Papier: PNG, JPEG oder SVG; ein SVG mit viewBox oder mit Breite und Höhe, auch so, wie ein Zeichenprogramm es exportiert. Es druckt in der Höhe der Einstellung und so breit, wie seine Proportionen es verlangen, höchstens so breit wie der Informationsblock (75 mm). Das Logo druckt aus einer öffentlichen Datei oder aus einer privaten, die an den Einstellungen dieses Unternehmens hängt, wie das Hochladen im Formular sie anlegt; eine private Datei, die an einem anderen Dokument hängt, druckt nicht, gleich wer druckt. Ohne Logo, oder wenn sich die Datei nicht lesen lässt oder nicht drucken darf, steht dort der Name des Unternehmens; die Prüfung der Einstellungen warnt dann |
 | Falz- und Lochmarken drucken | die kurzen Striche am linken Rand, auf jeder Seite eines Ausdrucks: zwei Falzmarken an den Stellen der Briefform und die Lochmarke in der Mitte des Blatts, siehe [DIN 5008](din-5008.md#umsetzung); aus: keine Seite trägt sie |
 | Rücksendeangabe drucken | das Unternehmen in einer Zeile über der Anschrift |
 | Akzentfarbe | Farbe der Linien und, wo sie gegen Weiß gut lesbar ist, der Tabellenköpfe, als `#RRGGBB`; leer oder ungültig: Schwarz. Eine helle Akzentfarbe mit einem Kontrast unter 4,5 : 1 gegen Weiß (WCAG 2.2) bleibt für Linien und Marken; kleine Schrift wie die Tabellenköpfe bekommt einen dunkleren Ton derselben Farbe, der den Kontrast erreicht (`text_colour` in `briefbote/layout/theme.py`) |
@@ -24,7 +24,7 @@ Je Unternehmen gibt es einen Satz Einstellungen (DocType „Business Document Se
 | Kleinunternehmer (§ 19 UStG) | jede Rechnung sagt, dass keine Umsatzsteuer berechnet wird |
 | Steuerfälle | je Vorlage für Verkaufssteuern ihr Steuerfall und bei „Steuerfrei“ der Grund der Befreiung, siehe [Rechnung](rechnung.md#steuerfälle-und-hinweise) |
 
-Die Einstellungen nehmen nur Bankkonten des eigenen Unternehmens und Vorlagen des eigenen Unternehmens an, jede Vorlage einmal.
+Die Einstellungen nehmen nur Bankkonten des eigenen Unternehmens und Vorlagen für Verkaufs- und Einkaufssteuern des eigenen Unternehmens an, jede Vorlage für Verkaufssteuern einmal.
 
 ### Gestaltung im Erscheinungsbild
 
@@ -107,7 +107,7 @@ curl -X POST https://<site>/api/method/briefbote.briefbote.setup.check \
 # {"message": [{"level": "warning", "message": "No bank account is chosen; invoices ask for payment without one."}]}
 ```
 
-Beide Methoden verlangen die Rolle Accounts Manager oder System Manager; die Meldungen kommen in der Sprache des Benutzers.
+Beide Methoden verlangen die Rolle Accounts Manager oder System Manager und das Recht, das Unternehmen zu lesen: Wer über Benutzerberechtigungen (User Permission auf Company) auf einzelne Unternehmen beschränkt ist, prüft und richtet nur diese ein; für ein anderes Unternehmen lehnen beide ab, bevor sie etwas davon lesen. Die Meldungen kommen in der Sprache des Benutzers.
 
 ## Druckformat wählen
 
