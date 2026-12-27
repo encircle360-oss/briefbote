@@ -264,6 +264,25 @@ class PrintingTest(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			settings.save(ignore_permissions=True)
 
+	def test_the_settings_refuse_a_purchase_tax_template_of_another_company(self):
+		title = "Sonstige Leistung aus dem Inland"
+		template = documents.insert(
+			"Purchase Taxes and Charges Template",
+			name=f"{title} - {documents.LONG_ABBR}",
+			title=title,
+			company=documents.LONG_COMPANY,
+		)
+		case = documents.PURCHASE_TEMPLATES[title][0].value
+		settings = frappe.get_doc("Business Document Settings", documents.COMPANY)
+		settings.append("purchase_tax_cases", {"purchase_taxes_and_charges": template, "tax_case": case})
+		with self.assertRaises(frappe.ValidationError):
+			settings.save(ignore_permissions=True)
+
+	def test_the_settings_take_the_purchase_tax_templates_of_their_company(self):
+		settings = frappe.get_doc("Business Document Settings", documents.COMPANY)
+		self.assertTrue(settings.purchase_tax_cases)
+		settings.save(ignore_permissions=True)
+
 
 class SetupTest(IntegrationTestCase):
 	@classmethod
