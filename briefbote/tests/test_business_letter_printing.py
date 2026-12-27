@@ -1,6 +1,7 @@
 """The print format Geschäftsbrief on a site with erpnext_germany, for the letters of print_documents_letters.py. CI
 runs the module after installing erpnext_germany; on a site without it the module skips."""
 
+import base64
 import unittest
 
 import frappe
@@ -8,7 +9,9 @@ from frappe.tests import IntegrationTestCase
 from frappe.translate import print_language
 
 from briefbote.briefbote import correspondence
+from briefbote.tests import print_documents as documents
 from briefbote.tests import print_documents_letters as letters
+from briefbote.tests import users
 from briefbote.tests.print_proof import FETCHED, LINK, SCRIPT
 
 
@@ -125,3 +128,94 @@ class BusinessLetterPrintingTest(IntegrationTestCase):
 	def render(self, name: str) -> str:
 		with print_language("de"):
 			return frappe.get_print(letters.DOCTYPE, name, "Geschäftsbrief", no_letterhead=0)
+
+
+class LetterImageTest(IntegrationTestCase):
+	"""An image of the text prints from a public file or from a file attached to the letter that is printed; whoever
+	prints does not change that."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		if not frappe.db.exists("DocType", letters.DOCTYPE):
+			raise unittest.SkipTest(
+				"erpnext_germany is not installed; CI runs this module again after installing it"
+			)
+		letters.run()
+
+	def doc(self, name: str):
+		return frappe.get_doc(letters.DOCTYPE, name)
+
+	def image_file(self, private: int, letter: str | None = None, url: str | None = None) -> str:
+		"""A File of a picture in a colour of its own, or a further File of the file at url."""
+		fields = {"doctype": "File", "is_private": private}
+		if url:
+			fields["file_url"] = url
+		else:
+			colour = bytes.fromhex(frappe.generate_hash(length=6))
+			fields |= {"file_name": "briefbote-bild.png", "content": documents.png(60, 20, colour)}
+		if letter:
+			fields |= {"attached_to_doctype": letters.DOCTYPE, "attached_to_name": letter}
+		return frappe.get_doc(fields).insert(ignore_permissions=True).file_url
+
+	def assertPrints(self, source: str, letter: str):
+		found = correspondence.image(source, self.doc(letter))
+		self.assertTrue(found and found.startswith("data:image/png;base64,"), found)
+
+	def test_a_public_image_prints(self):
+		self.assertPrints(letters.IMAGE, "GB-2026-0001")
+		self.assertPrints(self.image_file(private=0), "GB-2026-0001")
+
+	def test_a_private_image_attached_to_the_letter_prints(self):
+		url = self.image_file(private=1, letter="GB-2026-0001")
+		self.assertTrue(url.startswith("/private/files/"))
+		self.assertPrints(url, "GB-2026-0001")
+		self.assertPrints(f"{url}?fid=briefbote", "GB-2026-0001")
+
+	def test_a_private_image_of_another_document_does_not_print(self):
+		url = self.image_file(private=1, letter="GB-2026-0003")
+		self.assertIsNone(correspondence.image(url, self.doc("GB-2026-0001")))
+		self.assertPrints(url, "GB-2026-0003")
+		loose = self.image_file(private=1)
+		self.assertIsNone(correspondence.image(loose, self.doc("GB-2026-0001")))
+
+	def test_any_file_of_the_url_may_be_the_one_attached_to_the_letter(self):
+		url = self.image_file(private=1, letter="GB-2026-0003")
+		self.image_file(private=1, letter="GB-2026-0001", url=url)
+		self.assertPrints(url, "GB-2026-0001")
+
+	def test_who_prints_does_not_decide_whether_the_image_prints(self):
+		own = self.image_file(private=1, letter="GB-2026-0001")
+		foreign = self.image_file(private=1, letter="GB-2026-0003")
+		with self.set_user(users.restricted_to(documents.SMALL_COMPANY)):
+			self.assertPrints(own, "GB-2026-0001")
+		self.assertIsNone(correspondence.image(foreign, self.doc("GB-2026-0001")))
+
+	def test_a_private_image_of_another_document_is_left_out_of_the_text(self):
+		url = self.image_file(private=1, letter="GB-2026-0003")
+		doc = self.doc("GB-2026-0001")
+		doc.content_preview = f'<p>Sehr geehrte Frau Muster,</p><p><img src="{url}"></p>'
+		with print_language("de"):
+			body = correspondence.briefbote_business_letter(doc)["body"]
+		self.assertIn("Sehr geehrte Frau Muster,", body)
+		self.assertNotIn("<img", body)
+
+	def test_an_image_pasted_into_the_text_prints(self):
+		"""The editor puts a pasted image into the text as a data URL; saving the letter stores it as a private File
+		attached to the letter and puts its address into the text."""
+		pasted = base64.b64encode(documents.png(60, 20, b"\x33\x66\x99")).decode("ascii")
+		doc = frappe.get_doc(
+			{
+				"doctype": letters.DOCTYPE,
+				"company": documents.COMPANY,
+				"date": letters.WRITTEN,
+				"address": "Kunde Muster AG-Billing",
+				"contact": "Erika Muster",
+				"subject": "Ein Bild im Text",
+				"content": f'<p>Sehr geehrte Frau Muster,</p><p><img src="data:image/png;base64,{pasted}"></p>',
+			}
+		).insert(ignore_permissions=True)
+		self.assertIn('src="/private/files/', doc.content_preview)
+		with print_language("de"):
+			body = correspondence.briefbote_business_letter(doc)["body"]
+		self.assertIn('<img class="bb-image" src="data:image/png;base64,', body)
