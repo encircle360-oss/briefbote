@@ -69,7 +69,7 @@ def font_faces() -> str:
 
 def settings(company: str):
 	"""The Einstellungen Geschäftspost of the company, or empty ones with the defaults of the DocType."""
-	if frappe.db.exists(SETTINGS, company):
+	if company and frappe.db.exists(SETTINGS, company):
 		return frappe.get_cached_doc(SETTINGS, company)
 	return frappe.new_doc(SETTINGS, company=company)
 
@@ -102,6 +102,9 @@ def _bank(row) -> letter.Bank:
 
 
 def company_particulars(company: str, config) -> letter.Company:
+	"""The particulars of the company for letterhead and footer; none for a letter without a company."""
+	if not company:
+		return letter.Company(name="")
 	company_doc = frappe.get_cached_doc("Company", company)
 	address = _address(config.company_address or get_default_address("Company", company))
 	court, number = _register(company_doc, config)

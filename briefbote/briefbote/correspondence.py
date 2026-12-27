@@ -31,7 +31,12 @@ FILES = ("/files/", "/private/files/")
 
 
 def _company(doc) -> str:
-	return doc.get("company") or frappe.db.get_single_value("Global Defaults", "default_company") or ""
+	"""The company of the letter; without one, the default company of the site where the user may read it, else none,
+	so that a user limited to other companies does not print its particulars."""
+	if doc.get("company"):
+		return doc.company
+	default = frappe.db.get_single_value("Global Defaults", "default_company")
+	return default if default and frappe.has_permission("Company", "read", doc=default) else ""
 
 
 def _cached(doctype: str, name: str | None):
@@ -82,7 +87,7 @@ def recipient(doc, home_country: str) -> tuple[list[str], bool]:
 
 def briefbote_business_letter_frame(doc, no_letterhead=0) -> dict:
 	"""The frame of a business letter, addressed to the address and contact of the letter; the company of the letter,
-	or the default company where the letter names none."""
+	or the default company where the letter names none and the user may read it, else a frame without particulars."""
 	if not doc.get("company"):
 		doc.company = _company(doc)
 	frame = briefbote_letter(doc, no_letterhead)
