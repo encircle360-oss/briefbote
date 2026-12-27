@@ -74,7 +74,7 @@ def _company(company: str) -> checks.Company:
 		vat_id=bool(tax_id),
 		tax_number=bool(config.tax_number),
 		bank_accounts=len(config.bank_accounts),
-		logo_readable=not config.logo or bool(printing.logo_proportions(config.logo)),
+		logo_readable=not config.logo or bool(printing.logo_proportions(config.logo, company)),
 		return_address_fits=not config.print_return_address or letter.return_address(particulars).fits,
 		foot_overflows=_foot_overflows(particulars),
 		advance_invoices=bool(cint(frappe.db.get_single_value("Selling Settings", "enable_proforma_invoice")))
