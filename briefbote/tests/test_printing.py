@@ -3,6 +3,7 @@ and the HTML it renders, in German; the settings that refuse what does not belon
 Über Briefbote."""
 
 import json
+from unittest.mock import patch
 
 import frappe
 from frappe.desk.desktop import get_desktop_page
@@ -12,6 +13,7 @@ from frappe.translate import print_language
 from briefbote.briefbote import about, about_block, printing, setup
 from briefbote.setup import check as checks
 from briefbote.tests import print_documents as documents
+from briefbote.tests import users
 from briefbote.tests.print_proof import FETCHED, LINK, SCRIPT
 
 KINDS = {
@@ -355,6 +357,40 @@ class SetupTest(IntegrationTestCase):
 		cases = {row.taxes_and_charges: row.tax_case for row in settings.tax_cases}
 		self.assertEqual(cases[f"Lieferung in Drittland - {documents.ABBR}"], "Export")
 		self.assertEqual(setup.apply_tax_cases(documents.COMPANY), {"sales": [], "purchase": []})
+
+	def test_the_check_refuses_a_company_the_user_may_not_read_before_reading_it(self):
+		user = users.restricted_to(documents.SMALL_COMPANY)
+		with (
+			self.set_user(user),
+			patch.object(setup, "_company") as read,
+			self.assertRaises(frappe.PermissionError),
+		):
+			setup.check(documents.COMPANY)
+		read.assert_not_called()
+
+	def test_the_check_answers_for_the_company_the_user_may_read(self):
+		expected = [finding["level"] for finding in setup.check(documents.SMALL_COMPANY)]
+		with self.set_user(users.restricted_to(documents.SMALL_COMPANY)):
+			found = [finding["level"] for finding in setup.check(documents.SMALL_COMPANY)]
+		self.assertTrue(found)
+		self.assertEqual(found, expected)
+
+	def test_the_tax_cases_refuse_a_company_the_user_may_not_read_before_reading_it(self):
+		modified = frappe.db.get_value(printing.SETTINGS, documents.COMPANY, "modified")
+		user = users.restricted_to(documents.SMALL_COMPANY)
+		with (
+			self.set_user(user),
+			patch.object(setup, "_templates") as templates,
+			self.assertRaises(frappe.PermissionError),
+		):
+			setup.apply_tax_cases(documents.COMPANY)
+		templates.assert_not_called()
+		self.assertEqual(frappe.db.get_value(printing.SETTINGS, documents.COMPANY, "modified"), modified)
+
+	def test_the_tax_cases_apply_to_the_company_the_user_may_read(self):
+		with self.set_user(users.restricted_to(documents.SMALL_COMPANY)):
+			added = setup.apply_tax_cases(documents.SMALL_COMPANY)
+		self.assertEqual(added, {"sales": [], "purchase": []})
 
 
 class AboutBlockTest(IntegrationTestCase):
