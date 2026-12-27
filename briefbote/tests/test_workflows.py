@@ -56,6 +56,13 @@ class WorkflowPinsTest(TestCase):
 			'test "$(git -C apps/erpnext_germany rev-parse HEAD)" = "$ERPNEXT_GERMANY_COMMIT"', tests
 		)
 
+	def test_erpnext_germany_is_the_release_of_the_image(self):
+		"""The Geschäftsbrief is proven against the Business Letter that sites run, so the pin follows the release
+		of erpnext_germany in the image of a site; the commit is the one the tag points to."""
+		tests = dict(self.workflows())["tests.yml"]
+		self.assertIn("ERPNEXT_GERMANY_TAG: v16.7.0\n", tests)
+		self.assertIn("ERPNEXT_GERMANY_COMMIT: cab04effdba0b766638956a6c2d938bbee8d11b4\n", tests)
+
 	def test_the_site_job_checks_the_site_without_and_with_erpnext_germany(self):
 		tests = dict(self.workflows())["tests.yml"]
 		without = tests.index("optional_parts.check --kwargs \"{'expected': False}\"")
