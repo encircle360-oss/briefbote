@@ -92,12 +92,12 @@ jobs:
       - name: Install the app on a test site
         working-directory: /home/runner/frappe-bench
         # erpnext_germany brings the Business Letter, which the print format Geschäftsbrief prints. The bench gets it
-        # at its release tag, checked against the commit of the tag; the site installs it only after every check of
-        # the site without it.
+        # at the release tag the image of a site ships, checked against the commit of the tag; the site installs it
+        # only after every check of the site without it.
         env:
           CI: 'Yes'
-          ERPNEXT_GERMANY_TAG: v16.3.0
-          ERPNEXT_GERMANY_COMMIT: 4233b6f5cc7557a50bb7629e703febecbc6ed6e2
+          ERPNEXT_GERMANY_TAG: v16.7.0
+          ERPNEXT_GERMANY_COMMIT: cab04effdba0b766638956a6c2d938bbee8d11b4
         run: |
           bench get-app erpnext --branch version-16
           bench get-app erpnext_germany https://github.com/alyf-de/erpnext_germany --branch "$ERPNEXT_GERMANY_TAG"
