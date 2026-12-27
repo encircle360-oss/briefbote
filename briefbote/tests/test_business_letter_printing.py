@@ -130,6 +130,59 @@ class BusinessLetterPrintingTest(IntegrationTestCase):
 			return frappe.get_print(letters.DOCTYPE, name, "Geschäftsbrief", no_letterhead=0)
 
 
+class DefaultCompanyTest(IntegrationTestCase):
+	"""A letter without a company prints with the default company of the site only for a user who may read that
+	company."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		if not frappe.db.exists("DocType", letters.DOCTYPE):
+			raise unittest.SkipTest(
+				"erpnext_germany is not installed; CI runs this module again after installing it"
+			)
+		letters.run()
+
+	def setUp(self):
+		default = frappe.db.get_single_value("Global Defaults", "default_company")
+		frappe.db.set_single_value("Global Defaults", "default_company", documents.COMPANY)
+		self.addCleanup(frappe.db.set_single_value, "Global Defaults", "default_company", default)
+
+	def without_company(self, name: str = "GB-2026-0005"):
+		doc = frappe.get_doc(letters.DOCTYPE, name)
+		doc.company = None
+		return doc
+
+	def printed(self) -> tuple[dict, dict]:
+		with print_language("de"):
+			frame = correspondence.briefbote_business_letter_frame(self.without_company(), 0)
+			found = correspondence.briefbote_business_letter(self.without_company())
+		return frame, found
+
+	def test_a_user_who_may_read_the_default_company_prints_its_particulars(self):
+		frame, found = self.printed()
+		self.assertEqual(frame["company"].name, documents.COMPANY)
+		self.assertTrue(frame["logo"])
+		self.assertTrue(frame["footer"])
+		self.assertIn(("Telefon", "+49 30 1234567"), found["info"])
+
+	def test_a_user_who_may_not_read_the_default_company_prints_no_particulars(self):
+		with self.set_user(users.restricted_to(documents.SMALL_COMPANY)):
+			frame, found = self.printed()
+		self.assertEqual(
+			(frame["company"].name, frame["logo"], frame["footer"], frame["return_address"]), ("", {}, [], ())
+		)
+		self.assertNotIn("Telefon", [label for label, _value in found["info"]])
+		self.assertNotIn("+49 30 1234567", [value for _label, value in found["info"]])
+
+	def test_a_letter_with_its_own_company_prints_it_for_a_user_limited_to_another(self):
+		with self.set_user(users.restricted_to(documents.SMALL_COMPANY)), print_language("de"):
+			frame = correspondence.briefbote_business_letter_frame(
+				frappe.get_doc(letters.DOCTYPE, "GB-2026-0001"), 0
+			)
+		self.assertEqual(frame["company"].name, documents.COMPANY)
+
+
 class LetterImageTest(IntegrationTestCase):
 	"""An image of the text prints from a public file or from a file attached to the letter that is printed; whoever
 	prints does not change that."""
