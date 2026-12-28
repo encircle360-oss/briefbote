@@ -96,3 +96,30 @@ class BankTest(TestCase):
 		self.assertEqual(completeness.missing(Facts(asks_payment=True, bank_account=True)), [])
 		self.assertEqual(completeness.missing(Facts(asks_payment=False, bank_account=False)), [])
 		self.assertIn(completeness.NO_BANK, completeness.TEXTS)
+
+
+class DirectDebitTest(TestCase):
+	def test_an_announced_debit_names_the_missing_creditor_identifier(self):
+		self.assertEqual(
+			completeness.missing(Facts(announces_debit=True, creditor_identifier=False)),
+			[completeness.NO_CREDITOR_IDENTIFIER],
+		)
+
+	def test_an_announced_debit_names_the_missing_mandate(self):
+		self.assertEqual(
+			completeness.missing(Facts(announces_debit=True, mandate=False)), [completeness.NO_MANDATE]
+		)
+
+	def test_an_announced_debit_names_both_when_both_are_missing(self):
+		self.assertEqual(
+			completeness.missing(Facts(announces_debit=True, creditor_identifier=False, mandate=False)),
+			[completeness.NO_CREDITOR_IDENTIFIER, completeness.NO_MANDATE],
+		)
+
+	def test_without_an_announced_debit_neither_is_missing(self):
+		self.assertEqual(completeness.missing(Facts(creditor_identifier=False, mandate=False)), [])
+		self.assertEqual(completeness.missing(Facts(announces_debit=True)), [])
+
+	def test_the_findings_are_listed_for_the_translations(self):
+		self.assertIn(completeness.NO_CREDITOR_IDENTIFIER, completeness.TEXTS)
+		self.assertIn(completeness.NO_MANDATE, completeness.TEXTS)

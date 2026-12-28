@@ -32,6 +32,17 @@ TAX_BASE = (
 # Not a particular of § 14 Abs. 4 UStG, but a request to transfer that cannot say where to is no request a customer
 # can follow.
 NO_BANK = "No bank account is chosen in the Einstellungen Geschäftspost, so the request to transfer cannot say where to pay."
+# Neither is a particular of § 14 Abs. 4 UStG nor asked for by the pre-notification of the SEPA Core Direct Debit
+# Scheme Rulebook (PT-04.02), which asks for amount and due date; but the customer recognises a debit by mandate
+# reference and creditor identifier on the statement of the account, and they are customary on the announcement.
+NO_CREDITOR_IDENTIFIER = (
+	"No SEPA creditor identifier is set in the Einstellungen Geschäftspost, so the announcement of the SEPA direct "
+	"debit cannot name it."
+)
+NO_MANDATE = (
+	"The customer has no enabled SEPA mandate for this company, so the announcement of the SEPA direct debit cannot "
+	"name a mandate reference."
+)
 NOT_SELF_BILLING = "This Purchase Invoice is not marked as self-billing; the print format Gutschrift prints only a document marked so."
 TEXTS = (
 	HEADING,
@@ -45,6 +56,8 @@ TEXTS = (
 	NO_TAX,
 	TAX_BASE,
 	NO_BANK,
+	NO_CREDITOR_IDENTIFIER,
+	NO_MANDATE,
 	NOT_SELF_BILLING,
 )
 SMALL_AMOUNT = 250
@@ -70,6 +83,9 @@ class Facts:
 	bases_known: bool = True
 	asks_payment: bool = False
 	bank_account: bool = True
+	announces_debit: bool = False
+	creditor_identifier: bool = True
+	mandate: bool = True
 
 
 def missing(facts: Facts) -> list[str]:
@@ -96,4 +112,8 @@ def missing(facts: Facts) -> list[str]:
 			found.append(OWN_VAT_ID)
 	if facts.asks_payment and not facts.bank_account:
 		found.append(NO_BANK)
+	if facts.announces_debit and not facts.creditor_identifier:
+		found.append(NO_CREDITOR_IDENTIFIER)
+	if facts.announces_debit and not facts.mandate:
+		found.append(NO_MANDATE)
 	return found

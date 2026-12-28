@@ -149,8 +149,28 @@ class PrintoutTextsTest(TestCase):
 	def test_the_debit_of_the_invoice_amount_is_announced_and_no_transfer_asked_for(self):
 		self.assertEqual(
 			printout_german()[payment_notice.DEBIT],
-			"Den Rechnungsbetrag von {0} ziehen wir frühestens am {1} per SEPA-Lastschrift von Ihrem Konto ein. "
+			"Den Rechnungsbetrag von {0} ziehen wir zum Fälligkeitstag {1} per SEPA-Lastschrift von Ihrem Konto ein. "
 			"Bitte überweisen Sie den Betrag nicht.",
+		)
+		self.assertEqual(printout_german()[payment_notice.DEBIT_INSTALMENT], "{0} zum Fälligkeitstag {1}")
+
+	def test_no_debit_is_announced_for_a_day_at_the_earliest(self):
+		"""SEPA Core Direct Debit Scheme Rulebook (EPC016-06), PT-04.02: amount and due date."""
+		german = printout_german()
+		self.assertEqual([text for text in payment_notice.TEXTS if "frühestens" in german[text]], [])
+
+	def test_the_debit_under_a_mandate_names_scheme_mandate_identifier_account_and_due_date(self):
+		german = printout_german()
+		self.assertEqual(
+			german[payment_notice.MANDATE_DEBIT],
+			"Den Betrag von {0} ziehen wir mittels {1} zum Mandat {2}, Gläubiger-Identifikationsnummer {3}, "
+			"von {4} zum Fälligkeitstag {5} ein. Bitte überweisen Sie den Betrag nicht.",
+		)
+		self.assertEqual(german[payment_notice.YOUR_ACCOUNT_IBAN], "Ihrem Konto IBAN {0}")
+		self.assertEqual(german[payment_notice.YOUR_ACCOUNT], "Ihrem Konto")
+		self.assertEqual(
+			{german[name] for name in payment_notice.SCHEME_NAMES.values()},
+			{"SEPA-Basislastschrift", "SEPA-Firmenlastschrift"},
 		)
 
 	def test_a_text_and_its_german_name_the_same_placeholders(self):

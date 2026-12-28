@@ -8,15 +8,17 @@ from frappe.tests import IntegrationTestCase
 from frappe.translate import print_language
 
 from briefbote.briefbote import printing
-from briefbote.invoice import completeness
+from briefbote.invoice import completeness, sepa
 from briefbote.tests import print_documents as documents
 from briefbote.tests import print_documents_sales as sales_documents
+from briefbote.tests import sepa_mandates as mandates
 
 DEBIT = "SEPA-Lastschrift"
 TRANSFER = "Überweisung Muster"
 INVOICE = "RE-2026-0101"
 FINAL_INVOICE = "RE-2026-0401"
 SETTING = "direct_debit_mode_of_payment"
+IDENTIFIER_SETTING = "creditor_identifier"
 TERMS = {
 	"Lastschrift 14 Tage": (DEBIT, 14),
 	"Lastschrift 30 Tage": (DEBIT, 30),
@@ -66,7 +68,7 @@ def make_payment_terms() -> None:
 			template.insert(ignore_permissions=True)
 
 
-class DirectDebitPrintingTest(IntegrationTestCase):
+class DirectDebitCase(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
@@ -74,13 +76,13 @@ class DirectDebitPrintingTest(IntegrationTestCase):
 		sales_documents.run()
 		make_payment_terms()
 
-	def set_setting(self, value: str | None, company: str = documents.COMPANY) -> None:
-		before = frappe.db.get_value("Business Document Settings", company, SETTING)
-		frappe.db.set_value("Business Document Settings", company, SETTING, value)
+	def set_setting(self, value: str | None, company: str = documents.COMPANY, field: str = SETTING) -> None:
+		before = frappe.db.get_value("Business Document Settings", company, field)
+		frappe.db.set_value("Business Document Settings", company, field, value)
 		frappe.clear_document_cache("Business Document Settings", company)
 
 		def restore():
-			frappe.db.set_value("Business Document Settings", company, SETTING, before)
+			frappe.db.set_value("Business Document Settings", company, field, before)
 			frappe.clear_document_cache("Business Document Settings", company)
 
 		self.addCleanup(restore)
@@ -101,6 +103,8 @@ class DirectDebitPrintingTest(IntegrationTestCase):
 		with print_language("de"):
 			return printing.briefbote_invoice(doc)
 
+
+class DirectDebitPrintingTest(DirectDebitCase):
 	def test_erpnext_copies_the_mode_of_payment_of_each_term_into_the_payment_schedule(self):
 		doc = self.invoice("Muster gemischt")
 		self.assertEqual([row.mode_of_payment for row in doc.payment_schedule], [TRANSFER, DEBIT])
@@ -111,7 +115,7 @@ class DirectDebitPrintingTest(IntegrationTestCase):
 		self.assertEqual(
 			self.printed(doc)["payment"],
 			[
-				f"Den Rechnungsbetrag von {doc.get_formatted('grand_total')} ziehen wir frühestens am "
+				f"Den Rechnungsbetrag von {doc.get_formatted('grand_total')} ziehen wir zum Fälligkeitstag "
 				f"{printing._date(doc.due_date)} per SEPA-Lastschrift von Ihrem Konto ein. "
 				"Bitte überweisen Sie den Betrag nicht."
 			],
@@ -125,8 +129,8 @@ class DirectDebitPrintingTest(IntegrationTestCase):
 			self.printed(doc)["payment"],
 			[
 				"Den Rechnungsbetrag ziehen wir in Raten per SEPA-Lastschrift von Ihrem Konto ein:",
-				f"{first.get_formatted('payment_amount', doc)} frühestens am {printing._date(first.due_date)}",
-				f"{second.get_formatted('payment_amount', doc)} frühestens am {printing._date(second.due_date)}",
+				f"{first.get_formatted('payment_amount', doc)} zum Fälligkeitstag {printing._date(first.due_date)}",
+				f"{second.get_formatted('payment_amount', doc)} zum Fälligkeitstag {printing._date(second.due_date)}",
 				"Bitte überweisen Sie den Betrag nicht.",
 			],
 		)
@@ -141,7 +145,7 @@ class DirectDebitPrintingTest(IntegrationTestCase):
 				f"Bitte überweisen Sie {transfer.get_formatted('payment_amount', doc)} bis zum "
 				f"{printing._date(transfer.due_date)} auf das unten genannte Konto unter Angabe der "
 				"Rechnungsnummer.",
-				f"Den Betrag von {debit.get_formatted('payment_amount', doc)} ziehen wir frühestens am "
+				f"Den Betrag von {debit.get_formatted('payment_amount', doc)} ziehen wir zum Fälligkeitstag "
 				f"{printing._date(debit.due_date)} per SEPA-Lastschrift von Ihrem Konto ein. "
 				"Bitte überweisen Sie diesen Betrag nicht.",
 			],
@@ -195,4 +199,107 @@ class DirectDebitPrintingTest(IntegrationTestCase):
 		self.set_setting(DEBIT)
 		doc = self.invoice("Muster Lastschrift", FINAL_INVOICE)
 		payment = self.printed(doc)["payment"]
-		self.assertTrue(payment[0].startswith("Den Rechnungsbetrag von 11.804,80 € ziehen wir frühestens am"))
+		self.assertTrue(
+			payment[0].startswith("Den Rechnungsbetrag von 11.804,80 € ziehen wir zum Fälligkeitstag")
+		)
+
+
+class MandatePrintingTest(DirectDebitCase):
+	"""The announcement under the mandate of the customer, with the creditor identifier of the company."""
+
+	def setUp(self):
+		mandates.remove_mandates()
+		self.addCleanup(mandates.remove_mandates)
+		self.set_setting(DEBIT)
+		self.set_setting(mandates.CREDITOR_IDENTIFIER, field=IDENTIFIER_SETTING)
+		self.account = mandates.customer_bank_account()
+
+	def findings(self, printed: dict) -> list[str]:
+		with print_language("de"):
+			return [
+				text
+				for text in (completeness.NO_CREDITOR_IDENTIFIER, completeness.NO_MANDATE)
+				if printing.t(text) in printed["findings"]
+			]
+
+	def test_one_debited_instalment_names_scheme_mandate_identifier_masked_iban_and_due_date(self):
+		mandates.mandate(bank_account=self.account).insert()
+		doc = self.invoice("Muster Lastschrift")
+		printed = self.printed(doc)
+		self.assertEqual(
+			printed["payment"],
+			[
+				f"Den Betrag von {doc.get_formatted('grand_total')} ziehen wir mittels SEPA-Basislastschrift "
+				"zum Mandat MDT-2026-0001, Gläubiger-Identifikationsnummer DE98ZZZ09999999999, von Ihrem Konto "
+				f"IBAN DE89 XXXX XXXX XXXX XX30 00 zum Fälligkeitstag {printing._date(doc.due_date)} ein. "
+				"Bitte überweisen Sie den Betrag nicht."
+			],
+		)
+		self.assertEqual(self.findings(printed), [])
+
+	def test_a_b2b_mandate_prints_the_firmenlastschrift(self):
+		mandates.mandate(bank_account=self.account, scheme=sepa.B2B).insert()
+		(line,) = self.printed(self.invoice("Muster Lastschrift"))["payment"]
+		self.assertIn("ziehen wir mittels SEPA-Firmenlastschrift zum Mandat MDT-2026-0001,", line)
+
+	def test_a_mandate_without_an_account_leaves_out_the_iban(self):
+		mandates.mandate().insert()
+		doc = self.invoice("Muster Lastschrift")
+		(line,) = self.printed(doc)["payment"]
+		self.assertIn(
+			f"Gläubiger-Identifikationsnummer DE98ZZZ09999999999, von Ihrem Konto zum Fälligkeitstag "
+			f"{printing._date(doc.due_date)} ein.",
+			line,
+		)
+
+	def test_debited_instalments_name_the_mandate_before_them(self):
+		mandates.mandate(bank_account=self.account).insert()
+		doc = self.invoice("Muster Lastschrift in Raten")
+		first, second = doc.payment_schedule
+		self.assertEqual(
+			self.printed(doc)["payment"],
+			[
+				"Den Rechnungsbetrag ziehen wir in Raten mittels SEPA-Basislastschrift zum Mandat MDT-2026-0001, "
+				"Gläubiger-Identifikationsnummer DE98ZZZ09999999999, von Ihrem Konto IBAN "
+				"DE89 XXXX XXXX XXXX XX30 00 ein:",
+				f"{first.get_formatted('payment_amount', doc)} zum Fälligkeitstag {printing._date(first.due_date)}",
+				f"{second.get_formatted('payment_amount', doc)} zum Fälligkeitstag {printing._date(second.due_date)}",
+				"Bitte überweisen Sie den Betrag nicht.",
+			],
+		)
+
+	def test_a_mixed_schedule_names_the_mandate_of_the_debited_instalment(self):
+		mandates.mandate(bank_account=self.account).insert()
+		doc = self.invoice("Muster gemischt")
+		transfer, debit = doc.payment_schedule
+		payment = self.printed(doc)["payment"]
+		self.assertTrue(
+			payment[0].startswith(f"Bitte überweisen Sie {transfer.get_formatted('payment_amount', doc)}")
+		)
+		self.assertEqual(
+			payment[1],
+			f"Den Betrag von {debit.get_formatted('payment_amount', doc)} ziehen wir mittels "
+			"SEPA-Basislastschrift zum Mandat MDT-2026-0001, Gläubiger-Identifikationsnummer "
+			"DE98ZZZ09999999999, von Ihrem Konto IBAN DE89 XXXX XXXX XXXX XX30 00 zum Fälligkeitstag "
+			f"{printing._date(debit.due_date)} ein. Bitte überweisen Sie diesen Betrag nicht.",
+		)
+
+	def test_without_the_identifier_the_debit_prints_as_before_and_names_what_is_missing(self):
+		mandates.mandate(bank_account=self.account).insert()
+		self.set_setting(None, field=IDENTIFIER_SETTING)
+		doc = self.invoice("Muster Lastschrift")
+		printed = self.printed(doc)
+		self.assertTrue(printed["payment"][0].startswith("Den Rechnungsbetrag von"))
+		self.assertIn("per SEPA-Lastschrift von Ihrem Konto ein.", printed["payment"][0])
+		self.assertEqual(self.findings(printed), [completeness.NO_CREDITOR_IDENTIFIER])
+
+	def test_without_an_enabled_mandate_the_debit_prints_as_before_and_names_what_is_missing(self):
+		mandates.mandate(bank_account=self.account, disabled=1).insert()
+		mandates.mandate("MDT-2026-0002", company=documents.LONG_COMPANY).insert()
+		printed = self.printed(self.invoice("Muster Lastschrift"))
+		self.assertIn("per SEPA-Lastschrift von Ihrem Konto ein.", printed["payment"][0])
+		self.assertEqual(self.findings(printed), [completeness.NO_MANDATE])
+
+	def test_an_invoice_that_debits_nothing_needs_neither(self):
+		self.set_setting(None, field=IDENTIFIER_SETTING)
+		self.assertEqual(self.findings(self.printed(self.invoice(None))), [])

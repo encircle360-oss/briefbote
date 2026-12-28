@@ -77,8 +77,13 @@ page_js = {"print": "public/js/print_view.js"}
 # A Sales Invoice whose timesheets hold other hours than its positions in the unit of time bill gets a warning on saving
 # (briefbote/briefbote/annex.py); it is saved nonetheless. So is a Business Letter without a subject
 # (briefbote/briefbote/correspondence.py): DIN 5008 makes a subject usual, not required. The event does nothing on a
-# site without the DocType.
+# site without the DocType. eu_einvoice runs after_einvoice_generation of a Sales Invoice once it has built the
+# e-invoice; Briefbote writes the SEPA direct debit of an invoice it collects as a whole into it
+# (briefbote/briefbote/direct_debit.py). Without eu_einvoice nothing runs the event.
 doc_events = {
-	"Sales Invoice": {"validate": "briefbote.briefbote.annex.warn_on_mismatch"},
+	"Sales Invoice": {
+		"validate": "briefbote.briefbote.annex.warn_on_mismatch",
+		"after_einvoice_generation": "briefbote.briefbote.direct_debit.write_einvoice_debit",
+	},
 	"Business Letter": {"validate": "briefbote.briefbote.correspondence.warn_without_subject"},
 }
