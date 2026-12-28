@@ -36,6 +36,7 @@
   "banks_section",
   "bank_accounts",
   "direct_debit_mode_of_payment",
+  "creditor_identifier",
   "annex_section",
   "timesheet_annex",
   "person_display",
@@ -250,6 +251,13 @@
    "options": "Mode of Payment"
   },
   {
+   "description": "The SEPA creditor identifier of the company, for example DE98ZZZ09999999999. Invoices name it when they announce a SEPA direct debit, and their e-invoice carries it.",
+   "fieldname": "creditor_identifier",
+   "fieldtype": "Data",
+   "label": "SEPA Creditor Identifier",
+   "length": 35
+  },
+  {
    "collapsible": 1,
    "description": "The hours an invoice bills from its timesheets, entry by entry.",
    "fieldname": "annex_section",
@@ -358,7 +366,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-28 09:00:00.000000",
+ "modified": "2026-12-28 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Briefbote",
  "name": "Business Document Settings",

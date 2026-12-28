@@ -91,17 +91,22 @@ jobs:
 
       - name: Install the app on a test site
         working-directory: /home/runner/frappe-bench
-        # erpnext_germany brings the Business Letter, which the print format Geschäftsbrief prints. The bench gets it
-        # at the release tag the image of a site ships, checked against the commit of the tag; the site installs it
-        # only after every check of the site without it.
+        # erpnext_germany brings the Business Letter, which the print format Geschäftsbrief prints; eu_einvoice writes
+        # the e-invoice into which Briefbote writes a SEPA direct debit. The bench gets both at the release tags the
+        # image of a site ships, checked against the commits of the tags; the site installs them only after every
+        # check of the site without them. drafthorse, the library of eu_einvoice, is in the bench from here on.
         env:
           CI: 'Yes'
           ERPNEXT_GERMANY_TAG: v16.7.0
           ERPNEXT_GERMANY_COMMIT: cab04effdba0b766638956a6c2d938bbee8d11b4
+          EU_EINVOICE_TAG: v16.5.0
+          EU_EINVOICE_COMMIT: aca0087695ba06f8a5f4dc3318e6fd161149bded
         run: |
           bench get-app erpnext --branch version-16
           bench get-app erpnext_germany https://github.com/alyf-de/erpnext_germany --branch "$ERPNEXT_GERMANY_TAG"
           test "$(git -C apps/erpnext_germany rev-parse HEAD)" = "$ERPNEXT_GERMANY_COMMIT"
+          bench get-app eu_einvoice https://github.com/alyf-de/eu_einvoice --branch "$EU_EINVOICE_TAG"
+          test "$(git -C apps/eu_einvoice rev-parse HEAD)" = "$EU_EINVOICE_COMMIT"
           bench get-app briefbote "$GITHUB_WORKSPACE"
           bench setup requirements --dev
           bench new-site --db-root-password root --admin-password admin test_site
@@ -293,3 +298,14 @@ jobs:
           name: browser-tests
           path: ${{ runner.temp }}/browser-results
           if-no-files-found: ignore
+
+      - name: Install eu_einvoice and prove the e-invoice of a debited invoice
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        # briefbote/tests/test_einvoice_debit.py: eu_einvoice generates the XML of an invoice collected by SEPA direct
+        # debit with the hook of Briefbote in its place; the XML carries code 59, mandate reference, creditor
+        # identifier and the debited account and passes the EN 16931 rules eu_einvoice validates with.
+        working-directory: /home/runner/frappe-bench
+        run: |
+          bench --site test_site install-app eu_einvoice
+          bench --site test_site run-tests --module briefbote.tests.test_einvoice_debit

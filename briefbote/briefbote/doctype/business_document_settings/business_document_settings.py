@@ -3,6 +3,7 @@ from frappe import _
 from frappe.model.document import Document
 
 from briefbote.dunning import interest
+from briefbote.invoice import sepa
 
 
 def seed_base_rates(settings) -> None:
@@ -20,6 +21,19 @@ class BusinessDocumentSettings(Document):
 		self.validate_bank_accounts()
 		self.validate_tax_cases()
 		self.validate_dunning()
+		self.validate_creditor_identifier()
+
+	def validate_creditor_identifier(self):
+		"""Structure and check digits of a SEPA creditor identifier (briefbote/invoice/sepa.py)."""
+		if not self.creditor_identifier:
+			return
+		self.creditor_identifier = sepa.normalized_creditor_identifier(self.creditor_identifier)
+		if not sepa.creditor_identifier_valid(self.creditor_identifier):
+			frappe.throw(
+				_(
+					"{0} is no valid SEPA creditor identifier: its structure or its check digits are wrong."
+				).format(self.creditor_identifier)
+			)
 
 	def validate_dunning(self):
 		for table, field in (("base_rates", "valid_from"), ("dunning_levels", "level")):

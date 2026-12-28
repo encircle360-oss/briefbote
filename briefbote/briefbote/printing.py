@@ -19,10 +19,11 @@ from frappe import _
 from frappe.contacts.doctype.address.address import get_default_address
 from frappe.utils import cint, flt, formatdate, getdate, strip_html
 
-from briefbote.invoice import advances, completeness, document, payment_notice, self_billing, taxes
+from briefbote.invoice import advances, completeness, document, payment_notice, self_billing, sepa, taxes
 from briefbote.layout import columns, din5008, letter, logo, medium, status, theme
 
 SETTINGS = "Business Document Settings"
+MANDATE = "SEPA Mandate"
 # Whether a printed document may embed a private file attached to the document of this DocType and name.
 type Attachment = Callable[[str, str], bool]
 FONTS = Path(__file__).resolve().parents[1] / "public" / "fonts"
@@ -395,6 +396,9 @@ def briefbote_invoice(doc) -> dict:
 		bases_known=bases_known,
 		asks_payment=_asks_payment(doc, kind) and payment_notice.asks_transfer(_instalments(doc, config)),
 		bank_account=bool(config.bank_accounts),
+		announces_debit=_asks_payment(doc, kind) and any(row.debited for row in _instalments(doc, config)),
+		creditor_identifier=bool(config.get("creditor_identifier")),
+		mandate=bool(sepa_mandate(doc.company, doc.customer)),
 	)
 	notices = [
 		t(text).format(*values) for text, values in document.notices(kind, tax_case, small_business, reason)
@@ -827,6 +831,38 @@ def _instalments(doc, config, due: str | None = None) -> list[payment_notice.Ins
 	]
 
 
+def sepa_mandate(company: str, customer: str) -> frappe._dict | None:
+	"""The enabled SEPA mandate the customer has given the company, with the IBAN of its account; there is at most one
+	(briefbote/briefbote/doctype/sepa_mandate/sepa_mandate.py)."""
+	if not company or not customer:
+		return None
+	found = frappe.get_all(
+		MANDATE,
+		filters={"company": company, "customer": customer, "disabled": 0},
+		fields=["mandate_reference", "scheme", "bank_account"],
+		order_by="creation desc",
+		limit=1,
+	)
+	if not found:
+		return None
+	mandate = found[0]
+	account = mandate.bank_account and frappe.db.get_value("Bank Account", mandate.bank_account, "iban")
+	mandate.iban = account or ""
+	return mandate
+
+
+def _mandate(doc, config) -> payment_notice.Mandate | None:
+	"""The mandate an announced debit names, with the creditor identifier of the company; none where either is
+	missing, which is a finding instead (briefbote/invoice/completeness.py)."""
+	identifier = config.get("creditor_identifier")
+	mandate = sepa_mandate(doc.company, doc.customer) if identifier else None
+	if not mandate:
+		return None
+	return payment_notice.Mandate(
+		mandate.mandate_reference, identifier, mandate.scheme or sepa.CORE, sepa.masked_iban(mandate.iban)
+	)
+
+
 def _payment(doc, kind: document.Kind, config, due: str | None = None) -> list[str]:
 	"""The request to pay an invoice to the account below and the announcement of the instalments the company collects
 	by SEPA direct debit (briefbote/invoice/payment_notice.py), with their cash discounts; none for a draft or a
@@ -836,7 +872,7 @@ def _payment(doc, kind: document.Kind, config, due: str | None = None) -> list[s
 		return []
 	account = bool(config.bank_accounts)
 	instalments = _instalments(doc, config, due)
-	lines = [t(text).format(*values) for text, values in payment_notice.lines(instalments, account)]
+	lines = payment_notice.render(payment_notice.lines(instalments, account, _mandate(doc, config)), t)
 	for row in _schedule(doc):
 		if (account or _debited(row, config)) and flt(row.get("discount")) and row.get("discount_date"):
 			if row.discount_type == "Percentage":
