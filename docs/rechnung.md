@@ -57,7 +57,7 @@ Fehlt einem Beleg eine Angabe, die das Gesetz für seinen Fall verlangt, druckt 
 | Steuerbetrag bei einer im Inland steuerpflichtigen Leistung, ohne Grund der Befreiung | „Die Leistung ist im Inland steuerpflichtig, das Dokument weist aber keine Umsatzsteuer und keinen Grund dafür aus“ | § 14 Abs. 4 Satz 1 Nr. 8 UStG | beide |
 | Bemessungsgrundlage eines Steuersatzes | „Das Entgelt eines Steuersatzes lässt sich aus den Steuerdetails des Dokuments nicht bestimmen“ | § 14 Abs. 4 Satz 1 Nr. 7 und 8 UStG | beide |
 | USt-IdNr. des Kunden bei innergemeinschaftlicher Lieferung oder sonstiger Leistung in der EU | „Die USt-IdNr. des Leistungsempfängers fehlt“ | § 14a Abs. 1 und 3 UStG | Rechnung |
-| Bankkonto für die Bitte um Überweisung | „In den Einstellungen Geschäftspost ist kein Bankkonto gewählt; die Bitte um Überweisung kann nicht sagen, wohin.“ | keine Pflichtangabe; eine Zahlungsaufforderung ohne Konto lässt sich nicht befolgen | offene Rechnung, kein Entwurf, nicht storniert |
+| Bankkonto für die Bitte um Überweisung | „In den Einstellungen Geschäftspost ist kein Bankkonto gewählt; die Bitte um Überweisung kann nicht sagen, wohin.“ | keine Pflichtangabe; eine Zahlungsaufforderung ohne Konto lässt sich nicht befolgen | offene Rechnung, kein Entwurf, nicht storniert, mit mindestens einer Rate ohne [SEPA-Lastschrift](#sepa-lastschrift) |
 | eigene USt-IdNr. in denselben Fällen | „Die USt-IdNr. des Unternehmens fehlt“ | § 14a Abs. 1 und 3 UStG | Rechnung |
 | Kennzeichen „Abrechnung im Gutschriftsverfahren“ an der Eingangsrechnung | „Diese Eingangsrechnung ist nicht als Gutschrift gekennzeichnet …“ | § 14 Abs. 2 Satz 5 UStG | Gutschrift |
 
@@ -106,6 +106,16 @@ Zum Wortlaut:
 ## Zahlung
 
 Eine offene Rechnung schließt mit der Bitte, den Betrag bis zur Fälligkeit auf das Konto im Fuß zu überweisen. Nennen die Einstellungen kein Bankkonto, bittet sie wie die [Mahnung](mahnung.md) nicht um Überweisung, sondern zeigt den [Befund](#unvollständige-dokumente), dass kein Konto gewählt ist; die Prüfung der Einstellungen warnt davor. Ein Zahlungsplan mit mehreren Raten druckt jede Rate mit ihrer Fälligkeit, ein Skonto als „2 % Skonto bei Zahlung bis zum …“; diese Angabe genügt für eine im Voraus vereinbarte Minderung des Entgelts (UStAE 14.5 Abs. 19). Zahlungen, die ERPNext der Rechnung zugeordnet hat und die erst nach der Leistung eingingen, stehen als „Abzüglich erhaltener Anzahlungen“ mit dem Betrag „Zu zahlen“ unter dem Gesamtbetrag; Anzahlungen vor der Leistung machen die Rechnung zur [Schlussrechnung](#anzahlungen-und-schlussrechnung), die um den Restbetrag bittet. Die Geschäftsbedingungen des Belegs stehen am Ende.
+
+### SEPA-Lastschrift
+
+Zieht das Unternehmen den Betrag per SEPA-Lastschrift ein, kündigt die Rechnung die Lastschrift an, statt um eine Überweisung zu bitten. Welche Raten das sind, sagt ERPNext selbst: Jede Zahlungsbedingung (Payment Term) hat eine Zahlungsweise (Mode of Payment), und jede Zeile des Zahlungsplans einer Ausgangsrechnung übernimmt sie aus der Bedingung der Zahlungsbedingungsvorlage (`get_payment_term_details` in `erpnext/controllers/accounts_controller.py`). Trägt eine Zeile die Zahlungsweise, die die Einstellungen Geschäftspost unter „Zahlungsweise für SEPA-Lastschrift“ nennen, ist sie eine Lastschrift (`briefbote/invoice/payment_notice.py`):
+
+- **Eine Rate:** „Den Rechnungsbetrag von 1.190,00 € ziehen wir frühestens am 15.12.2026 per SEPA-Lastschrift von Ihrem Konto ein. Bitte überweisen Sie den Betrag nicht.“ Der Betrag ist derselbe, um den die Rechnung sonst bitten würde, bei einer [Schlussrechnung](#anzahlungen-und-schlussrechnung) der Restbetrag.
+- **Mehrere Raten, alle per Lastschrift:** „Den Rechnungsbetrag ziehen wir in Raten per SEPA-Lastschrift von Ihrem Konto ein:“, je Rate „595,00 € frühestens am 15.12.2026“ und zum Schluss „Bitte überweisen Sie den Betrag nicht.“
+- **Gemischt:** Die Bitte um Überweisung nennt nur die Raten ohne Lastschrift mit ihren Beträgen, eine als „Bitte überweisen Sie 595,00 € bis zum …“, mehrere als „Bitte überweisen Sie die folgenden Raten …:“. Danach folgt die Lastschrift, eine als „Den Betrag von 595,00 € ziehen wir frühestens am … per SEPA-Lastschrift von Ihrem Konto ein. Bitte überweisen Sie diesen Betrag nicht.“, mehrere als „Die folgenden Raten ziehen wir per SEPA-Lastschrift von Ihrem Konto ein:“ mit „Bitte überweisen Sie diese Raten nicht.“
+
+Die Ankündigung nennt Betrag und frühesten Tag jeder Lastschrift, wie es die Vorabankündigung (Pre-Notification) nach dem Regelwerk des European Payments Council für die SEPA-Basislastschrift (SEPA Core Direct Debit Scheme Rulebook) vom Zahlungsempfänger verlangt, ohne andere Vereinbarung 14 Kalendertage vor der Belastung. Gläubiger-Identifikationsnummer und Mandatsreferenz druckt die Rechnung noch nicht; wer sie in der Vorabankündigung braucht, nennt sie bis dahin auf anderem Weg. Ein Skonto einer Rate steht wie bisher darunter, auch bei einer Lastschrift. Die Lastschrift braucht kein Bankkonto des Unternehmens: Sie druckt auch ohne eines, und der Befund zum fehlenden Bankkonto kommt nur, wenn die Rechnung um eine Überweisung bittet. Ohne die Einstellung oder ohne Zeile mit dieser Zahlungsweise druckt die Rechnung wie oben.
 
 ## Sprache
 
@@ -205,6 +215,7 @@ Diese Formulierungen und Entscheidungen soll eine Steuerberatung oder ein Rechts
 | Absetzung der Anzahlungen | je Anzahlung Datum, Zahlung, Anzahlungsrechnung, Entgelt, Satz, Umsatzsteuer, Betrag, ihre Summe und der verbleibende Restbetrag ohne eigene Steuer | Genügt das nach UStAE 14.8 Abs. 7 Satz 1 und 4? |
 | Anzahlung ohne Steuer | Absetzung des Betrags und Befund | Ist der Befund berechtigt, wenn über die Anzahlung keine Rechnung ausgestellt wurde, und wie soll die Rechnung dann aussehen? |
 | Steuer anteilig | Bei teilweiser Zuordnung eines Zahlungseingangs die Steuer anteilig, auf den Cent gerundet | Richtig, auch wenn die Anzahlungsrechnung einen anderen Betrag nannte? |
+| SEPA-Lastschrift | „Den Rechnungsbetrag von … ziehen wir frühestens am … per SEPA-Lastschrift von Ihrem Konto ein. Bitte überweisen Sie den Betrag nicht.“, ohne Gläubiger-Identifikationsnummer und Mandatsreferenz | Genügt die Rechnung so als Vorabankündigung, und wie steht ein Skonto bei einer Lastschrift richtig da? |
 | Bücher und Rechnung | Die Rechnung bittet um den Restbetrag; ERPNext führt einen um die Steuer der Anzahlungen höheren offenen Betrag und die Steuer der Anzahlungen zweimal | Wie bucht die Buchhaltung die Steuer der Anzahlung bei der Schlussrechnung aus, etwa mit einem Buchungssatz Umsatzsteuer an Kunde, der der Schlussrechnung zugeordnet wird? |
 
 ## Nachweis

@@ -24,6 +24,7 @@ briefbote/                         Repository
 │   │   ├── completeness.py        Befunde eines unvollständigen Dokuments nach § 14 Abs. 4, § 14a UStG
 │   │   ├── advances.py            Anzahlungen der Schlussrechnung: Entgelt, Steuer, Restbetrag (§ 14 Abs. 5 Satz 2 UStG)
 │   │   ├── advance_invoice.py     Anzahlungsrechnung: voraussichtlicher Zeitpunkt der Leistung, Nummer, Zahlung
+│   │   ├── payment_notice.py      Bitte um Überweisung und Ankündigung einer SEPA-Lastschrift je Rate des Zahlungsplans
 │   │   └── self_billing.py        Gutschrift im Gutschriftsverfahren: Titel, Steuerfälle im Einkauf, Hinweise
 │   ├── proof/                     Kern ohne Frappe-Import: die Prüfungen eines Ausdrucks
 │   │   ├── pages.py               Seiten, Ränder, Überdruck, Tabellenkopf, Summen, Anschrift im Fenster, Informationsblock

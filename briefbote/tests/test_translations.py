@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 from unittest import TestCase
 
-from briefbote.invoice import advance_invoice, advances, completeness, document, self_billing
+from briefbote.invoice import advance_invoice, advances, completeness, document, payment_notice, self_billing
 from briefbote.layout import letter, status
 from briefbote.sales import proforma
 from briefbote.setup import check
@@ -142,6 +142,16 @@ class PrintoutTextsTest(TestCase):
 		self.assertEqual(german[proforma.TITLE], "Proforma-Rechnung")
 		self.assertIn("keine Rechnung im Sinne des § 14 UStG", german[proforma.NOT_AN_INVOICE])
 		self.assertIn("nicht zum Vorsteuerabzug", german[proforma.NOT_AN_INVOICE])
+
+	def test_every_text_of_the_payment_notice_reads_in_german(self):
+		self.assertEqual(sorted(set(payment_notice.TEXTS) - printout_german().keys()), [])
+
+	def test_the_debit_of_the_invoice_amount_is_announced_and_no_transfer_asked_for(self):
+		self.assertEqual(
+			printout_german()[payment_notice.DEBIT],
+			"Den Rechnungsbetrag von {0} ziehen wir frühestens am {1} per SEPA-Lastschrift von Ihrem Konto ein. "
+			"Bitte überweisen Sie den Betrag nicht.",
+		)
 
 	def test_a_text_and_its_german_name_the_same_placeholders(self):
 		for source, german in printout_german().items():

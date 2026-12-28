@@ -21,6 +21,7 @@ Je Unternehmen gibt es einen Satz Einstellungen (DocType „Business Document Se
 | Sitz, Registergericht, Registernummer, Geschäftsführer, Vorstand, Vorsitz des Aufsichtsrats | die Angaben nach § 35a GmbHG, § 80 AktG, §§ 37a, 125 HGB, siehe [Geschäftsbrief](geschaeftsbrief.md) |
 | Steuernummer | die Steuernummer vom Finanzamt; die USt-IdNr. kommt aus dem Feld `tax_id` des Unternehmens |
 | Bankkonten | Bankkonten des Unternehmens (DocType Bank Account mit `is_company_account`) für den Fuß und die Zahlungsaufforderung; IBAN aus dem Konto, Name und BIC aus der Bank |
+| Zahlungsweise für SEPA-Lastschrift | die Zahlungsweise (Mode of Payment), die für dieses Unternehmen SEPA-Lastschrift bedeutet; Raten einer Rechnung, deren Zahlungsbedingung sie trägt, kündigt die Rechnung als Lastschrift an, statt um Überweisung zu bitten, siehe [Rechnung](rechnung.md#sepa-lastschrift). Leer: jede Rechnung bittet um Überweisung |
 | Kleinunternehmer (§ 19 UStG) | jede Rechnung sagt, dass keine Umsatzsteuer berechnet wird |
 | Steuerfälle | je Vorlage für Verkaufssteuern ihr Steuerfall und bei „Steuerfrei“ der Grund der Befreiung, siehe [Rechnung](rechnung.md#steuerfälle-und-hinweise) |
 
@@ -33,6 +34,17 @@ Akzentfarbe, Schrift und Logo passen die Ausdrucke an das Erscheinungsbild eines
 ### Warum eigene Einstellungen und kein Briefkopf
 
 ERPNext kennt den „Briefkopf“ (Letter Head): freies HTML für Kopf und Fuß. Briefbote nutzt ihn nicht, aus drei Gründen. Die Stellen von Anschriftfeld, Informationsblock und Marken hängen an der Form des Briefs, nicht an einem Bild; die Pflichtangaben zum Unternehmen müssen vollständig und in der Sprache des Dokuments gedruckt werden, was nur aus einzelnen Feldern geht; und der Nachweis der CI kann einzelne Felder prüfen, freies HTML nicht. Wer einen Briefkopf in ERPNext gewählt hat, sieht ihn auf den Formaten von Briefbote nicht; Logo und Angaben kommen aus den Einstellungen.
+
+### SEPA-Lastschrift
+
+Damit eine Rechnung die Lastschrift ankündigt, statt um Überweisung zu bitten ([Rechnung](rechnung.md#sepa-lastschrift)):
+
+1. **Zahlungsweise:** eine Zahlungsweise (Mode of Payment) für die Lastschrift anlegen, etwa „SEPA-Lastschrift“, Typ „Bank“.
+2. **Zahlungsbedingung:** eine Zahlungsbedingung (Payment Term) mit dieser Zahlungsweise, etwa 100 % 14 Tage nach Rechnungsdatum; für Raten je Rate eine.
+3. **Zahlungsbedingungsvorlage:** eine Vorlage (Payment Terms Template) mit diesen Bedingungen, beim Kunden als Zahlungsbedingungen (`payment_terms`) eingetragen oder in der Rechnung gewählt. ERPNext übernimmt die Zahlungsweise in jede Zeile des Zahlungsplans.
+4. **Einstellungen Geschäftspost:** dieselbe Zahlungsweise unter „Zahlungsweise für SEPA-Lastschrift“ wählen.
+
+Gläubiger-Identifikationsnummer und Mandatsreferenz druckt die Rechnung noch nicht.
 
 ## Einrichtung ohne Oberfläche
 
@@ -136,6 +148,7 @@ Der PDF-Generator ist der der Druckeinstellungen von Frappe; die Formate von Bri
 - **Sprache:** das Feld `language` der Ausgangsrechnung.
 - **Grund einer Steuerbefreiung:** aus der Zeile des Steuerfalls; fehlt er dort, das Feld `tax_exemption_reason`, das erpnext_germany der Ausgangsrechnung gibt.
 - **Verbraucher:** Kunde mit `customer_type` „Individual“.
+- **SEPA-Lastschrift:** `mode_of_payment` jeder Zeile des Zahlungsplans (`payment_schedule`), verglichen mit der Zahlungsweise für SEPA-Lastschrift der Einstellungen, siehe [Rechnung](rechnung.md#sepa-lastschrift).
 
 ## Mahnungen
 
