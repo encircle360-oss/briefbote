@@ -24,16 +24,18 @@ briefbote/                         Repository
 │   │   ├── completeness.py        Befunde eines unvollständigen Dokuments nach § 14 Abs. 4, § 14a UStG
 │   │   ├── advances.py            Anzahlungen der Schlussrechnung: Entgelt, Steuer, Restbetrag (§ 14 Abs. 5 Satz 2 UStG)
 │   │   ├── advance_invoice.py     Anzahlungsrechnung: voraussichtlicher Zeitpunkt der Leistung, Nummer, Zahlung
-│   │   ├── payment_notice.py      Bitte um Überweisung und Ankündigung einer SEPA-Lastschrift je Rate des Zahlungsplans
+│   │   ├── payment_notice.py      Bitte um Überweisung und Ankündigung einer SEPA-Lastschrift je Rate des Zahlungsplans, mit Mandat
+│   │   ├── sepa.py                Gläubiger-Identifikationsnummer, Mandatsreferenz, maskierte IBAN, Lastschrift in der E-Rechnung
 │   │   └── self_billing.py        Gutschrift im Gutschriftsverfahren: Titel, Steuerfälle im Einkauf, Hinweise
 │   ├── proof/                     Kern ohne Frappe-Import: die Prüfungen eines Ausdrucks
 │   │   ├── pages.py               Seiten, Ränder, Überdruck, Tabellenkopf, Summen, Anschrift im Fenster, Informationsblock
 │   │   └── raster.py              bemalte Fläche einer gerasterten Seite, etwa des Logos
 │   ├── briefbote/                 Frappe-Modul „Briefbote“
 │   │   ├── printing.py            liest Beleg, Stammdaten und Einstellungen für die Druckformate (Jinja-Methoden)
+│   │   ├── direct_debit.py        schreibt die SEPA-Lastschrift in die E-Rechnung von eu_einvoice (Hook after_einvoice_generation)
 │   │   ├── about.py               Über Briefbote: Version, Lizenz, Links, ohne Frappe-Import
 │   │   ├── about_block.py         gibt den Block dem Desk in der Sprache des Benutzers
-│   │   ├── doctype/               Einstellungen Geschäftspost mit Bankkonten und Steuerfällen
+│   │   ├── doctype/               Einstellungen Geschäftspost mit Bankkonten und Steuerfällen, SEPA-Mandate
 │   │   ├── print_format/          die Druckformate, je eines mit .json und .html
 │   │   ├── workspace/             Arbeitsbereich „Geschäftspost“
 │   │   └── sidebar/               Seitenleiste des Moduls
@@ -139,11 +141,11 @@ Die Ausdrucke setzen Inter (Version 4.1), Regular und SemiBold, unter der SIL Op
 
 ## Einstellungen
 
-Je Unternehmen ein Satz „Einstellungen Geschäftspost“ (`Business Document Settings`) mit den Tabellen `Business Document Bank Account` und `Business Document Tax Case`, siehe [Einrichtung](einrichtung.md). Briefbote nutzt den Briefkopf von Frappe nicht; warum, steht dort.
+Je Unternehmen ein Satz „Einstellungen Geschäftspost“ (`Business Document Settings`) mit den Tabellen `Business Document Bank Account` und `Business Document Tax Case`, siehe [Einrichtung](einrichtung.md). Daneben die SEPA-Mandate (`SEPA Mandate`) je Unternehmen und Kunde, siehe [Einrichtung](einrichtung.md#sepa-lastschrift). Briefbote nutzt den Briefkopf von Frappe nicht; warum, steht dort.
 
 ## Platz im Desk
 
-Der Arbeitsbereich „Geschäftspost“ führt zu den Einstellungen, zur Liste jedes Belegs, den ein Druckformat druckt (Angebote, Aufträge, Lieferscheine, Packzettel, Ausgangsrechnungen, Mahnungen, Zahlungen, Anfragen, Bestellungen, Wareneingänge, Eingangsrechnungen), und zu den Stammdaten, die die Druckformate lesen: Druckformate, Bankkonten, Vorlagen für Verkaufssteuern, Geschäftsbedingungen. Am Ende steht der Block „Über Briefbote“ mit Version, Lizenz, Haftungsausschluss und Links. Die Seitenleiste des Moduls führt zum Arbeitsbereich, zu den Einstellungen und in den Gruppen Verkaufsbelege, Zahlung und Mahnung sowie Einkaufsbelege zu denselben Belegen; `briefbote/tests/test_menu.py` prüft, dass jeder Beleg mit einem Druckformat von Briefbote in beiden steht, der Eintrag „Briefbote“, der Name der App, hängt in der Leiste von ERPNext und öffnet die Seitenleiste mit dem Arbeitsbereich. Kein Ausdruck nennt Briefbote: Ein Geschäftsdokument trägt keinen Hinweis auf die Software, die es gedruckt hat; `briefbote/tests/test_about_files.py` prüft das an jedem Teil der Druckformate.
+Der Arbeitsbereich „Geschäftspost“ führt zu den Einstellungen, zu den SEPA-Mandaten, zur Liste jedes Belegs, den ein Druckformat druckt (Angebote, Aufträge, Lieferscheine, Packzettel, Ausgangsrechnungen, Mahnungen, Zahlungen, Anfragen, Bestellungen, Wareneingänge, Eingangsrechnungen), und zu den Stammdaten, die die Druckformate lesen: Druckformate, Bankkonten, Vorlagen für Verkaufssteuern, Geschäftsbedingungen. Am Ende steht der Block „Über Briefbote“ mit Version, Lizenz, Haftungsausschluss und Links. Die Seitenleiste des Moduls führt zum Arbeitsbereich, zu den Einstellungen, zu den SEPA-Mandaten und in den Gruppen Verkaufsbelege, Zahlung und Mahnung sowie Einkaufsbelege zu denselben Belegen; `briefbote/tests/test_menu.py` prüft, dass jeder Beleg mit einem Druckformat von Briefbote in beiden steht, der Eintrag „Briefbote“, der Name der App, hängt in der Leiste von ERPNext und öffnet die Seitenleiste mit dem Arbeitsbereich. Kein Ausdruck nennt Briefbote: Ein Geschäftsdokument trägt keinen Hinweis auf die Software, die es gedruckt hat; `briefbote/tests/test_about_files.py` prüft das an jedem Teil der Druckformate.
 
 ## Zusammenspiel mit anderen Apps
 
@@ -151,6 +153,6 @@ Briefbote setzt nur ERPNext voraus und nutzt andere Apps, wenn sie da sind. Was 
 
 - **ERPNext 16** bringt für die Belege des Verkaufs und Einkaufs Builder-Formate in vier Varianten ohne deutsche Pflichtangaben, siehe [Katalog](katalog.md), und eine deutsche Adressvorlage. Briefbote ersetzt diese Formate für deutsche Unternehmen; es ändert keine von ihnen.
 - **erpnext_germany** (16.3.0) bringt keine Druckformate. Es gibt Unternehmen, Kunden und Lieferanten Felder für das Handelsregister (Registerart, Registernummer, Registergericht) und Angebot, Auftrag und Ausgangsrechnung das Feld `tax_exemption_reason` aus der Steuervorlage. Briefbote liest beide, wenn sie da sind: die Registerfelder des Unternehmens, wenn die Einstellungen keine haben, den Grund der Steuerbefreiung, wenn der Steuerfall keinen nennt. erpnext_germany bringt auch die DocTypes Business Letter und Business Letter Template ohne Druckformat; Briefbote druckt den Business Letter mit dem [Geschäftsbrief](geschaeftsbrief-format.md), den es nur auf einer Site mit erpnext_germany anlegt (`briefbote/briefbote/optional/`).
-- **eu_einvoice** (16.4.0) erzeugt die E-Rechnung (XRechnung, ZUGFeRD) und bringt keine Druckformate. Es bettet sein XML in das PDF einer Ausgangsrechnung ein, das über den PDF-Download von Frappe (`frappe.utils.print_format.download_pdf`) entsteht, gleich mit welchem Druckformat; das gilt auch für die Formate von Briefbote. Nicht eingebettet wird es in PDFs der Builder-Formate, die einen anderen Endpunkt nutzen, und in Anhänge von E-Mails. Was Briefbote druckt, entspricht dem, was eu_einvoice ins XML schreibt: Rückgabe mit Bezug auf die Rechnung, Leistungszeitraum aus `from_date` und `to_date`.
+- **eu_einvoice** (16.4.0) erzeugt die E-Rechnung (XRechnung, ZUGFeRD) und bringt keine Druckformate. Es bettet sein XML in das PDF einer Ausgangsrechnung ein, das über den PDF-Download von Frappe (`frappe.utils.print_format.download_pdf`) entsteht, gleich mit welchem Druckformat; das gilt auch für die Formate von Briefbote. Nicht eingebettet wird es in PDFs der Builder-Formate, die einen anderen Endpunkt nutzen, und in Anhänge von E-Mails. Was Briefbote druckt, entspricht dem, was eu_einvoice ins XML schreibt: Rückgabe mit Bezug auf die Rechnung, Leistungszeitraum aus `from_date` und `to_date`. Nach dem Aufbau des XML ruft eu_einvoice die Methode `after_einvoice_generation` der Ausgangsrechnung; dort schreibt Briefbote die SEPA-Lastschrift einer Rechnung, die ganz per Lastschrift eingezogen wird, ins XML ([Rechnung](rechnung.md#sepa-lastschrift-in-der-e-rechnung)). Der Job „Frappe site“ der CI installiert eu_einvoice dafür zum Schluss in dem Release, das ERP-Germany bündelt.
 - **pdf_on_submit** (16.3.1) hängt beim Buchen ein PDF an den Beleg, mit dem Druckformat und Briefkopf seiner Einstellungen, und bettet bei einer Ausgangsrechnung das XML von eu_einvoice ein. Mit „Rechnung“ als Druckformat entsteht so beim Buchen das PDF, das aufbewahrt wird.
 - **Steuerbote** meldet die Steuern an ELSTER; die Rechnungen, die Briefbote druckt, sind die Belege, aus denen es meldet. Briefbote braucht Steuerbote nicht. Dass die Kontenzuordnung von Steuerbote den Steuerfall einer Rechnung liefert, steht in der [Roadmap](roadmap.md).

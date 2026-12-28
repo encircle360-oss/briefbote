@@ -22,6 +22,7 @@ Je Unternehmen gibt es einen Satz Einstellungen (DocType „Business Document Se
 | Steuernummer | die Steuernummer vom Finanzamt; die USt-IdNr. kommt aus dem Feld `tax_id` des Unternehmens |
 | Bankkonten | Bankkonten des Unternehmens (DocType Bank Account mit `is_company_account`) für den Fuß und die Zahlungsaufforderung; IBAN aus dem Konto, Name und BIC aus der Bank |
 | Zahlungsweise für SEPA-Lastschrift | die Zahlungsweise (Mode of Payment), die für dieses Unternehmen SEPA-Lastschrift bedeutet; Raten einer Rechnung, deren Zahlungsbedingung sie trägt, kündigt die Rechnung als Lastschrift an, statt um Überweisung zu bitten, siehe [Rechnung](rechnung.md#sepa-lastschrift). Leer: jede Rechnung bittet um Überweisung |
+| Gläubiger-Identifikationsnummer | die SEPA-Gläubiger-Identifikationsnummer des Unternehmens, etwa DE98ZZZ09999999999; die Ankündigung einer Lastschrift nennt sie, und die E-Rechnung trägt sie. Beim Speichern prüfen die Einstellungen Aufbau und Prüfziffern ([Regel](rechnung.md#gläubiger-identifikationsnummer)) und speichern sie ohne Leerzeichen in Großbuchstaben. Leer: Rechnungen mit Lastschrift drucken einen Befund |
 | Kleinunternehmer (§ 19 UStG) | jede Rechnung sagt, dass keine Umsatzsteuer berechnet wird |
 | Steuerfälle | je Vorlage für Verkaufssteuern ihr Steuerfall und bei „Steuerfrei“ der Grund der Befreiung, siehe [Rechnung](rechnung.md#steuerfälle-und-hinweise) |
 
@@ -42,9 +43,28 @@ Damit eine Rechnung die Lastschrift ankündigt, statt um Überweisung zu bitten 
 1. **Zahlungsweise:** eine Zahlungsweise (Mode of Payment) für die Lastschrift anlegen, etwa „SEPA-Lastschrift“, Typ „Bank“.
 2. **Zahlungsbedingung:** eine Zahlungsbedingung (Payment Term) mit dieser Zahlungsweise, etwa 100 % 14 Tage nach Rechnungsdatum; für Raten je Rate eine.
 3. **Zahlungsbedingungsvorlage:** eine Vorlage (Payment Terms Template) mit diesen Bedingungen, beim Kunden als Zahlungsbedingungen (`payment_terms`) eingetragen oder in der Rechnung gewählt. ERPNext übernimmt die Zahlungsweise in jede Zeile des Zahlungsplans.
-4. **Einstellungen Geschäftspost:** dieselbe Zahlungsweise unter „Zahlungsweise für SEPA-Lastschrift“ wählen.
+4. **Einstellungen Geschäftspost:** dieselbe Zahlungsweise unter „Zahlungsweise für SEPA-Lastschrift“ wählen und die Gläubiger-Identifikationsnummer des Unternehmens eintragen; die Deutsche Bundesbank vergibt sie.
+5. **Bankkonto des Kunden:** für den Kunden ein Bankkonto (Bank Account) anlegen, mit Bank, IBAN, „Party Type“ Customer und dem Kunden als „Party“. Die Rechnung druckt die IBAN maskiert, die E-Rechnung trägt sie ungekürzt.
+6. **SEPA-Mandat:** im Arbeitsbereich „Geschäftspost“ unter „SEPA-Mandate“ je Kunde das Mandat anlegen, das er dem Unternehmen erteilt hat: Unternehmen, Kunde, Mandatsreferenz (höchstens 35 Zeichen, im Unternehmen eindeutig, [Regel](rechnung.md#mandatsreferenz)), Art der Lastschrift (SEPA-Basislastschrift oder SEPA-Firmenlastschrift), Datum der Unterschrift und das Bankkonto aus Schritt 5; das Formular bietet nur Konten dieses Kunden an. Ein Kunde hat je Unternehmen höchstens ein aktives Mandat; ein abgelöstes wird mit „Deaktiviert“ abgeschaltet, bevor das neue aktiv wird.
 
-Gläubiger-Identifikationsnummer und Mandatsreferenz druckt die Rechnung noch nicht.
+Damit nennt die Ankündigung Art, Mandat, Gläubiger-Identifikationsnummer und Konto, siehe [Rechnung](rechnung.md#sepa-lastschrift); fehlt die Nummer oder ein aktives Mandat, druckt die Rechnung einen Befund. Mit eu_einvoice trägt die E-Rechnung einer Rechnung, die ganz per Lastschrift eingezogen wird, die Lastschrift ([E-Rechnung](rechnung.md#sepa-lastschrift-in-der-e-rechnung)).
+
+SEPA-Mandate lesen und pflegen Accounts User, Accounts Manager und System Manager, wie die Bankkonten in ERPNext. Ein Mandat gehört zu seinem Unternehmen: Wer über Benutzerberechtigungen (User Permission auf Company) auf einzelne Unternehmen beschränkt ist, sieht nur deren Mandate. Über die REST-API geht ein Mandat wie jedes Dokument:
+
+```bash
+curl -X POST https://<site>/api/resource/SEPA%20Mandate \
+  -H "Authorization: token <api-key>:<api-secret>" -H "Content-Type: application/json" \
+  -d '{
+    "company": "Beispiel GmbH",
+    "customer": "Kunde Muster AG",
+    "mandate_reference": "MDT-2026-0001",
+    "scheme": "SEPA Core Direct Debit",
+    "date_of_signature": "2026-11-02",
+    "bank_account": "Konto Kunde Muster AG - Kundenbank Beispiel"
+  }'
+```
+
+Die Werte von `scheme` sind „SEPA Core Direct Debit“ (SEPA-Basislastschrift) und „SEPA B2B Direct Debit“ (SEPA-Firmenlastschrift); eine Lastschriftdatei braucht sie als CORE und B2B.
 
 ## Einrichtung ohne Oberfläche
 
