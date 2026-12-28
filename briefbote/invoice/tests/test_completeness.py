@@ -123,3 +123,9 @@ class DirectDebitTest(TestCase):
 	def test_the_findings_are_listed_for_the_translations(self):
 		self.assertIn(completeness.NO_CREDITOR_IDENTIFIER, completeness.TEXTS)
 		self.assertIn(completeness.NO_MANDATE, completeness.TEXTS)
+
+
+class MandateFindingTest(TestCase):
+	def test_the_finding_says_that_the_invoice_names_no_mandate(self):
+		"""It covers a customer without a mandate as well as one with several of which the invoice names none."""
+		self.assertTrue(completeness.NO_MANDATE.startswith("The invoice names no SEPA mandate"))

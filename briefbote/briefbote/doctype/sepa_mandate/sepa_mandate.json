@@ -13,6 +13,7 @@
   "date_of_signature",
   "bank_account",
   "iban",
+  "is_default",
   "disabled"
  ],
  "fields": [
@@ -78,7 +79,15 @@
   },
   {
    "default": "0",
-   "description": "Invoices name no disabled mandate. A customer has at most one enabled mandate per company.",
+   "description": "Of several enabled mandates of the customer for the company, the one an invoice gets when it names none. At most one is the default.",
+   "fieldname": "is_default",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Default"
+  },
+  {
+   "default": "0",
+   "description": "An invoice names no disabled mandate. A submitted invoice keeps its mandate.",
    "fieldname": "disabled",
    "fieldtype": "Check",
    "label": "Disabled"
@@ -86,7 +95,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-28 12:00:00.000000",
+ "modified": "2026-12-28 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Briefbote",
  "name": "SEPA Mandate",

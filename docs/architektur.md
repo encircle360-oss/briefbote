@@ -46,9 +46,9 @@ briefbote/                         Repository
 │   │   ├── positions.html         Betreff, Positionen, Summen, Hinweise, Zahlung, Bedingungen
 │   │   ├── advances.html          abgesetzte Anzahlungen und Restbetrag einer Schlussrechnung
 │   │   └── footer.html            Fuß jeder Seite: Angaben zum Unternehmen, Dokument, „Seite n von N“
-│   ├── public/                    Logo, Symbol des Moduls, Schriften (Inter mit SIL Open Font License), Skript der Druckansicht
+│   ├── public/                    Logo, Symbol des Moduls, Schriften (Inter mit SIL Open Font License), Skript der Druckansicht, Skript des Formulars der Ausgangsrechnung
 │   ├── dock/                      Eintrag „Briefbote“ in der Leiste von ERPNext
-│   ├── fixtures/                  Feld „Abrechnung im Gutschriftsverfahren“ der Eingangsrechnung, Block „Über Briefbote“
+│   ├── fixtures/                  Feld „Abrechnung im Gutschriftsverfahren“ der Eingangsrechnung, Feld „SEPA-Mandat“ der Ausgangsrechnung, Block „Über Briefbote“
 │   ├── translations/de.csv        deutsche Texte des Desks und, mit dem Kontext „Briefbote“, der Ausdrucke
 │   └── tests/                     Tests der Dateien ohne Bench, Tests der Site, Belege und Nachweis der Ausdrucke, Browsertests (e2e)
 ├── scripts/build_fonts.py         baut die Schriften aus dem Release von Inter
@@ -141,7 +141,7 @@ Die Ausdrucke setzen Inter (Version 4.1), Regular und SemiBold, unter der SIL Op
 
 ## Einstellungen
 
-Je Unternehmen ein Satz „Einstellungen Geschäftspost“ (`Business Document Settings`) mit den Tabellen `Business Document Bank Account` und `Business Document Tax Case`, siehe [Einrichtung](einrichtung.md). Daneben die SEPA-Mandate (`SEPA Mandate`) je Unternehmen und Kunde, siehe [Einrichtung](einrichtung.md#sepa-lastschrift). Briefbote nutzt den Briefkopf von Frappe nicht; warum, steht dort.
+Je Unternehmen ein Satz „Einstellungen Geschäftspost“ (`Business Document Settings`) mit den Tabellen `Business Document Bank Account` und `Business Document Tax Case`, siehe [Einrichtung](einrichtung.md). Daneben die SEPA-Mandate (`SEPA Mandate`) je Unternehmen und Kunde, auch mehrere, und das Feld `sepa_mandate` der Ausgangsrechnung (Fixture wie das Feld `self_billing` der Eingangsrechnung, Skript des Formulars `public/js/sales_invoice.js`), siehe [Einrichtung](einrichtung.md#sepa-lastschrift). Briefbote nutzt den Briefkopf von Frappe nicht; warum, steht dort.
 
 ## Platz im Desk
 

@@ -74,15 +74,22 @@ before_app_uninstall = ["briefbote.briefbote.optional.app_uninstalling"]
 # not the preview of the browser (briefbote/public/js/print_view.js).
 page_js = {"print": "public/js/print_view.js"}
 
+# The form of a Sales Invoice offers as its SEPA mandate only the enabled mandates of its company and customer.
+doctype_js = {"Sales Invoice": "public/js/sales_invoice.js"}
+
 # A Sales Invoice whose timesheets hold other hours than its positions in the unit of time bill gets a warning on saving
 # (briefbote/briefbote/annex.py); it is saved nonetheless. So is a Business Letter without a subject
 # (briefbote/briefbote/correspondence.py): DIN 5008 makes a subject usual, not required. The event does nothing on a
-# site without the DocType. eu_einvoice runs after_einvoice_generation of a Sales Invoice once it has built the
-# e-invoice; Briefbote writes the SEPA direct debit of an invoice it collects as a whole into it
-# (briefbote/briefbote/direct_debit.py). Without eu_einvoice nothing runs the event.
+# site without the DocType. A draft Sales Invoice collected by SEPA direct debit gets its mandate on saving, and the
+# mandate it names is checked (briefbote/briefbote/direct_debit.py). eu_einvoice runs after_einvoice_generation of a
+# Sales Invoice once it has built the e-invoice; Briefbote writes the SEPA direct debit of an invoice it collects as
+# a whole into it. Without eu_einvoice nothing runs that event.
 doc_events = {
 	"Sales Invoice": {
-		"validate": "briefbote.briefbote.annex.warn_on_mismatch",
+		"validate": [
+			"briefbote.briefbote.annex.warn_on_mismatch",
+			"briefbote.briefbote.direct_debit.set_mandate",
+		],
 		"after_einvoice_generation": "briefbote.briefbote.direct_debit.write_einvoice_debit",
 	},
 	"Business Letter": {"validate": "briefbote.briefbote.correspondence.warn_without_subject"},
