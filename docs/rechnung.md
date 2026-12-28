@@ -59,7 +59,7 @@ Fehlt einem Beleg eine Angabe, die das Gesetz für seinen Fall verlangt, druckt 
 | USt-IdNr. des Kunden bei innergemeinschaftlicher Lieferung oder sonstiger Leistung in der EU | „Die USt-IdNr. des Leistungsempfängers fehlt“ | § 14a Abs. 1 und 3 UStG | Rechnung |
 | Bankkonto für die Bitte um Überweisung | „In den Einstellungen Geschäftspost ist kein Bankkonto gewählt; die Bitte um Überweisung kann nicht sagen, wohin.“ | keine Pflichtangabe; eine Zahlungsaufforderung ohne Konto lässt sich nicht befolgen | offene Rechnung, kein Entwurf, nicht storniert, mit mindestens einer Rate ohne [SEPA-Lastschrift](#sepa-lastschrift) |
 | Gläubiger-Identifikationsnummer für die Ankündigung einer Lastschrift | „In den Einstellungen Geschäftspost ist keine Gläubiger-Identifikationsnummer eingetragen; die Ankündigung der SEPA-Lastschrift kann sie nicht nennen.“ | keine Pflichtangabe; üblich in der Vorabankündigung, siehe [SEPA-Lastschrift](#sepa-lastschrift) | offene Rechnung, kein Entwurf, nicht storniert, mit mindestens einer Rate per SEPA-Lastschrift |
-| aktives SEPA-Mandat des Kunden für die Ankündigung einer Lastschrift | „Der Kunde hat diesem Unternehmen kein aktives SEPA-Mandat erteilt; die Ankündigung der SEPA-Lastschrift kann keine Mandatsreferenz nennen.“ | keine Pflichtangabe; ohne Mandat darf das Unternehmen nicht einziehen | wie oben |
+| SEPA-Mandat der Rechnung für die Ankündigung einer Lastschrift | „Die Rechnung nennt kein SEPA-Mandat; die Ankündigung der SEPA-Lastschrift kann so keine Mandatsreferenz nennen. Wählen Sie das Mandat des Kunden im Feld SEPA-Mandat der Rechnung.“ Ein Text für beide Fälle: Der Kunde hat dem Unternehmen kein aktives Mandat erteilt, oder er hat mehrere, keines ist Standard, und die Rechnung nennt keines | keine Pflichtangabe; ohne Mandat darf das Unternehmen nicht einziehen | wie oben |
 | eigene USt-IdNr. in denselben Fällen | „Die USt-IdNr. des Unternehmens fehlt“ | § 14a Abs. 1 und 3 UStG | Rechnung |
 | Kennzeichen „Abrechnung im Gutschriftsverfahren“ an der Eingangsrechnung | „Diese Eingangsrechnung ist nicht als Gutschrift gekennzeichnet …“ | § 14 Abs. 2 Satz 5 UStG | Gutschrift |
 
@@ -115,13 +115,17 @@ Zieht das Unternehmen den Betrag per SEPA-Lastschrift ein, kündigt die Rechnung
 
 Die Ankündigung ist die Vorabankündigung (Pre-Notification) nach dem Regelwerk des European Payments Council für die SEPA-Basislastschrift, SEPA Core Direct Debit Scheme Rulebook (EPC016-06, Version 2025): Der Zahlungsempfänger kündigt jede Lastschrift mit Betrag und Fälligkeitstag an (PT-04.02), ohne andere Vereinbarung spätestens 14 Kalendertage vor der Fälligkeit (Abschnitt 4.3.4). Deshalb nennt jeder Satz den Fälligkeitstag selbst, nicht einen frühesten Tag.
 
-**Mit Gläubiger-Identifikationsnummer und Mandat.** Hat das Unternehmen eine Gläubiger-Identifikationsnummer und der Kunde ihm ein aktives SEPA-Mandat erteilt, nennt die Ankündigung die Art der Lastschrift aus dem Mandat (SEPA-Basislastschrift oder SEPA-Firmenlastschrift), die Mandatsreferenz, die Gläubiger-Identifikationsnummer und das belastete Konto des Kunden:
+**Welches Mandat.** Ein Kunde kann einem Unternehmen mehrere SEPA-Mandate erteilen. Die Rechnung nennt das, unter dem sie eingezogen wird, im Feld „SEPA-Mandat“; ein Entwurf ohne eigene Wahl bekommt beim Speichern das einzige aktive Mandat des Kunden für das Unternehmen oder, von mehreren, das Standardmandat ([Einrichtung](einrichtung.md#sepa-lastschrift)). Ausdruck und E-Rechnung nehmen dieses Mandat, kein anderes.
+
+**Mit Gläubiger-Identifikationsnummer und Mandat.** Hat das Unternehmen eine Gläubiger-Identifikationsnummer und nennt die Rechnung ein SEPA-Mandat, nennt die Ankündigung die Art der Lastschrift aus dem Mandat (SEPA-Basislastschrift oder SEPA-Firmenlastschrift), die Mandatsreferenz, die Gläubiger-Identifikationsnummer und das belastete Konto des Kunden:
 
 - **Eine Rate:** „Den Betrag von 1.190,00 € ziehen wir mittels SEPA-Basislastschrift zum Mandat MDT-2026-0001, Gläubiger-Identifikationsnummer DE98ZZZ09999999999, von Ihrem Konto IBAN DE89 XXXX XXXX XXXX XX30 00 zum Fälligkeitstag 15.12.2026 ein. Bitte überweisen Sie den Betrag nicht.“ Der Betrag ist derselbe, um den die Rechnung sonst bitten würde, bei einer [Schlussrechnung](#anzahlungen-und-schlussrechnung) der Restbetrag.
 - **Mehrere Raten, alle per Lastschrift:** „Den Rechnungsbetrag ziehen wir in Raten mittels SEPA-Basislastschrift zum Mandat …, Gläubiger-Identifikationsnummer …, von Ihrem Konto IBAN … ein:“, je Rate „595,00 € zum Fälligkeitstag 15.12.2026“ und zum Schluss „Bitte überweisen Sie den Betrag nicht.“
 - **Gemischt:** Die Bitte um Überweisung nennt nur die Raten ohne Lastschrift, wie unten. Danach folgt die Lastschrift, eine als „Den Betrag von 595,00 € ziehen wir mittels … zum Mandat …, Gläubiger-Identifikationsnummer …, von Ihrem Konto IBAN … zum Fälligkeitstag … ein. Bitte überweisen Sie diesen Betrag nicht.“, mehrere als „Die folgenden Raten ziehen wir mittels … zum Mandat …, Gläubiger-Identifikationsnummer …, von Ihrem Konto IBAN … ein:“ mit „Bitte überweisen Sie diese Raten nicht.“
 
 Die IBAN steht maskiert da: die ersten und die letzten vier Zeichen, dazwischen X, in Vierergruppen. Nennt das Mandat kein Bankkonto, entfällt „IBAN …“, und der Satz sagt nur „von Ihrem Konto“.
+
+Eine gebuchte Rechnung druckt ihr Mandat so, wie es heute im Mandat steht, auch wenn es inzwischen deaktiviert ist, so wie sie Kunde, Anschrift und die Einstellungen Geschäftspost mit ihrem heutigen Stand druckt; das Feld selbst ändert sich nach dem Buchen nicht.
 
 **Ohne Gläubiger-Identifikationsnummer oder ohne Mandat.** Dann druckt die Rechnung die Ankündigung ohne diese Angaben und darüber den [Befund](#unvollständige-dokumente), was fehlt:
 
@@ -149,12 +153,12 @@ Höchstens 35 Zeichen (Attribut AT-01 des Regelwerks) aus dem Latin-Zeichensatz 
 
 ### SEPA-Lastschrift in der E-Rechnung
 
-Erzeugt eu_einvoice die E-Rechnung, ruft es nach dem Aufbau des Dokuments die Methode `after_einvoice_generation` der Ausgangsrechnung mit dem Dokument von drafthorse auf (`get_einvoice` in `eu_einvoice/european_e_invoice/einvoice.py`); dort schreibt Briefbote die Lastschrift hinein (`briefbote/briefbote/direct_debit.py`). Bedingungen: Jede Zeile des Zahlungsplans mit einem Betrag trägt die Zahlungsweise für SEPA-Lastschrift, die Einstellungen haben eine gültige Gläubiger-Identifikationsnummer, und der Kunde hat dem Unternehmen ein aktives Mandat erteilt. Dann trägt die E-Rechnung:
+Erzeugt eu_einvoice die E-Rechnung, ruft es nach dem Aufbau des Dokuments die Methode `after_einvoice_generation` der Ausgangsrechnung mit dem Dokument von drafthorse auf (`get_einvoice` in `eu_einvoice/european_e_invoice/einvoice.py`); dort schreibt Briefbote die Lastschrift hinein (`briefbote/briefbote/direct_debit.py`). Bedingungen: Jede Zeile des Zahlungsplans mit einem Betrag trägt die Zahlungsweise für SEPA-Lastschrift, die Einstellungen haben eine gültige Gläubiger-Identifikationsnummer, und die Rechnung nennt ein SEPA-Mandat. Dann trägt die E-Rechnung:
 
 | Angabe | Geschäftsregel nach EN 16931 | Wert |
 |---|---|---|
 | Code des Zahlungsmittels | BT-81 | 59 (SEPA-Lastschrift, UNTDID 4461) |
-| Mandatsreferenz | BT-89 | die Mandatsreferenz des Mandats, in jeder Zahlungsbedingung |
+| Mandatsreferenz | BT-89 | die Mandatsreferenz des Mandats der Rechnung, in jeder Zahlungsbedingung |
 | Gläubiger-Identifikationsnummer | BT-90 | aus den Einstellungen |
 | belastetes Konto | BT-91 | die IBAN des Bankkontos im Mandat, ungekürzt; ohne Bankkonto im Mandat keine |
 
@@ -162,11 +166,11 @@ Das Konto des Unternehmens für eine Überweisung (BG-17), das eu_einvoice aus d
 
 Die Art der Lastschrift (Basis- oder Firmenlastschrift) ändert die E-Rechnung nicht: Code 59 gilt für beide. Das Mandat speichert sie trotzdem, weil eine Lastschriftdatei (pain.008) sie je Lastschrift braucht (CORE oder B2B).
 
-Unverändert bleibt die E-Rechnung, wie eu_einvoice sie geschrieben hat, wenn nur ein Teil der Raten per Lastschrift eingezogen wird (die E-Rechnung kennt nur ein Zahlungsmittel für die ganze Rechnung, das gemischte Bild steht nur auf dem Papier), wenn die Gläubiger-Identifikationsnummer oder ein aktives Mandat fehlt und auf einer Site ohne eu_einvoice, wo niemand die Methode aufruft. Briefbote importiert weder eu_einvoice noch drafthorse.
+Unverändert bleibt die E-Rechnung, wie eu_einvoice sie geschrieben hat, wenn nur ein Teil der Raten per Lastschrift eingezogen wird (die E-Rechnung kennt nur ein Zahlungsmittel für die ganze Rechnung, das gemischte Bild steht nur auf dem Papier), wenn die Gläubiger-Identifikationsnummer fehlt oder die Rechnung kein Mandat nennt und auf einer Site ohne eu_einvoice, wo niemand die Methode aufruft. Briefbote importiert weder eu_einvoice noch drafthorse.
 
 ### Grenzen der Lastschrift
 
-- Je Unternehmen und Kunde gilt höchstens ein aktives Mandat; ein Kunde mit mehreren Mandaten, etwa je Vertrag, braucht für die anderen deaktivierte Einträge und kann auf einer Rechnung nur das aktive nennen.
+- Eine Rechnung nennt ein Mandat; Raten unter verschiedenen Mandaten auf einer Rechnung kennt Briefbote nicht.
 - Gemischte Zahlungspläne nennen das Mandat auf dem Papier, die E-Rechnung bleibt bei dem Zahlungsmittel, das eu_einvoice schreibt.
 - Briefbote erzeugt keine Lastschriftdateien (pain.008) und führt keine Sequenz (erste, wiederkehrende, letzte Lastschrift); das bleibt dem Bankprogramm des Unternehmens.
 

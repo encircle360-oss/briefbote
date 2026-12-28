@@ -45,9 +45,14 @@ Damit eine Rechnung die Lastschrift ankündigt, statt um Überweisung zu bitten 
 3. **Zahlungsbedingungsvorlage:** eine Vorlage (Payment Terms Template) mit diesen Bedingungen, beim Kunden als Zahlungsbedingungen (`payment_terms`) eingetragen oder in der Rechnung gewählt. ERPNext übernimmt die Zahlungsweise in jede Zeile des Zahlungsplans.
 4. **Einstellungen Geschäftspost:** dieselbe Zahlungsweise unter „Zahlungsweise für SEPA-Lastschrift“ wählen und die Gläubiger-Identifikationsnummer des Unternehmens eintragen; die Deutsche Bundesbank vergibt sie.
 5. **Bankkonto des Kunden:** für den Kunden ein Bankkonto (Bank Account) anlegen, mit Bank, IBAN, „Party Type“ Customer und dem Kunden als „Party“. Die Rechnung druckt die IBAN maskiert, die E-Rechnung trägt sie ungekürzt.
-6. **SEPA-Mandat:** im Arbeitsbereich „Geschäftspost“ unter „SEPA-Mandate“ je Kunde das Mandat anlegen, das er dem Unternehmen erteilt hat: Unternehmen, Kunde, Mandatsreferenz (höchstens 35 Zeichen, im Unternehmen eindeutig, [Regel](rechnung.md#mandatsreferenz)), Art der Lastschrift (SEPA-Basislastschrift oder SEPA-Firmenlastschrift), Datum der Unterschrift und das Bankkonto aus Schritt 5; das Formular bietet nur Konten dieses Kunden an. Ein Kunde hat je Unternehmen höchstens ein aktives Mandat; ein abgelöstes wird mit „Deaktiviert“ abgeschaltet, bevor das neue aktiv wird.
+6. **SEPA-Mandat:** im Arbeitsbereich „Geschäftspost“ unter „SEPA-Mandate“ je Kunde das Mandat anlegen, das er dem Unternehmen erteilt hat: Unternehmen, Kunde, Mandatsreferenz (höchstens 35 Zeichen, im Unternehmen eindeutig, [Regel](rechnung.md#mandatsreferenz)), Art der Lastschrift (SEPA-Basislastschrift oder SEPA-Firmenlastschrift), Datum der Unterschrift und das Bankkonto aus Schritt 5; das Formular bietet nur Konten dieses Kunden an. Ein Kunde kann einem Unternehmen mehrere aktive Mandate erteilen, etwa je Vertrag oder je Konto, auch ein Basis- und ein Firmenlastschriftmandat nebeneinander. Hat er mehrere, markiert „Standard“ das, welches eine Rechnung ohne eigene Wahl bekommt; unter den aktiven Mandaten eines Kunden für ein Unternehmen ist höchstens eines Standard, ein zweites lehnt das Formular ab, bis das erste die Markierung verliert. Ein abgelöstes Mandat wird mit „Deaktiviert“ abgeschaltet.
+7. **Mandat der Rechnung:** Die Ausgangsrechnung hat bei den Zahlungsbedingungen das Feld „SEPA-Mandat“ (`sepa_mandate`). Es bietet nur die aktiven Mandate ihres Kunden für ihr Unternehmen an. Beim Speichern eines Entwurfs, dessen Zahlungsplan eine Rate per SEPA-Lastschrift hat, füllt Briefbote ein leeres Feld: mit dem einzigen aktiven Mandat des Kunden für das Unternehmen, von mehreren mit dem Standardmandat, ohne Standard bleibt es leer und wird von Hand gewählt. Ein gewähltes Mandat muss aktiv sein und zu Unternehmen und Kunde der Rechnung gehören, sonst lehnt das Speichern ab.
 
-Damit nennt die Ankündigung Art, Mandat, Gläubiger-Identifikationsnummer und Konto, siehe [Rechnung](rechnung.md#sepa-lastschrift); fehlt die Nummer oder ein aktives Mandat, druckt die Rechnung einen Befund. Mit eu_einvoice trägt die E-Rechnung einer Rechnung, die ganz per Lastschrift eingezogen wird, die Lastschrift ([E-Rechnung](rechnung.md#sepa-lastschrift-in-der-e-rechnung)).
+Damit nennt die Ankündigung Art, Mandat, Gläubiger-Identifikationsnummer und Konto, siehe [Rechnung](rechnung.md#sepa-lastschrift); fehlt die Nummer oder nennt die Rechnung kein Mandat, druckt sie einen Befund.
+
+Eine Kopie der Rechnung behält ihr Mandat: eine Berichtigung (Amend), ein Duplikat und die Rechnungen, die eine wiederkehrende Rechnung (Auto Repeat) aus ihrer Vorlage erzeugt; das Feld wird mitkopiert. Beim Speichern der Kopie gilt die Prüfung oben, ein inzwischen deaktiviertes Mandat lehnt sie also ab. Nach dem Buchen ist das Feld fest; eine gebuchte Rechnung druckt ihr Mandat auch, wenn es später deaktiviert wird.
+
+Rechnungen, die vor dem Feld angelegt wurden: Ein Entwurf bekommt sein Mandat beim nächsten Speichern wie oben. Eine schon gebuchte Rechnung hat keines und druckt die Ankündigung ohne Mandat mit dem Befund, dass sie kein SEPA-Mandat nennt. Mit eu_einvoice trägt die E-Rechnung einer Rechnung, die ganz per Lastschrift eingezogen wird, die Lastschrift ([E-Rechnung](rechnung.md#sepa-lastschrift-in-der-e-rechnung)).
 
 SEPA-Mandate lesen und pflegen Accounts User, Accounts Manager und System Manager, wie die Bankkonten in ERPNext. Ein Mandat gehört zu seinem Unternehmen: Wer über Benutzerberechtigungen (User Permission auf Company) auf einzelne Unternehmen beschränkt ist, sieht nur deren Mandate. Über die REST-API geht ein Mandat wie jedes Dokument:
 
@@ -60,7 +65,8 @@ curl -X POST https://<site>/api/resource/SEPA%20Mandate \
     "mandate_reference": "MDT-2026-0001",
     "scheme": "SEPA Core Direct Debit",
     "date_of_signature": "2026-11-02",
-    "bank_account": "Konto Kunde Muster AG - Kundenbank Beispiel"
+    "bank_account": "Konto Kunde Muster AG - Kundenbank Beispiel",
+    "is_default": 1
   }'
 ```
 
