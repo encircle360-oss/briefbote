@@ -168,6 +168,7 @@ class PrintoutTextsTest(TestCase):
 		)
 		self.assertEqual(german[payment_notice.YOUR_ACCOUNT_IBAN], "Ihrem Konto IBAN {0}")
 		self.assertEqual(german[payment_notice.YOUR_ACCOUNT], "Ihrem Konto")
+		self.assertTrue(german[completeness.NO_MANDATE].startswith("Die Rechnung nennt kein SEPA-Mandat;"))
 		self.assertEqual(
 			{german[name] for name in payment_notice.SCHEME_NAMES.values()},
 			{"SEPA-Basislastschrift", "SEPA-Firmenlastschrift"},

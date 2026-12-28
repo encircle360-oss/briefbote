@@ -13,7 +13,7 @@ class SEPAMandate(Document):
 		self.mandate_reference = (self.mandate_reference or "").strip()
 		self.validate_reference()
 		self.validate_bank_account()
-		self.validate_single_enabled()
+		self.validate_single_default()
 
 	def others(self, **filters) -> str | None:
 		return frappe.db.exists(
@@ -47,14 +47,16 @@ class SEPAMandate(Document):
 		if not party or party.party_type != "Customer" or party.party != self.customer:
 			frappe.throw(_("{0} is no bank account of {1}.").format(self.bank_account, self.customer))
 
-	def validate_single_enabled(self):
-		"""An invoice names the one mandate the customer has given the company."""
-		if self.disabled:
+	def validate_single_default(self):
+		"""Of several enabled mandates of a customer for the company, an invoice that names none gets the default
+		(briefbote/briefbote/direct_debit.py); two defaults would leave it to chance. The second is refused, as the
+		settings refuse a row that is there twice."""
+		if self.disabled or not self.is_default:
 			return
-		other = self.others(customer=self.customer, disabled=0)
+		other = self.others(customer=self.customer, disabled=0, is_default=1)
 		if other:
 			frappe.throw(
-				_("{0} already has the enabled mandate {1} for {2}; disable it first.").format(
+				_("{0} already has the default mandate {1} for {2}; take the mark off it first.").format(
 					self.customer, other, self.company
 				)
 			)

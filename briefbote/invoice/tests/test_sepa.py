@@ -206,3 +206,22 @@ class WriteDebitTest(TestCase):
 		settlement = document.trade.settlement
 		self.assertEqual([item.type_code for item in settlement.payment_means.children], ["59"])
 		self.assertEqual([item.debit_mandate_id for item in settlement.terms.children], ["MDT-1"])
+
+
+class DefaultMandateTest(TestCase):
+	"""Which enabled mandate of its company and customer an invoice gets when it names none."""
+
+	def test_the_only_mandate_is_the_default(self):
+		self.assertEqual(sepa.default_mandate([("MDT-00001", False)]), "MDT-00001")
+
+	def test_of_several_mandates_the_one_marked_as_default(self):
+		self.assertEqual(
+			sepa.default_mandate([("MDT-00001", False), ("MDT-00002", True), ("MDT-00003", False)]),
+			"MDT-00002",
+		)
+
+	def test_of_several_mandates_without_a_default_none(self):
+		self.assertIsNone(sepa.default_mandate([("MDT-00001", False), ("MDT-00002", False)]))
+
+	def test_without_a_mandate_none(self):
+		self.assertIsNone(sepa.default_mandate([]))

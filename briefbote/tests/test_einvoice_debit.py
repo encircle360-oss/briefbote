@@ -9,6 +9,7 @@ from xml.etree import ElementTree
 import frappe
 
 from briefbote.briefbote import direct_debit
+from briefbote.invoice import sepa
 from briefbote.tests import print_documents as documents
 from briefbote.tests import sepa_mandates as mandates
 from briefbote.tests.test_direct_debit_printing import DEBIT, IDENTIFIER_SETTING, DirectDebitCase
@@ -46,7 +47,13 @@ class EInvoiceDebitCase(DirectDebitCase):
 		self.set_setting(DEBIT)
 		self.set_setting(mandates.CREDITOR_IDENTIFIER, field=IDENTIFIER_SETTING)
 		self.account = mandates.customer_bank_account()
-		mandates.mandate(bank_account=self.account).insert()
+		self.mandate = mandates.mandate(bank_account=self.account).insert()
+
+	def invoice(self, template: str | None, name: str | None = None):
+		"""The invoice naming the mandate of the test, where there is one."""
+		doc = super().invoice(template) if name is None else super().invoice(template, name)
+		doc.sepa_mandate = self.mandate.name if self.mandate else None
+		return doc
 
 
 class DrafthorseDebitTest(EInvoiceDebitCase):
@@ -88,9 +95,17 @@ class DrafthorseDebitTest(EInvoiceDebitCase):
 		self.set_setting(None, field=IDENTIFIER_SETTING)
 		self.assert_untouched(self.written("Muster Lastschrift"))
 
-	def test_without_an_enabled_mandate_nothing_is_written(self):
-		mandates.remove_mandates()
+	def test_an_invoice_that_names_no_mandate_is_left_alone(self):
+		self.mandate = None
 		self.assert_untouched(self.written("Muster Lastschrift"))
+
+	def test_the_e_invoice_carries_the_mandate_the_invoice_names(self):
+		self.mandate = mandates.mandate("MDT-2026-0002", scheme=sepa.B2B).insert()
+		settlement = self.written("Muster Lastschrift")
+		self.assertEqual(settlement.findtext(f".//{RAM}DirectDebitMandateID"), "MDT-2026-0002")
+		(means,) = settlement.findall(f"{RAM}SpecifiedTradeSettlementPaymentMeans")
+		self.assertEqual(means.findtext(f"{RAM}TypeCode"), "59")
+		self.assertIsNone(means.find(f"{RAM}PayerPartyDebtorFinancialAccount"))
 
 	def test_without_the_setting_nothing_is_written(self):
 		self.set_setting(None)
@@ -153,6 +168,11 @@ class EuEInvoiceDebitTest(EInvoiceDebitCase):
 			[error for error in self.errors(xml, "XRECHNUNG") if any(rule in error for rule in DEBIT_RULES)],
 			[],
 		)
+
+	def test_the_e_invoice_follows_the_mandate_the_invoice_names(self):
+		mandates.mandate("MDT-2026-0002", is_default=1).insert()
+		root = ElementTree.fromstring(self.xml("Muster Lastschrift", "EN 16931"))
+		self.assertEqual(root.findtext(f".//{RAM}DirectDebitMandateID"), mandates.REFERENCE)
 
 	def test_a_mixed_schedule_carries_no_debit(self):
 		"""For more than one instalment eu_einvoice writes partial amounts, which only the profile EXTENDED has."""

@@ -39,9 +39,10 @@ NO_CREDITOR_IDENTIFIER = (
 	"No SEPA creditor identifier is set in the Einstellungen Geschäftspost, so the announcement of the SEPA direct "
 	"debit cannot name it."
 )
+# The customer may have given the company none or several mandates; the invoice names the one it is collected under.
 NO_MANDATE = (
-	"The customer has no enabled SEPA mandate for this company, so the announcement of the SEPA direct debit cannot "
-	"name a mandate reference."
+	"The invoice names no SEPA mandate, so the announcement of the SEPA direct debit cannot name a mandate reference; "
+	"choose the mandate of the customer in the field SEPA Mandate of the invoice."
 )
 NOT_SELF_BILLING = "This Purchase Invoice is not marked as self-billing; the print format Gutschrift prints only a document marked so."
 TEXTS = (

@@ -214,6 +214,12 @@ class MandatePrintingTest(DirectDebitCase):
 		self.set_setting(mandates.CREDITOR_IDENTIFIER, field=IDENTIFIER_SETTING)
 		self.account = mandates.customer_bank_account()
 
+	def naming(self, template: str | None, mandate):
+		"""The invoice with the payment schedule of the template, naming the mandate."""
+		doc = self.invoice(template)
+		doc.sepa_mandate = mandate.name
+		return doc
+
 	def findings(self, printed: dict) -> list[str]:
 		with print_language("de"):
 			return [
@@ -223,8 +229,8 @@ class MandatePrintingTest(DirectDebitCase):
 			]
 
 	def test_one_debited_instalment_names_scheme_mandate_identifier_masked_iban_and_due_date(self):
-		mandates.mandate(bank_account=self.account).insert()
-		doc = self.invoice("Muster Lastschrift")
+		mandate = mandates.mandate(bank_account=self.account).insert()
+		doc = self.naming("Muster Lastschrift", mandate)
 		printed = self.printed(doc)
 		self.assertEqual(
 			printed["payment"],
@@ -238,13 +244,12 @@ class MandatePrintingTest(DirectDebitCase):
 		self.assertEqual(self.findings(printed), [])
 
 	def test_a_b2b_mandate_prints_the_firmenlastschrift(self):
-		mandates.mandate(bank_account=self.account, scheme=sepa.B2B).insert()
-		(line,) = self.printed(self.invoice("Muster Lastschrift"))["payment"]
+		mandate = mandates.mandate(bank_account=self.account, scheme=sepa.B2B).insert()
+		(line,) = self.printed(self.naming("Muster Lastschrift", mandate))["payment"]
 		self.assertIn("ziehen wir mittels SEPA-Firmenlastschrift zum Mandat MDT-2026-0001,", line)
 
 	def test_a_mandate_without_an_account_leaves_out_the_iban(self):
-		mandates.mandate().insert()
-		doc = self.invoice("Muster Lastschrift")
+		doc = self.naming("Muster Lastschrift", mandates.mandate().insert())
 		(line,) = self.printed(doc)["payment"]
 		self.assertIn(
 			f"Gläubiger-Identifikationsnummer DE98ZZZ09999999999, von Ihrem Konto zum Fälligkeitstag "
@@ -253,8 +258,7 @@ class MandatePrintingTest(DirectDebitCase):
 		)
 
 	def test_debited_instalments_name_the_mandate_before_them(self):
-		mandates.mandate(bank_account=self.account).insert()
-		doc = self.invoice("Muster Lastschrift in Raten")
+		doc = self.naming("Muster Lastschrift in Raten", mandates.mandate(bank_account=self.account).insert())
 		first, second = doc.payment_schedule
 		self.assertEqual(
 			self.printed(doc)["payment"],
@@ -269,8 +273,7 @@ class MandatePrintingTest(DirectDebitCase):
 		)
 
 	def test_a_mixed_schedule_names_the_mandate_of_the_debited_instalment(self):
-		mandates.mandate(bank_account=self.account).insert()
-		doc = self.invoice("Muster gemischt")
+		doc = self.naming("Muster gemischt", mandates.mandate(bank_account=self.account).insert())
 		transfer, debit = doc.payment_schedule
 		payment = self.printed(doc)["payment"]
 		self.assertTrue(
@@ -285,17 +288,18 @@ class MandatePrintingTest(DirectDebitCase):
 		)
 
 	def test_without_the_identifier_the_debit_prints_as_before_and_names_what_is_missing(self):
-		mandates.mandate(bank_account=self.account).insert()
+		mandate = mandates.mandate(bank_account=self.account).insert()
 		self.set_setting(None, field=IDENTIFIER_SETTING)
-		doc = self.invoice("Muster Lastschrift")
+		doc = self.naming("Muster Lastschrift", mandate)
 		printed = self.printed(doc)
 		self.assertTrue(printed["payment"][0].startswith("Den Rechnungsbetrag von"))
 		self.assertIn("per SEPA-Lastschrift von Ihrem Konto ein.", printed["payment"][0])
 		self.assertEqual(self.findings(printed), [completeness.NO_CREDITOR_IDENTIFIER])
 
-	def test_without_an_enabled_mandate_the_debit_prints_as_before_and_names_what_is_missing(self):
-		mandates.mandate(bank_account=self.account, disabled=1).insert()
-		mandates.mandate("MDT-2026-0002", company=documents.LONG_COMPANY).insert()
+	def test_an_invoice_that_names_no_mandate_prints_the_debit_as_before_and_names_what_is_missing(self):
+		"""The customer may have mandates; the invoice prints the one it names, and names none here."""
+		mandates.mandate(bank_account=self.account).insert()
+		mandates.mandate("MDT-2026-0002").insert()
 		printed = self.printed(self.invoice("Muster Lastschrift"))
 		self.assertIn("per SEPA-Lastschrift von Ihrem Konto ein.", printed["payment"][0])
 		self.assertEqual(self.findings(printed), [completeness.NO_MANDATE])
@@ -303,3 +307,19 @@ class MandatePrintingTest(DirectDebitCase):
 	def test_an_invoice_that_debits_nothing_needs_neither(self):
 		self.set_setting(None, field=IDENTIFIER_SETTING)
 		self.assertEqual(self.findings(self.printed(self.invoice(None))), [])
+
+	def test_the_invoice_prints_the_mandate_it_names_among_several(self):
+		mandates.mandate(bank_account=self.account, is_default=1).insert()
+		chosen = mandates.mandate("MDT-2026-0002", scheme=sepa.B2B).insert()
+		(line,) = self.printed(self.naming("Muster Lastschrift", chosen))["payment"]
+		self.assertIn("mittels SEPA-Firmenlastschrift zum Mandat MDT-2026-0002,", line)
+		self.assertIn("von Ihrem Konto zum Fälligkeitstag", line)
+
+	def test_a_submitted_invoice_prints_its_mandate_after_it_was_disabled(self):
+		"""The printout of a submitted invoice stays the document that was sent."""
+		mandate = mandates.mandate(bank_account=self.account).insert()
+		doc = self.naming("Muster Lastschrift", mandate)
+		frappe.db.set_value(mandates.DOCTYPE, mandate.name, "disabled", 1)
+		printed = self.printed(doc)
+		self.assertIn("zum Mandat MDT-2026-0001,", printed["payment"][0])
+		self.assertEqual(self.findings(printed), [])
