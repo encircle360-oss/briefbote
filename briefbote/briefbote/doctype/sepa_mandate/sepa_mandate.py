@@ -22,7 +22,10 @@ class SEPAMandate(Document):
 
 	def validate_reference(self):
 		"""The rule of SEPA for a mandate reference (briefbote/invoice/sepa.py); banks compare references without
-		regard to case, and the database compares them so too."""
+		regard to case, and the database compares them so too. A missing reference is left to the check of the
+		mandatory fields, which Frappe runs after validate."""
+		if not self.mandate_reference:
+			return
 		if not sepa.mandate_reference_valid(self.mandate_reference):
 			frappe.throw(
 				_(

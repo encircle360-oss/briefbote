@@ -119,6 +119,9 @@ class EuEInvoiceDebitTest(EInvoiceDebitCase):
 		from eu_einvoice.european_e_invoice.einvoice import get_einvoice
 
 		invoice = self.invoice(template)
+		# The documents of the proof are written without the VAT ID of the company, which an invoice carries as
+		# company_tax_id and eu_einvoice reads as the VAT identifier of the seller (BT-31).
+		invoice.company_tax_id = frappe.get_cached_value("Company", invoice.company, "tax_id")
 		invoice.einvoice_profile = profile
 		return get_einvoice(invoice).decode()
 
@@ -152,7 +155,8 @@ class EuEInvoiceDebitTest(EInvoiceDebitCase):
 		)
 
 	def test_a_mixed_schedule_carries_no_debit(self):
-		root = ElementTree.fromstring(self.xml("Muster gemischt", "EN 16931"))
+		"""For more than one instalment eu_einvoice writes partial amounts, which only the profile EXTENDED has."""
+		root = ElementTree.fromstring(self.xml("Muster gemischt", "EXTENDED"))
 		self.assertIsNone(root.find(f".//{RAM}DirectDebitMandateID"))
 		self.assertIsNone(root.find(f".//{RAM}CreditorReferenceID"))
 
