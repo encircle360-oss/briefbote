@@ -48,6 +48,7 @@ def mandate(
 	scheme: str = sepa.CORE,
 	bank_account: str | None = None,
 	disabled: int = 0,
+	is_default: int = 0,
 ):
 	"""A new mandate, not yet saved."""
 	return frappe.get_doc(
@@ -60,6 +61,7 @@ def mandate(
 			"date_of_signature": "2026-11-02",
 			"bank_account": bank_account,
 			"disabled": disabled,
+			"is_default": is_default,
 		}
 	)
 
