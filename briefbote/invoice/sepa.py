@@ -81,6 +81,15 @@ def masked_iban(iban: str | None) -> str:
 	return " ".join(masked[index : index + 4] for index in range(0, len(masked), 4))
 
 
+def default_mandate(mandates: Sequence[tuple[str, bool]]) -> str | None:
+	"""The mandate an invoice names when it names none, of the enabled mandates of its company and customer (name,
+	marked as default): the only one, else the one marked as default; none where several are and none is marked."""
+	if len(mandates) == 1:
+		return mandates[0][0]
+	defaults = [name for name, is_default in mandates if is_default]
+	return defaults[0] if len(defaults) == 1 else None
+
+
 @dataclass(frozen=True, slots=True)
 class EInvoiceDebit:
 	"""What the e-invoice of a debited invoice carries: BT-89, BT-90 and, where the mandate names an account, BT-91."""

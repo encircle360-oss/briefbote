@@ -398,7 +398,7 @@ def briefbote_invoice(doc) -> dict:
 		bank_account=bool(config.bank_accounts),
 		announces_debit=_asks_payment(doc, kind) and any(row.debited for row in _instalments(doc, config)),
 		creditor_identifier=bool(config.get("creditor_identifier")),
-		mandate=bool(sepa_mandate(doc.company, doc.customer)),
+		mandate=bool(sepa_mandate(doc.get("sepa_mandate"))),
 	)
 	notices = [
 		t(text).format(*values) for text, values in document.notices(kind, tax_case, small_business, reason)
@@ -831,21 +831,16 @@ def _instalments(doc, config, due: str | None = None) -> list[payment_notice.Ins
 	]
 
 
-def sepa_mandate(company: str, customer: str) -> frappe._dict | None:
-	"""The enabled SEPA mandate the customer has given the company, with the IBAN of its account; there is at most one
-	(briefbote/briefbote/doctype/sepa_mandate/sepa_mandate.py)."""
-	if not company or not customer:
+def sepa_mandate(name: str | None) -> frappe._dict | None:
+	"""The SEPA mandate an invoice names (field sepa_mandate), with the IBAN of its account. A submitted invoice prints
+	its mandate as it reads now, also once disabled, as it prints the other master data it links to."""
+	if not name:
 		return None
-	found = frappe.get_all(
-		MANDATE,
-		filters={"company": company, "customer": customer, "disabled": 0},
-		fields=["mandate_reference", "scheme", "bank_account"],
-		order_by="creation desc",
-		limit=1,
+	mandate = frappe.db.get_value(
+		MANDATE, name, ["mandate_reference", "scheme", "bank_account"], as_dict=True
 	)
-	if not found:
+	if not mandate:
 		return None
-	mandate = found[0]
 	account = mandate.bank_account and frappe.db.get_value("Bank Account", mandate.bank_account, "iban")
 	mandate.iban = account or ""
 	return mandate
@@ -855,7 +850,7 @@ def _mandate(doc, config) -> payment_notice.Mandate | None:
 	"""The mandate an announced debit names, with the creditor identifier of the company; none where either is
 	missing, which is a finding instead (briefbote/invoice/completeness.py)."""
 	identifier = config.get("creditor_identifier")
-	mandate = sepa_mandate(doc.company, doc.customer) if identifier else None
+	mandate = sepa_mandate(doc.get("sepa_mandate")) if identifier else None
 	if not mandate:
 		return None
 	return payment_notice.Mandate(
