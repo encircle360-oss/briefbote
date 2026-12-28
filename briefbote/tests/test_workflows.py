@@ -73,3 +73,17 @@ class WorkflowPinsTest(TestCase):
 			installed, tests.index("run-tests --module briefbote.tests.test_business_letter_printing")
 		)
 		self.assertLess(installed, tests.index("uninstall-app erpnext_germany"))
+
+	def test_eu_einvoice_is_the_release_of_the_image_checked_against_its_commit(self):
+		"""The e-invoice of a debited invoice is proven against the eu_einvoice that sites run."""
+		tests = dict(self.workflows())["tests.yml"]
+		self.assertIn("EU_EINVOICE_TAG: v16.5.0\n", tests)
+		self.assertIn("EU_EINVOICE_COMMIT: aca0087695ba06f8a5f4dc3318e6fd161149bded\n", tests)
+		self.assertIn('--branch "$EU_EINVOICE_TAG"', tests)
+		self.assertIn('test "$(git -C apps/eu_einvoice rev-parse HEAD)" = "$EU_EINVOICE_COMMIT"', tests)
+
+	def test_the_site_job_proves_the_e_invoice_of_a_debited_invoice_after_installing_eu_einvoice(self):
+		tests = dict(self.workflows())["tests.yml"]
+		installed = tests.index("install-app eu_einvoice")
+		self.assertLess(tests.index("run-tests --app briefbote"), installed)
+		self.assertLess(installed, tests.index("run-tests --module briefbote.tests.test_einvoice_debit"))
