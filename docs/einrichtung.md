@@ -148,6 +148,7 @@ Der PDF-Generator ist der der Druckeinstellungen von Frappe; die Formate von Bri
 - **Sprache:** das Feld `language` der Ausgangsrechnung.
 - **Grund einer Steuerbefreiung:** aus der Zeile des Steuerfalls; fehlt er dort, das Feld `tax_exemption_reason`, das erpnext_germany der Ausgangsrechnung gibt.
 - **Verbraucher:** Kunde mit `customer_type` „Individual“.
+- **SEPA-Lastschrift:** `mode_of_payment` jeder Zeile des Zahlungsplans (`payment_schedule`), verglichen mit der Zahlungsweise für SEPA-Lastschrift der Einstellungen, siehe [Rechnung](rechnung.md#sepa-lastschrift).
 
 ## Mahnungen
 
