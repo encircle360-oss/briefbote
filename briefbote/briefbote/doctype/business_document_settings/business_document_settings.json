@@ -35,6 +35,7 @@
   "supervisory_board_chair",
   "banks_section",
   "bank_accounts",
+  "direct_debit_mode_of_payment",
   "annex_section",
   "timesheet_annex",
   "person_display",
@@ -242,6 +243,13 @@
    "options": "Business Document Bank Account"
   },
   {
+   "description": "Invoices whose payment terms carry this mode of payment announce the SEPA direct debit instead of asking for a transfer. Empty: every invoice asks for a transfer.",
+   "fieldname": "direct_debit_mode_of_payment",
+   "fieldtype": "Link",
+   "label": "Mode of Payment for SEPA Direct Debit",
+   "options": "Mode of Payment"
+  },
+  {
    "collapsible": 1,
    "description": "The hours an invoice bills from its timesheets, entry by entry.",
    "fieldname": "annex_section",
@@ -350,7 +358,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-26 09:00:00.000000",
+ "modified": "2026-12-28 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Briefbote",
  "name": "Business Document Settings",

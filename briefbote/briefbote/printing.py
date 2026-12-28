@@ -19,7 +19,7 @@ from frappe import _
 from frappe.contacts.doctype.address.address import get_default_address
 from frappe.utils import cint, flt, formatdate, getdate, strip_html
 
-from briefbote.invoice import advances, completeness, document, self_billing, taxes
+from briefbote.invoice import advances, completeness, document, payment_notice, self_billing, taxes
 from briefbote.layout import columns, din5008, letter, logo, medium, status, theme
 
 SETTINGS = "Business Document Settings"
@@ -393,7 +393,7 @@ def briefbote_invoice(doc) -> dict:
 		charges_tax=any(flt(tax.tax_amount) for tax in doc.taxes),
 		states_reason=bool(reason),
 		bases_known=bases_known,
-		asks_payment=_asks_payment(doc, kind),
+		asks_payment=_asks_payment(doc, kind) and payment_notice.asks_transfer(_instalments(doc, config)),
 		bank_account=bool(config.bank_accounts),
 	)
 	notices = [
@@ -799,30 +799,46 @@ def _asks_payment(doc, kind: document.Kind) -> bool:
 	)
 
 
-def _payment(doc, kind: document.Kind, config, due: str | None = None) -> list[str]:
-	"""The request to pay an invoice to the account below, with its instalments and their cash discounts; none for a
-	draft or a cancelled invoice, and none without an account to pay to, which is a finding instead
-	(briefbote/invoice/completeness.py). A final invoice asks for what remains after its advances (due)."""
-	if not _asks_payment(doc, kind) or not config.bank_accounts:
-		return []
-	schedule = [row for row in doc.get("payment_schedule") or () if flt(row.payment_amount)]
+def _schedule(doc) -> list:
+	return [row for row in doc.get("payment_schedule") or () if flt(row.payment_amount)]
+
+
+def _debited(row, config) -> bool:
+	return payment_notice.is_debited(row.get("mode_of_payment"), config.get("direct_debit_mode_of_payment"))
+
+
+def _instalments(doc, config, due: str | None = None) -> list[payment_notice.Instalment]:
+	"""The instalments an invoice asks to be paid: one over the whole amount, or what remains after its advances
+	(due), where the payment schedule has at most one row; else each row of the schedule."""
+	schedule = _schedule(doc)
 	if len(schedule) <= 1:
-		lines = [
-			t("Please transfer {0} by {1} to the account below, stating the invoice number.").format(
+		return [
+			payment_notice.Instalment(
 				due or doc.get_formatted("outstanding_amount" if flt(doc.total_advance) else "grand_total"),
 				_date(doc.due_date),
+				bool(schedule) and _debited(schedule[0], config),
 			)
 		]
-	else:
-		lines = [
-			t("Please transfer the amount in instalments to the account below, stating the invoice number:")
-		]
-		lines += [
-			t("{0} by {1}").format(row.get_formatted("payment_amount", doc), _date(row.due_date))
-			for row in schedule
-		]
-	for row in schedule:
-		if flt(row.get("discount")) and row.get("discount_date"):
+	return [
+		payment_notice.Instalment(
+			row.get_formatted("payment_amount", doc), _date(row.due_date), _debited(row, config)
+		)
+		for row in schedule
+	]
+
+
+def _payment(doc, kind: document.Kind, config, due: str | None = None) -> list[str]:
+	"""The request to pay an invoice to the account below and the announcement of the instalments the company collects
+	by SEPA direct debit (briefbote/invoice/payment_notice.py), with their cash discounts; none for a draft or a
+	cancelled invoice. Without an account to pay to there is no request to transfer, which is a finding instead
+	(briefbote/invoice/completeness.py). A final invoice asks for what remains after its advances (due)."""
+	if not _asks_payment(doc, kind):
+		return []
+	account = bool(config.bank_accounts)
+	instalments = _instalments(doc, config, due)
+	lines = [t(text).format(*values) for text, values in payment_notice.lines(instalments, account)]
+	for row in _schedule(doc):
+		if (account or _debited(row, config)) and flt(row.get("discount")) and row.get("discount_date"):
 			if row.discount_type == "Percentage":
 				discount = t("{0} % cash discount").format(
 					frappe.format(row.discount, {"fieldtype": "Float", "precision": 2})
