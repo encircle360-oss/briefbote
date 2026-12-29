@@ -391,7 +391,7 @@ class BaseRatesTest(IntegrationTestCase):
 			with (
 				self.subTest(status=found.status_code, clock=clock),
 				patch("requests.get", return_value=found),
-				patch("briefbote.briefbote.base_rates.time.monotonic", side_effect=clock or [0] * 10),
+				patch("briefbote.briefbote.base_rates._seconds", side_effect=clock or [0] * 10),
 				self.assertRaises(base_rates.FetchFailed),
 			):
 				base_rates.fetch(bundesbank.PAGE)

@@ -130,11 +130,15 @@ SOURCES = {
 }
 
 
+def _seconds() -> float:
+	return time.monotonic()
+
+
 def fetch(source: str) -> str:
 	"""The answer of a source, only from its own address: no redirect is followed, and a body larger than MAX_BYTES or
 	slower than DEADLINE is given up."""
 	url, accept, _parser, _name = SOURCES[source]
-	started = time.monotonic()
+	started = _seconds()
 	with requests.get(
 		url,
 		timeout=TIMEOUT,
@@ -149,7 +153,7 @@ def fetch(source: str) -> str:
 			body += chunk
 			if len(body) > MAX_BYTES:
 				raise FetchFailed(f"more than {MAX_BYTES} bytes")
-			if time.monotonic() - started > DEADLINE:
+			if _seconds() - started > DEADLINE:
 				raise FetchFailed(f"more than {DEADLINE} seconds")
 	return body.decode("utf-8-sig")
 
