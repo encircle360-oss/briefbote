@@ -2,22 +2,26 @@
 parser takes from it and every rule that keeps a fetched page from changing the table of a company where it should
 not. Nothing here goes to the network."""
 
+import re
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 from unittest import TestCase
 
 from briefbote.dunning import bundesbank, interest
-from briefbote.dunning.bundesbank import Result
+from briefbote.dunning.bundesbank import Result, Unreadable
 from briefbote.dunning.interest import BaseRate
 
 D = Decimal
 PAGE = (Path(__file__).parent / "fixtures" / "bundesbank_basiszinssatz.html").read_text(encoding="utf-8")
-NEWEST_ROWS = """<tr><td><p class="align--center">2,02 %</p></td><td><p class="align--center">01.01.2027</p></td></tr>"""
+NEWEST_ROW = """<tr><td><p class="align--center">2,02 %</p></td><td><p class="align--center">01.01.2027</p></td></tr>"""
+JULY_2026_ROW = re.compile(r"<tr><td><p[^>]*>1,52\s*%</p></td><td><p[^>]*>01\.07\.2026</p></td></tr>")
+TODAY = date(2026, 12, 29)
+MINUS = chr(0x2212)
 
 
-def page_with(rows: str) -> str:
-	return f"<table><tbody><tr><td>aktueller Stand</td><td>gültig ab</td></tr>{rows}</tbody></table>"
+def page_with(rows: str, heading: str = "gültig ab") -> str:
+	return f"<table><tbody><tr><td>aktueller Stand</td><td>{heading}</td></tr>{rows}</tbody></table>"
 
 
 def row(rate: str, valid_from: str) -> str:
@@ -25,11 +29,15 @@ def row(rate: str, valid_from: str) -> str:
 
 
 FETCHED = bundesbank.parse(PAGE)
-MINUS = chr(0x2212)
 BY_DATE = {row.valid_from: row.rate for row in FETCHED}
 
 
 class ParseTest(TestCase):
+	def refusal(self, page: str) -> Unreadable:
+		with self.assertRaises(Unreadable) as raised:
+			bundesbank.parse(page)
+		return raised.exception
+
 	def test_the_page_holds_every_half_year_from_july_2002_to_january_2027(self):
 		self.assertEqual(len(FETCHED), 50)
 		self.assertEqual(FETCHED[0], BaseRate(date(2002, 7, 1), D("2.47")))
@@ -56,6 +64,7 @@ class ParseTest(TestCase):
 		"""The page writes U+2212, a word joiner and a narrow no-break space before the digits."""
 		self.assertEqual(BY_DATE[date(2022, 7, 1)], D("-0.88"))
 		self.assertEqual(BY_DATE[date(2013, 1, 1)], D("-0.13"))
+		self.assertEqual(bundesbank.parse(PAGE.replace(MINUS, "-")), FETCHED)
 
 	def test_a_rate_reads_with_a_comma_or_a_point_and_any_minus_sign(self):
 		for text, rate in (
@@ -76,12 +85,27 @@ class ParseTest(TestCase):
 					bundesbank.parse(page_with(row(text, "01.07.2026"))), (BaseRate(date(2026, 7, 1), rate),)
 				)
 
-	def test_a_row_whose_rate_is_no_decimal_in_percent_is_left_out(self):
-		for text in ("", "2,02", "n. v.", "2,02,1 %", "1e2 %", "--1 %", "2, %", ",5 %", "2,02 ‰"):
+	def test_a_row_whose_rate_is_no_decimal_in_percent_refuses_the_page(self):
+		"""A footnote or a changed notation must not let the row drop out unnoticed."""
+		for text in (
+			"",
+			"2,02",
+			"n. v.",
+			"2,02,1 %",
+			"1e2 %",
+			"--1 %",
+			"2, %",
+			",5 %",
+			"2,02 ‰",
+			"2,02 %¹",
+			"2,02 %*",
+		):
 			with self.subTest(text=text):
-				self.assertEqual(bundesbank.parse(page_with(row(text, "01.07.2026"))), ())
+				refusal = self.refusal(page_with(row(text, "01.07.2026")))
+				self.assertEqual(refusal.reason, bundesbank.UNREADABLE_ROW)
+				self.assertIn("01.07.2026", refusal.values[0])
 
-	def test_only_a_first_of_january_or_july_is_a_date_of_the_base_rate(self):
+	def test_a_row_whose_date_is_no_first_of_january_or_july_from_2002_refuses_the_page(self):
 		for text in (
 			"02.01.2027",
 			"01.02.2027",
@@ -90,20 +114,29 @@ class ParseTest(TestCase):
 			"1.1.2027",
 			"2027-01-01",
 			"30.02.2027",
+			"01.01.0000",
+			"01.07.1999",
+			"01.01.2027¹",
 			"",
 		):
 			with self.subTest(text=text):
-				self.assertEqual(bundesbank.parse(page_with(row("2,02 %", text))), ())
+				self.assertEqual(
+					self.refusal(page_with(row("2,02 %", text))).reason, bundesbank.UNREADABLE_ROW
+				)
+
+	def test_the_year_zero_refuses_the_copy_of_the_page_instead_of_failing(self):
 		self.assertEqual(
-			bundesbank.parse(page_with(row("2,02 %", "01.01.2027")))[0].valid_from, date(2027, 1, 1)
+			self.refusal(PAGE.replace("01.01.2027", "01.01.0000")).reason, bundesbank.UNREADABLE_ROW
 		)
 
-	def test_a_row_with_more_or_fewer_cells_than_rate_and_date_is_left_out(self):
-		self.assertEqual(bundesbank.parse(page_with("<tr><td>2,02 %</td></tr>")), ())
-		self.assertEqual(
-			bundesbank.parse(page_with("<tr><td>2,02 %</td><td>01.01.2027</td><td>1,52 %</td></tr>")), ()
-		)
-		self.assertEqual(bundesbank.parse(page_with("<tr><td>01.01.2027</td><td>01.07.2026</td></tr>")), ())
+	def test_a_row_with_more_or_fewer_cells_than_rate_and_date_refuses_the_page(self):
+		for rows in (
+			"<tr><td>2,02 %</td></tr>",
+			"<tr><td>2,02 %</td><td>01.01.2027</td><td>1,52 %</td></tr>",
+			"<tr><td>01.01.2027</td><td>01.07.2026</td></tr>",
+		):
+			with self.subTest(rows=rows):
+				self.assertEqual(self.refusal(page_with(rows)).reason, bundesbank.UNREADABLE_ROW)
 
 	def test_the_cells_may_stand_in_either_order(self):
 		self.assertEqual(
@@ -111,10 +144,43 @@ class ParseTest(TestCase):
 			(BaseRate(date(2027, 1, 1), D("2.02")),),
 		)
 
-	def test_text_outside_a_cell_of_a_row_is_no_rate(self):
-		self.assertEqual(bundesbank.parse("<p>2,02 %</p><p>01.01.2027</p>"), ())
-		self.assertEqual(bundesbank.parse(""), ())
-		self.assertEqual(bundesbank.parse("<html><body>Wartungsarbeiten</body></html>"), ())
+	def test_a_rate_outside_the_plausible_band_refuses_the_page(self):
+		for text in ("15,01 %", "-5,01 %", "202 %"):
+			with self.subTest(text=text):
+				refusal = self.refusal(page_with(row(text, "01.01.2027")))
+				self.assertEqual(refusal.reason, bundesbank.IMPLAUSIBLE_RATE)
+				self.assertEqual(refusal.values[1:], (date(2027, 1, 1), D(-5), D(15)))
+		for text in ("15 %", "-5 %"):
+			with self.subTest(text=text):
+				self.assertEqual(len(bundesbank.parse(page_with(row(text, "01.01.2027")))), 1)
+		self.assertEqual(self.refusal(PAGE.replace("2,02 %", "20,2 %")).reason, bundesbank.IMPLAUSIBLE_RATE)
+
+	def test_only_a_table_with_the_column_gueltig_ab_is_read(self):
+		for page in (
+			"",
+			"<html><body>Wartungsarbeiten</body></html>",
+			"<p>2,02 %</p><p>01.01.2027</p>",
+			page_with(row("2,02 %", "01.01.2027"), heading="Datum"),
+			page_with(""),
+			PAGE[: PAGE.find("<table")],
+		):
+			with self.subTest(page=page[:60]):
+				self.assertEqual(self.refusal(page).reason, bundesbank.NO_TABLE)
+
+	def test_another_table_of_the_page_adds_no_row(self):
+		"""A second table without the column, such as a forecast, is no source of base rates."""
+		other = (
+			"<table><tr><td>Prognose</td><td>ab</td></tr><tr><td>7,02 %</td><td>01.07.2027</td></tr></table>"
+		)
+		self.assertEqual(bundesbank.parse(other + PAGE + other), FETCHED)
+
+	def test_two_tables_with_the_column_refuse_the_page(self):
+		refusal = self.refusal(PAGE + page_with(row("7,02 %", "01.07.2027")))
+		self.assertEqual((refusal.reason, refusal.values), (bundesbank.SEVERAL_TABLES, (2,)))
+
+	def test_a_table_nested_in_a_cell_keeps_its_rows(self):
+		nested = f"<table><tr><td>{page_with(row('2,02 %', '01.01.2027'))}</td></tr></table>"
+		self.assertEqual(bundesbank.parse(nested), (BaseRate(date(2027, 1, 1), D("2.02")),))
 
 	def test_the_same_row_twice_reads_once(self):
 		self.assertEqual(
@@ -130,111 +196,146 @@ class ParseTest(TestCase):
 
 
 STORED = tuple(row for row in FETCHED if date(2023, 1, 1) <= row.valid_from <= date(2026, 7, 1))
+WITHOUT_JULY_2026 = tuple(row for row in FETCHED if row.valid_from != date(2026, 7, 1))
+
+
+def decide(stored, fetched, today=TODAY):
+	return bundesbank.decide(stored, fetched, today)
 
 
 class DecideTest(TestCase):
 	def test_the_rate_of_a_new_half_year_is_appended(self):
-		decision = bundesbank.decide(STORED, FETCHED)
+		decision = decide(STORED, FETCHED)
 		self.assertEqual(decision.result, Result.ADDED)
 		self.assertEqual(decision.rows, (BaseRate(date(2027, 1, 1), D("2.02")),))
 
 	def test_only_dates_after_the_newest_stored_one_are_appended(self):
 		"""Older rows of the page the table lacks are no business of the retrieval; the table of a company keeps what
 		it was given."""
-		decision = bundesbank.decide(STORED[-2:], FETCHED)
-		self.assertEqual(decision.rows, (BaseRate(date(2027, 1, 1), D("2.02")),))
+		self.assertEqual(decide(STORED[-2:], FETCHED).rows, (BaseRate(date(2027, 1, 1), D("2.02")),))
 
 	def test_several_new_half_years_are_appended_in_their_order(self):
-		decision = bundesbank.decide(STORED[:-2], FETCHED)
+		decision = decide(STORED[:-2], FETCHED)
 		self.assertEqual(decision.result, Result.ADDED)
 		self.assertEqual(
 			[row.valid_from for row in decision.rows], [date(2026, 1, 1), date(2026, 7, 1), date(2027, 1, 1)]
 		)
 
 	def test_a_table_that_holds_the_newest_rate_gets_nothing(self):
-		decision = bundesbank.decide((*STORED, FETCHED[-1]), FETCHED)
+		decision = decide((*STORED, FETCHED[-1]), FETCHED)
 		self.assertEqual((decision.result, decision.rows), (Result.NOTHING_NEW, ()))
 
 	def test_an_empty_table_takes_every_rate_of_the_page(self):
-		decision = bundesbank.decide((), FETCHED)
+		decision = decide((), FETCHED)
 		self.assertEqual((decision.result, decision.rows), (Result.ADDED, FETCHED))
 
 	def test_a_stored_rate_the_page_contradicts_refuses_the_whole_retrieval(self):
 		"""The table is never overwritten: where the page and the table disagree on a date, someone has to look."""
 		stored = (*STORED[:-1], BaseRate(date(2026, 7, 1), D("1.62")))
-		decision = bundesbank.decide(stored, FETCHED)
-		self.assertEqual(decision.result, Result.REFUSED)
-		self.assertEqual(decision.rows, ())
+		decision = decide(stored, FETCHED)
+		self.assertEqual((decision.result, decision.rows), (Result.REFUSED, ()))
 		self.assertEqual(decision.reason, bundesbank.CONTRADICTS)
 		self.assertEqual(decision.values, ((date(2026, 7, 1),),))
 
 	def test_every_contradicted_date_is_named(self):
 		stored = (BaseRate(date(2025, 1, 1), D("2.37")), BaseRate(date(2026, 1, 1), D("1.17")))
-		decision = bundesbank.decide(stored, FETCHED)
-		self.assertEqual(decision.values, ((date(2025, 1, 1), date(2026, 1, 1)),))
+		self.assertEqual(decide(stored, FETCHED).values, ((date(2025, 1, 1), date(2026, 1, 1)),))
 
 	def test_a_stored_date_the_page_does_not_hold_contradicts_nothing(self):
-		stored = (*STORED, BaseRate(date(2001, 7, 1), D("3.62")))
-		self.assertEqual(bundesbank.decide(stored, FETCHED).result, Result.ADDED)
+		stored = (BaseRate(date(2001, 7, 1), D("3.62")), *STORED)
+		self.assertEqual(decide(stored, FETCHED).result, Result.ADDED)
 
 	def test_a_page_with_two_rates_for_one_date_is_refused(self):
-		fetched = (*FETCHED, BaseRate(date(2027, 1, 1), D("2.12")))
-		decision = bundesbank.decide(STORED, fetched)
+		decision = decide(STORED, (*FETCHED, BaseRate(date(2027, 1, 1), D("2.12"))))
 		self.assertEqual((decision.result, decision.reason), (Result.REFUSED, bundesbank.TWICE))
 		self.assertEqual(decision.values, ((date(2027, 1, 1),),))
 
 	def test_a_page_with_fewer_rows_than_a_handful_is_refused(self):
 		for count in range(bundesbank.MIN_ROWS):
 			with self.subTest(count=count):
-				decision = bundesbank.decide(STORED[:-1], FETCHED[len(FETCHED) - count :])
+				decision = decide(STORED[:-1], FETCHED[len(FETCHED) - count :])
 				self.assertEqual((decision.result, decision.rows), (Result.REFUSED, ()))
 				self.assertEqual(decision.reason, bundesbank.TOO_FEW)
 				self.assertEqual(decision.values, (count, bundesbank.MIN_ROWS))
-		self.assertEqual(bundesbank.decide(STORED[:-1], FETCHED[-bundesbank.MIN_ROWS :]).result, Result.ADDED)
+		self.assertEqual(decide(STORED[:-1], FETCHED[-bundesbank.MIN_ROWS :]).result, Result.ADDED)
 
-	def test_a_page_whose_newest_row_is_older_than_the_newest_stored_one_is_refused(self):
-		decision = bundesbank.decide((*STORED, FETCHED[-1]), FETCHED[:-1])
+	def test_a_rate_valid_after_the_next_half_year_is_refused(self):
+		"""A typo such as 2072 would otherwise end every later warning about a missing half-year."""
+		typo = bundesbank.parse(PAGE.replace("01.01.2027", "01.01.2072"))
+		decision = decide(STORED, typo)
 		self.assertEqual((decision.result, decision.rows), (Result.REFUSED, ()))
-		self.assertEqual(decision.reason, bundesbank.OLDER)
-		self.assertEqual(decision.values, (date(2026, 7, 1), date(2027, 1, 1)))
+		self.assertEqual(
+			(decision.reason, decision.values), (bundesbank.FUTURE, (date(2072, 1, 1), date(2027, 1, 1)))
+		)
+		early = decide(STORED, FETCHED, today=date(2026, 6, 30))
+		self.assertEqual(
+			(early.reason, early.values), (bundesbank.FUTURE, (date(2027, 1, 1), date(2026, 7, 1)))
+		)
+		self.assertEqual(decide(STORED, FETCHED, today=date(2026, 7, 1)).result, Result.ADDED)
+
+	def test_a_half_year_missing_between_the_table_and_the_new_rows_is_refused(self):
+		decision = decide(STORED[:-1], WITHOUT_JULY_2026)
+		self.assertEqual((decision.result, decision.rows), (Result.REFUSED, ()))
+		self.assertEqual(
+			(decision.reason, decision.values), (bundesbank.GAP, (date(2026, 1, 1), date(2027, 1, 1)))
+		)
+		from_page = bundesbank.parse(JULY_2026_ROW.sub("", PAGE))
+		self.assertEqual(from_page, WITHOUT_JULY_2026)
+		self.assertEqual(decide(STORED[:-1], from_page).reason, bundesbank.GAP)
+		self.assertEqual(decide((), WITHOUT_JULY_2026).reason, bundesbank.GAP)
+
+	def test_a_page_that_lacks_only_the_next_half_year_entered_by_hand_is_nothing_new(self):
+		"""Someone entered the rate before the page shows it; that is no reason for an entry in the Error Log."""
+		by_hand = (*STORED, BaseRate(date(2027, 1, 1), D("2.02")))
+		decision = decide(by_hand, FETCHED[:-1])
+		self.assertEqual((decision.result, decision.rows), (Result.NOTHING_NEW, ()))
+
+	def test_a_page_older_than_the_table_by_more_than_one_half_year_is_refused(self):
+		ahead = (*STORED, BaseRate(date(2027, 1, 1), D("2.02")), BaseRate(date(2027, 7, 1), D("2.02")))
+		decision = decide(ahead, FETCHED[:-1], today=date(2027, 3, 1))
+		self.assertEqual((decision.result, decision.rows), (Result.REFUSED, ()))
+		self.assertEqual(
+			(decision.reason, decision.values), (bundesbank.OLDER, (date(2026, 7, 1), date(2027, 7, 1)))
+		)
 
 	def test_the_parsed_copy_of_the_page_mutated_keeps_every_rule(self):
 		"""The rules hold for what the parser reads from a changed page, not only for rows built by hand."""
-		contradicting = PAGE.replace("1,52", "1,62")
-		self.assertEqual(bundesbank.decide(STORED, bundesbank.parse(contradicting)).result, Result.REFUSED)
-		without_newest = PAGE.replace(NEWEST_ROWS, "")
+		contradicting = bundesbank.parse(PAGE.replace("1,52", "1,62"))
+		self.assertEqual(decide(STORED, contradicting).reason, bundesbank.CONTRADICTS)
+		without_newest = PAGE.replace(NEWEST_ROW, "")
 		self.assertNotEqual(without_newest, PAGE)
+		self.assertEqual(decide(STORED, bundesbank.parse(without_newest)).result, Result.NOTHING_NEW)
 		self.assertEqual(
-			bundesbank.decide(STORED, bundesbank.parse(without_newest)).result, Result.NOTHING_NEW
-		)
-		self.assertEqual(
-			bundesbank.decide((*STORED, FETCHED[-1]), bundesbank.parse(without_newest)).reason,
-			bundesbank.OLDER,
-		)
-		misdated = PAGE.replace("01.01.2027", "02.01.2027")
-		self.assertEqual(bundesbank.decide(STORED, bundesbank.parse(misdated)).result, Result.NOTHING_NEW)
-		hyphen = PAGE.replace(MINUS, "-")
-		self.assertEqual(bundesbank.parse(hyphen), FETCHED)
-		self.assertEqual(
-			bundesbank.decide(STORED, bundesbank.parse(PAGE[: PAGE.find("<table")])).reason,
-			bundesbank.TOO_FEW,
+			decide((*STORED, FETCHED[-1]), bundesbank.parse(without_newest)).result, Result.NOTHING_NEW
 		)
 
 
 class RetrievalOverdueTest(TestCase):
 	NOW = datetime(2027, 1, 20, 9, 0)
+	LONG_AGO = datetime(2026, 1, 1)
 
 	def test_a_retrieval_that_has_not_succeeded_for_more_than_a_week_is_overdue(self):
-		self.assertTrue(bundesbank.retrieval_overdue(True, datetime(2027, 1, 13, 8, 59), self.NOW))
-		self.assertTrue(bundesbank.retrieval_overdue(True, None, self.NOW))
+		self.assertTrue(
+			bundesbank.retrieval_overdue(True, datetime(2027, 1, 13, 8, 59), self.LONG_AGO, self.NOW)
+		)
+		self.assertTrue(bundesbank.retrieval_overdue(True, None, self.LONG_AGO, self.NOW))
+		self.assertTrue(bundesbank.retrieval_overdue(True, None, None, self.NOW))
 
 	def test_a_retrieval_within_the_week_is_not(self):
-		self.assertFalse(bundesbank.retrieval_overdue(True, datetime(2027, 1, 13, 9, 0), self.NOW))
-		self.assertFalse(bundesbank.retrieval_overdue(True, self.NOW, self.NOW))
+		self.assertFalse(
+			bundesbank.retrieval_overdue(True, datetime(2027, 1, 13, 9, 0), self.LONG_AGO, self.NOW)
+		)
+		self.assertFalse(bundesbank.retrieval_overdue(True, self.NOW, None, self.NOW))
+
+	def test_the_week_counts_from_switching_on_where_that_is_later(self):
+		"""Right after switching on, the first daily run has not had its chance yet."""
+		yesterday = datetime(2027, 1, 19, 9, 0)
+		self.assertFalse(bundesbank.retrieval_overdue(True, None, yesterday, self.NOW))
+		self.assertFalse(bundesbank.retrieval_overdue(True, self.LONG_AGO, yesterday, self.NOW))
 
 	def test_without_the_automatic_retrieval_nothing_is_overdue(self):
-		self.assertFalse(bundesbank.retrieval_overdue(False, None, self.NOW))
-		self.assertFalse(bundesbank.retrieval_overdue(False, datetime(2026, 1, 1), self.NOW))
+		self.assertFalse(bundesbank.retrieval_overdue(False, None, None, self.NOW))
+		self.assertFalse(bundesbank.retrieval_overdue(False, self.LONG_AGO, self.LONG_AGO, self.NOW))
 
 
 class TextsTest(TestCase):
@@ -248,3 +349,7 @@ class TextsTest(TestCase):
 			bundesbank.SOURCE,
 			"https://www.bundesbank.de/de/bundesbank/organisation/agb-und-regelungen/basiszinssatz-607820",
 		)
+
+	def test_the_half_year_after_a_day(self):
+		self.assertEqual(bundesbank.following(date(2026, 1, 1)), date(2026, 7, 1))
+		self.assertEqual(bundesbank.following(date(2026, 7, 1)), date(2027, 1, 1))
