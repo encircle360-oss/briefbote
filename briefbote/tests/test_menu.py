@@ -271,9 +271,19 @@ class OptionalFilesTest(TestCase):
 		"""Installed and migrated, Briefbote adds what the DocTypes of the site allow; another app installed later
 		brings its part, and one being uninstalled takes it away before its DocTypes go."""
 		self.assertEqual(hooks.after_install, "briefbote.briefbote.optional.sync")
-		self.assertEqual(hooks.after_migrate, ["briefbote.briefbote.optional.sync"])
+		self.assertEqual(hooks.after_migrate[0], "briefbote.briefbote.optional.sync")
 		self.assertEqual(hooks.after_app_install, ["briefbote.briefbote.optional.app_installed"])
 		self.assertEqual(hooks.before_app_uninstall, ["briefbote.briefbote.optional.app_uninstalling"])
+
+	def test_each_migrate_adds_the_shipped_base_rates_and_the_bundesbank_is_asked_daily(self):
+		"""briefbote/briefbote/base_rates.py: the daily job does nothing for a company that has not switched it on."""
+		self.assertEqual(
+			hooks.after_migrate,
+			["briefbote.briefbote.optional.sync", "briefbote.briefbote.base_rates.add_published"],
+		)
+		self.assertEqual(hooks.scheduler_events, {"daily": ["briefbote.briefbote.base_rates.daily"]})
+		patches = (Path(hooks.__file__).parent / "patches.txt").read_text(encoding="utf-8").split()
+		self.assertIn("briefbote.patches.add_published_base_rates", patches)
 
 	def test_the_optional_shortcuts_follow_a_block_of_the_workspace(self):
 		after = read_json(OPTIONAL_MENU)["workspace"]["after"]
