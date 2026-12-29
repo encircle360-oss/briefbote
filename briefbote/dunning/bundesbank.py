@@ -136,8 +136,8 @@ def _valid_from(text: str) -> date | None:
 def _row(cells: list[str]) -> BaseRate | None:
 	if len(cells) != 2:
 		return None
-	rates = [rate for rate in map(_rate, cells) if rate is not None]
-	dates = [day for day in map(_valid_from, cells) if day is not None]
+	rates = [_rate(cell) for cell in cells if _rate(cell) is not None]
+	dates = [_valid_from(cell) for cell in cells if _valid_from(cell) is not None]
 	return BaseRate(dates[0], rates[0]) if len(rates) == 1 and len(dates) == 1 else None
 
 
@@ -147,7 +147,7 @@ def parse(page: str) -> tuple[BaseRate, ...]:
 	reader = _Rows()
 	reader.feed(page)
 	reader.close()
-	found = {row for row in map(_row, reader.rows) if row is not None}
+	found = {_row(cells) for cells in reader.rows} - {None}
 	return tuple(sorted(found, key=lambda row: (row.valid_from, row.rate)))
 
 

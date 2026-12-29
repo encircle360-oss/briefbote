@@ -67,7 +67,7 @@ def _retrieve() -> tuple[tuple[interest.BaseRate, ...] | None, str]:
 
 def _value(value) -> str:
 	if isinstance(value, tuple):
-		return ", ".join(map(_value, value))
+		return ", ".join(_value(item) for item in value)
 	if isinstance(value, date):
 		return formatdate(value)
 	return str(value)
@@ -81,7 +81,7 @@ def _apply(company: str, fetched: tuple[interest.BaseRate, ...]) -> dict:
 	settings = frappe.get_doc(SETTINGS, company)
 	decision: Decision = bundesbank.decide(stored(settings), fetched)
 	if decision.result == Result.REFUSED:
-		message = _(decision.reason).format(*map(_value, decision.values))
+		message = _(decision.reason).format(*[_value(item) for item in decision.values])
 		frappe.log_error(
 			title=_(bundesbank.TITLE_REFUSED),
 			message=message,
@@ -98,7 +98,7 @@ def _apply(company: str, fetched: tuple[interest.BaseRate, ...]) -> dict:
 	settings.save(ignore_permissions=True)
 	return {
 		"result": decision.result,
-		"message": _(bundesbank.ADDED_ROWS).format(", ".join(map(_row, decision.rows))),
+		"message": _(bundesbank.ADDED_ROWS).format(", ".join(_row(row) for row in decision.rows)),
 	}
 
 
