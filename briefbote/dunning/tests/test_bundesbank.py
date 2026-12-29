@@ -353,3 +353,156 @@ class TextsTest(TestCase):
 	def test_the_half_year_after_a_day(self):
 		self.assertEqual(bundesbank.following(date(2026, 1, 1)), date(2026, 7, 1))
 		self.assertEqual(bundesbank.following(date(2026, 7, 1)), date(2027, 1, 1))
+
+
+SERIES_TEXT = (Path(__file__).parent / "fixtures" / "bundesbank_basiszinssatz_zeitreihe.csv").read_text(
+	encoding="utf-8"
+)
+SERIES_ROWS = bundesbank.parse_series(SERIES_TEXT)
+HEAD_LINES = 9
+
+
+class SeriesParseTest(TestCase):
+	def refusal(self, text: str) -> Unreadable:
+		with self.assertRaises(Unreadable) as raised:
+			bundesbank.parse_series(text)
+		return raised.exception
+
+	def test_the_series_holds_every_half_year_from_january_2002_to_july_2026(self):
+		self.assertEqual(len(SERIES_ROWS), 50)
+		self.assertEqual(SERIES_ROWS[0], BaseRate(date(2002, 1, 1), D("2.57")))
+		self.assertEqual(SERIES_ROWS[-1], BaseRate(date(2026, 7, 1), D("1.52")))
+		self.assertTrue(
+			all(row.valid_from.day == 1 and row.valid_from.month in (1, 7) for row in SERIES_ROWS)
+		)
+
+	def test_the_series_agrees_with_the_page_and_with_every_shipped_rate(self):
+		by_series = {row.valid_from: row.rate for row in SERIES_ROWS}
+		common = sorted(set(by_series) & set(BY_DATE))
+		self.assertEqual(len(common), 49)
+		self.assertEqual([by_series[day] for day in common], [BY_DATE[day] for day in common])
+		for shipped in interest.PUBLISHED[:-1]:
+			with self.subTest(valid_from=shipped.valid_from):
+				self.assertEqual(by_series[shipped.valid_from], shipped.rate)
+		self.assertNotIn(date(2027, 1, 1), by_series)
+
+	def test_the_series_reads_with_windows_line_ends_and_any_minus_sign(self):
+		self.assertEqual(bundesbank.parse_series(SERIES_TEXT.replace("\n", "\r\n")), SERIES_ROWS)
+		self.assertEqual(bundesbank.parse_series(SERIES_TEXT.replace(";-0,", f";{MINUS}0,")), SERIES_ROWS)
+
+	def test_an_answer_that_is_not_the_series_of_the_base_rate_is_refused(self):
+		for text in (
+			"",
+			"<html><body>Wartungsarbeiten</body></html>",
+			SERIES_TEXT.replace("BBIN1.M.DE.BBK.BBKBAS2.EUR.ME;", "BBIN1.M.DE.BBK.BBKBAS1.EUR.ME;", 1),
+			SERIES_TEXT.replace("Basiszinssatz gemäß BGB", "Basiszinssatz gemäß DÜG", 1),
+		):
+			with self.subTest(text=text[:40]):
+				self.assertEqual(self.refusal(text).reason, bundesbank.SERIES_FOREIGN)
+
+	def test_a_value_that_is_no_base_rate_is_refused(self):
+		for line, values in (
+			("2026-12;n. v.;", ("2026-12", "n. v.")),
+			("2026-12;;", ("2026-12", "")),
+			("2026-12;1,52 %;", ("2026-12", "1,52 %")),
+			("2026-13;1,52;", ("2026-13", "1,52")),
+			("2001-12;3,62;", ("2001-12", "3,62")),
+		):
+			with self.subTest(line=line):
+				refusal = self.refusal(SERIES_TEXT.replace("2026-12;1,52;", line))
+				self.assertEqual((refusal.reason, refusal.values), (bundesbank.SERIES_UNREADABLE, values))
+
+	def test_a_value_outside_the_plausible_band_is_refused(self):
+		refusal = self.refusal(SERIES_TEXT.replace("2026-12;1,52;", "2026-12;15,52;"))
+		self.assertEqual(refusal.reason, bundesbank.SERIES_IMPLAUSIBLE)
+		self.assertEqual(refusal.values, (D("15.52"), "2026-12", D(-5), D(15)))
+
+	def test_months_of_one_half_year_with_different_rates_are_refused(self):
+		for text in (
+			SERIES_TEXT.replace("2026-12;1,52;", "2026-12;1,62;"),
+			SERIES_TEXT.replace("2026-12;1,52;", "2026-12;1,52;\n2026-12;1,62;"),
+		):
+			with self.subTest(text=text[-30:]):
+				refusal = self.refusal(text)
+				self.assertEqual(
+					(refusal.reason, refusal.values), (bundesbank.SERIES_MONTHS_DIFFER, (date(2026, 7, 1),))
+				)
+
+	def test_a_half_year_without_its_first_month_is_refused(self):
+		refusal = self.refusal(SERIES_TEXT.replace("2026-07;1,52;Bemerkung\n", ""))
+		self.assertEqual((refusal.reason, refusal.values), (bundesbank.SERIES_NO_START, ("2026-08",)))
+
+	def test_a_series_with_too_few_months_is_refused(self):
+		lines = SERIES_TEXT.splitlines()
+		months = [line for line in lines if re.match(r"\d{4}-\d{2};", line)]
+		short = "\n".join(lines[:HEAD_LINES] + months[-(bundesbank.MIN_MONTHS - 1) :])
+		refusal = self.refusal(short)
+		self.assertEqual(
+			(refusal.reason, refusal.values), (bundesbank.SERIES_TOO_FEW, (29, bundesbank.MIN_MONTHS))
+		)
+		enough = "\n".join(lines[:HEAD_LINES] + months[-36:])
+		self.assertEqual(len(bundesbank.parse_series(enough)), 6)
+
+
+class PageNeededTest(TestCase):
+	"""The page is asked only for a half-year the series does not carry yet: the current one, and in the last four
+	weeks before 1 January or 1 July the coming one."""
+
+	def test_the_page_is_asked_where_the_series_lacks_the_current_half_year(self):
+		self.assertTrue(bundesbank.page_needed(date(2026, 7, 1), date(2027, 1, 5)))
+		self.assertTrue(bundesbank.page_needed(None, date(2026, 9, 1)))
+		self.assertFalse(bundesbank.page_needed(date(2027, 1, 1), date(2027, 1, 5)))
+
+	def test_in_the_last_four_weeks_before_a_half_year_the_page_is_asked_for_it(self):
+		self.assertTrue(bundesbank.page_needed(date(2026, 7, 1), date(2026, 12, 29)))
+		self.assertTrue(bundesbank.page_needed(date(2026, 7, 1), date(2026, 12, 4)))
+		self.assertFalse(bundesbank.page_needed(date(2026, 7, 1), date(2026, 12, 3)))
+		self.assertFalse(bundesbank.page_needed(date(2027, 1, 1), date(2026, 12, 29)))
+		self.assertTrue(bundesbank.page_needed(date(2026, 1, 1), date(2026, 6, 15)))
+
+
+class CombineTest(TestCase):
+	def test_the_page_adds_only_the_half_years_after_the_newest_of_the_series(self):
+		combined = bundesbank.combine(SERIES_ROWS, FETCHED)
+		self.assertEqual(combined.reason, "")
+		self.assertEqual(combined.rows, (*SERIES_ROWS, BaseRate(date(2027, 1, 1), D("2.02"))))
+		self.assertEqual(combined.origin[date(2027, 1, 1)], bundesbank.PAGE)
+		self.assertEqual(combined.origin[date(2026, 7, 1)], bundesbank.SERIES)
+		self.assertEqual(set(combined.origin.values()), {bundesbank.SERIES, bundesbank.PAGE})
+
+	def test_an_older_half_year_only_the_page_names_is_not_taken(self):
+		series = (BaseRate(date(2026, 1, 1), D("1.27")), BaseRate(date(2026, 7, 1), D("1.52")))
+		page = (BaseRate(date(2025, 7, 1), D("1.27")), *series, BaseRate(date(2027, 1, 1), D("2.02")))
+		self.assertEqual(
+			[row.valid_from for row in bundesbank.combine(series, page).rows],
+			[date(2026, 1, 1), date(2026, 7, 1), date(2027, 1, 1)],
+		)
+
+	def test_sources_that_name_different_rates_for_a_half_year_are_refused(self):
+		combined = bundesbank.combine(SERIES_ROWS, bundesbank.parse(PAGE.replace("1,52", "1,62")))
+		self.assertEqual(
+			(combined.reason, combined.values), (bundesbank.SOURCES_DISAGREE, ((date(2026, 7, 1),),))
+		)
+		self.assertEqual(combined.rows, ())
+		older = bundesbank.combine(SERIES_ROWS, bundesbank.parse(PAGE.replace("3,62", "3,72")))
+		self.assertEqual(older.values, ((date(2024, 1, 1),),))
+
+	def test_each_source_alone_gives_its_own_rows(self):
+		alone = bundesbank.combine(SERIES_ROWS, None)
+		self.assertEqual((alone.rows, set(alone.origin.values())), (SERIES_ROWS, {bundesbank.SERIES}))
+		page = bundesbank.combine(None, FETCHED)
+		self.assertEqual((page.rows, set(page.origin.values())), (FETCHED, {bundesbank.PAGE}))
+
+	def test_the_combined_rows_keep_every_rule_against_the_table(self):
+		combined = bundesbank.combine(SERIES_ROWS, FETCHED)
+		decision = decide(STORED, combined.rows)
+		self.assertEqual(decision.rows, (BaseRate(date(2027, 1, 1), D("2.02")),))
+		self.assertEqual(
+			decide(STORED, bundesbank.combine(SERIES_ROWS, None).rows).result, Result.NOTHING_NEW
+		)
+
+	def test_the_series_comes_from_the_documented_web_service(self):
+		self.assertEqual(
+			bundesbank.SERIES_SOURCE,
+			"https://api.statistiken.bundesbank.de/rest/data/BBIN1/M.DE.BBK.BBKBAS2.EUR.ME?format=csv&lang=de",
+		)

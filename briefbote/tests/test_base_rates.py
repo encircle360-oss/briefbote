@@ -1,13 +1,13 @@
 """The base rates of the Einstellungen Geschäftspost on a site: the shipped rates a table lacks added on migrate, the
 check that names a missing half-year and a retrieval that stopped succeeding, and the opt-in retrieval from the page
-of the Deutsche Bundesbank, daily and by „Jetzt abrufen“. The page comes from the copy in
-briefbote/dunning/tests/fixtures; nothing here goes to the network."""
+of the Deutsche Bundesbank, daily and by „Jetzt abrufen“, from its data interface and, for a half-year the series
+lacks, its page. Both come from the copies in briefbote/dunning/tests/fixtures; nothing here goes to the network."""
 
 from contextlib import contextmanager
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import frappe
 import requests
@@ -23,7 +23,11 @@ SETTINGS = "Business Document Settings"
 PAGE = (Path(bundesbank.__file__).parent / "tests" / "fixtures" / "bundesbank_basiszinssatz.html").read_text(
 	encoding="utf-8"
 )
+SERIES_TEXT = (
+	Path(bundesbank.__file__).parent / "tests" / "fixtures" / "bundesbank_basiszinssatz_zeitreihe.csv"
+).read_text(encoding="utf-8")
 FETCH = "briefbote.briefbote.base_rates.fetch"
+BOTH = [call(bundesbank.SERIES), call(bundesbank.PAGE)]
 UNTIL_JULY_2026 = tuple(row for row in interest.PUBLISHED if row.valid_from <= date(2026, 7, 1))
 TODAY = "2026-12-29"
 # Formally valid in shape, wrong in its check digits: the settings refuse to save with it.
@@ -41,6 +45,18 @@ def frozen(day: str = TODAY):
 
 
 PAGE_BYTES = (PAGE.encode("utf-8"),)
+
+
+def answers(series=SERIES_TEXT, page=PAGE):
+	"""What fetch() returns for each source; an exception is raised instead."""
+
+	def answer(source):
+		found = {bundesbank.SERIES: series, bundesbank.PAGE: page}[source]
+		if isinstance(found, Exception):
+			raise found
+		return found
+
+	return answer
 
 
 def response(status: int = 200, chunks=PAGE_BYTES) -> MagicMock:
@@ -188,14 +204,20 @@ class BaseRatesTest(IntegrationTestCase):
 			SETTINGS, self.company, "modified", add_to_date(now_datetime(), days=-1), update_modified=False
 		)
 		before = self.modified()
-		with frozen(), patch(FETCH, return_value=PAGE) as fetch:
+		with frozen(), patch(FETCH, side_effect=answers()) as fetch:
 			result = base_rates.fetch_now(self.company)
-		fetch.assert_called_once_with()
+		self.assertEqual(fetch.call_args_list, BOTH)
 		self.assertEqual(result["result"], bundesbank.Result.ADDED)
-		self.assertIn("01.01.2027", result["message"])
+		self.assertIn("01.01.2027 (web page)", result["message"])
 		self.assertEqual(self.stored()[-1], (date(2027, 1, 1), Decimal("2.02")))
 		settings = frappe.get_doc(SETTINGS, self.company)
-		self.assertEqual(settings.base_rate_source, bundesbank.SOURCE)
+		self.assertEqual(
+			settings.base_rate_source.splitlines(),
+			[
+				f"data interface: {bundesbank.SERIES_SOURCE}",
+				f"web page: {bundesbank.SOURCE} (added 01.01.2027)",
+			],
+		)
 		self.assertLess(now_datetime() - get_datetime(settings.base_rate_last_check), timedelta(minutes=5))
 		self.assertEqual(settings.creditor_identifier, WRONG_CREDITOR_ID)
 		self.assertGreater(self.modified(), before)
@@ -203,7 +225,7 @@ class BaseRatesTest(IntegrationTestCase):
 	def test_a_page_with_nothing_new_changes_no_row_and_not_modified_but_records_the_check(self):
 		self.table(interest.PUBLISHED, base_rate_auto_update=1, base_rate_last_check=None)
 		before = self.modified()
-		with frozen(), patch(FETCH, return_value=PAGE):
+		with frozen(), patch(FETCH, side_effect=answers()):
 			result = base_rates.fetch_now(self.company)
 		self.assertEqual(result["result"], bundesbank.Result.NOTHING_NEW)
 		self.assertEqual(len(self.stored()), len(interest.PUBLISHED))
@@ -214,7 +236,7 @@ class BaseRatesTest(IntegrationTestCase):
 		contradicted = (*UNTIL_JULY_2026[:-1], BaseRate(date(2026, 7, 1), Decimal("1.62")))
 		self.table(contradicted, base_rate_auto_update=1, base_rate_last_check=None)
 		before, errors = self.stored(), self.errors()
-		with frozen(), patch(FETCH, return_value=PAGE):
+		with frozen(), patch(FETCH, side_effect=answers()):
 			result = base_rates.fetch_now(self.company)
 		self.assertEqual(result["result"], bundesbank.Result.REFUSED)
 		self.assertIn("01.07.2026", result["message"])
@@ -222,32 +244,88 @@ class BaseRatesTest(IntegrationTestCase):
 		self.assertIsNone(frappe.db.get_value(SETTINGS, self.company, "base_rate_last_check"))
 		self.assertEqual(self.errors(), errors + 1)
 
-	def test_an_unreadable_or_implausible_page_changes_nothing(self):
-		self.table(UNTIL_JULY_2026, base_rate_auto_update=1, base_rate_last_check=None)
-		before = self.stored()
+	def test_an_unreadable_page_leaves_the_series_alone_to_add_its_rows(self):
+		self.table(UNTIL_JULY_2026[:-1], base_rate_auto_update=1, base_rate_last_check=None)
 		for page in (
 			"<html><body>Wartungsarbeiten</body></html>",
-			PAGE.replace("01.01.2027", "01.01.2072"),
 			PAGE.replace("2,02 %", "2,02 %¹"),
 			PAGE.replace("01.01.2027", "01.01.0000"),
+			requests.ConnectTimeout("timed out"),
 		):
-			with self.subTest(page=page[:40]), frozen(), patch(FETCH, return_value=page):
-				self.assertEqual(base_rates.fetch_now(self.company)["result"], bundesbank.Result.REFUSED)
-				self.assertEqual(self.stored(), before)
+			with self.subTest(page=str(page)[:40]), frozen(), patch(FETCH, side_effect=answers(page=page)):
+				errors = frappe.db.count("Error Log")
+				result = base_rates.fetch_now(self.company)
+				self.assertEqual(result["result"], bundesbank.Result.ADDED)
+				self.assertIn("01.07.2026 (data interface)", result["message"])
+				self.assertIn("web page", result["message"])
+				self.assertEqual(self.stored()[-1], (date(2026, 7, 1), Decimal("1.52")))
+				self.assertEqual(frappe.db.count("Error Log"), errors + 1)
+				self.table(UNTIL_JULY_2026[:-1], base_rate_auto_update=1, base_rate_last_check=None)
 
-	def test_a_network_error_changes_nothing_and_goes_to_the_error_log(self):
+	def test_an_unreadable_series_leaves_the_page_alone_to_add_its_rows(self):
+		self.table(UNTIL_JULY_2026, base_rate_auto_update=1, base_rate_last_check=None)
+		for series in (
+			SERIES_TEXT.replace("2026-12;1,52;", "2026-12;1,62;"),
+			SERIES_TEXT.replace("BBKBAS2", "BBKBAS1", 1),
+			requests.ConnectTimeout("timed out"),
+		):
+			with (
+				self.subTest(series=str(series)[:40]),
+				frozen(),
+				patch(FETCH, side_effect=answers(series=series)) as fetch,
+			):
+				result = base_rates.fetch_now(self.company)
+				self.assertEqual(fetch.call_args_list, BOTH)
+				self.assertEqual(result["result"], bundesbank.Result.ADDED)
+				self.assertIn("01.01.2027 (web page)", result["message"])
+				self.assertIn("data interface", result["message"])
+				self.assertEqual(self.stored()[-1], (date(2027, 1, 1), Decimal("2.02")))
+				self.table(UNTIL_JULY_2026, base_rate_auto_update=1, base_rate_last_check=None)
+
+	def test_sources_that_disagree_change_nothing(self):
+		self.table(UNTIL_JULY_2026[:-1], base_rate_auto_update=1, base_rate_last_check=None)
+		before, errors = self.stored(), self.errors()
+		with frozen(), patch(FETCH, side_effect=answers(page=PAGE.replace("3,62", "3,72"))):
+			result = base_rates.fetch_now(self.company)
+		self.assertEqual(result["result"], bundesbank.Result.REFUSED)
+		self.assertIn("01.01.2024", result["message"])
+		self.assertEqual(self.stored(), before)
+		self.assertEqual(self.errors(), errors + 1)
+
+	def test_a_rate_after_the_next_half_year_on_the_page_changes_nothing(self):
+		self.table(UNTIL_JULY_2026, base_rate_auto_update=1, base_rate_last_check=None)
+		before = self.stored()
+		with frozen(), patch(FETCH, side_effect=answers(page=PAGE.replace("01.01.2027", "01.01.2072"))):
+			self.assertEqual(base_rates.fetch_now(self.company)["result"], bundesbank.Result.REFUSED)
+		self.assertEqual(self.stored(), before)
+
+	def test_the_page_is_not_asked_where_the_series_carries_the_half_year(self):
+		"""On 15.11.2026 the series carries the current half-year, and 1 January is more than four weeks away."""
+		self.table(UNTIL_JULY_2026[:-1], base_rate_auto_update=1, base_rate_last_check=None)
+		with frozen("2026-11-15"), patch(FETCH, side_effect=answers()) as fetch:
+			result = base_rates.fetch_now(self.company)
+		self.assertEqual(fetch.call_args_list, [call(bundesbank.SERIES)])
+		self.assertEqual(result["result"], bundesbank.Result.ADDED)
+		self.assertEqual(
+			frappe.db.get_value(SETTINGS, self.company, "base_rate_source"),
+			f"data interface: {bundesbank.SERIES_SOURCE} (added 01.07.2026)",
+		)
+
+	def test_a_run_with_neither_source_changes_nothing_and_goes_to_the_error_log(self):
 		self.table(UNTIL_JULY_2026, base_rate_auto_update=1, base_rate_last_check=None)
 		before, errors = self.stored(), frappe.db.count("Error Log")
-		with patch(FETCH, side_effect=requests.ConnectTimeout("timed out")):
+		timeout = requests.ConnectTimeout("timed out")
+		with patch(FETCH, side_effect=answers(series=timeout, page=timeout)) as fetch:
 			result = base_rates.fetch_now(self.company)
+		self.assertEqual(fetch.call_args_list, BOTH)
 		self.assertEqual(result["result"], base_rates.UNREACHABLE)
 		self.assertEqual(self.stored(), before)
 		self.assertIsNone(frappe.db.get_value(SETTINGS, self.company, "base_rate_last_check"))
-		self.assertEqual(frappe.db.count("Error Log"), errors + 1)
+		self.assertEqual(frappe.db.count("Error Log"), errors + 2)
 
 	def test_fetch_now_refuses_where_the_retrieval_is_switched_off(self):
 		self.table(UNTIL_JULY_2026, base_rate_auto_update=0)
-		with patch(FETCH, return_value=PAGE) as fetch, self.assertRaises(frappe.ValidationError):
+		with patch(FETCH, side_effect=answers()) as fetch, self.assertRaises(frappe.ValidationError):
 			base_rates.fetch_now(self.company)
 		fetch.assert_not_called()
 
@@ -264,7 +342,7 @@ class BaseRatesTest(IntegrationTestCase):
 				}
 			).insert(ignore_permissions=True)
 		with (
-			patch(FETCH, return_value=PAGE) as fetch,
+			patch(FETCH, side_effect=answers()) as fetch,
 			self.set_user(READER),
 			self.assertRaises(frappe.PermissionError),
 		):
@@ -276,21 +354,24 @@ class BaseRatesTest(IntegrationTestCase):
 		self.table(UNTIL_JULY_2026, base_rate_auto_update=1, base_rate_last_check=None)
 		frappe.db.set_value(SETTINGS, {"name": ("!=", self.company)}, "base_rate_auto_update", 0)
 		other_rows = len(self.stored(documents.SMALL_COMPANY))
-		with frozen(), patch(FETCH, return_value=PAGE) as fetch:
+		with frozen(), patch(FETCH, side_effect=answers()) as fetch:
 			base_rates.daily()
-		fetch.assert_called_once_with()
+		self.assertEqual(fetch.call_args_list, BOTH)
 		self.assertEqual(self.stored()[-1], (date(2027, 1, 1), Decimal("2.02")))
 		self.assertEqual(len(self.stored(documents.SMALL_COMPANY)), other_rows)
 
 	def test_the_daily_job_fetches_nothing_where_no_company_switched_it_on(self):
 		frappe.db.set_value(SETTINGS, {"name": ("is", "set")}, "base_rate_auto_update", 0)
-		with patch(FETCH, return_value=PAGE) as fetch:
+		with patch(FETCH, side_effect=answers()) as fetch:
 			base_rates.daily()
 		fetch.assert_not_called()
 
-	def test_the_request_asks_only_for_the_page_follows_no_redirect_and_has_a_timeout(self):
+	def test_each_request_asks_only_for_its_source_follows_no_redirect_and_has_a_timeout(self):
+		with patch("requests.get", return_value=response(chunks=(SERIES_TEXT.encode("utf-8"),))) as get:
+			self.assertEqual(base_rates.fetch(bundesbank.SERIES), SERIES_TEXT.lstrip("\ufeff"))
+		self.assertEqual(get.call_args.args, (bundesbank.SERIES_SOURCE,))
 		with patch("requests.get", return_value=response()) as get:
-			self.assertEqual(base_rates.fetch(), PAGE)
+			self.assertEqual(base_rates.fetch(bundesbank.PAGE), PAGE)
 		get.assert_called_once()
 		self.assertEqual(get.call_args.args, (bundesbank.SOURCE,))
 		self.assertEqual(get.call_args.kwargs["timeout"], base_rates.TIMEOUT)
@@ -313,4 +394,4 @@ class BaseRatesTest(IntegrationTestCase):
 				patch("briefbote.briefbote.base_rates.time.monotonic", side_effect=clock or [0] * 10),
 				self.assertRaises(base_rates.FetchFailed),
 			):
-				base_rates.fetch()
+				base_rates.fetch(bundesbank.PAGE)
