@@ -32,7 +32,38 @@ TOO_FEW = (
 TWICE = "The page of the Deutsche Bundesbank names two base rates for {0}; nothing was changed."
 CONTRADICTS = "The page of the Deutsche Bundesbank names another base rate than the table for {0}; nothing was changed. Compare the table with the page and correct it by hand where it is wrong."
 OLDER = "The newest base rate on the page of the Deutsche Bundesbank is valid from {0}, before the newest of the table from {1}; nothing was changed."
-TEXTS = (TOO_FEW, TWICE, CONTRADICTS, OLDER)
+UNREACHABLE = "The page of the Deutsche Bundesbank could not be fetched ({0}); nothing was changed."
+ADDED_ROWS = "Added from the page of the Deutsche Bundesbank: {0}."
+ADDED_ROW = "{0} % valid from {1}"
+NOTHING_NEWER = (
+	"The page of the Deutsche Bundesbank names no base rate newer than those of the table; nothing was added."
+)
+SWITCHED_OFF = "The automatic retrieval of the base rate is switched off for {0}. Switch it on and save the settings first."
+OVERDUE_SINCE = "The base rate is to be fetched automatically from the Deutsche Bundesbank, but no retrieval has succeeded since {0}; the Error Log says why."
+OVERDUE_NEVER = "The base rate is to be fetched automatically from the Deutsche Bundesbank, but no retrieval has succeeded yet; the Error Log says why, and Fetch Now tries at once."
+TITLE_UNREACHABLE = "Base rate: Bundesbank not reachable"
+TITLE_REFUSED = "Base rate: retrieval refused"
+TITLE_NOT_SAVED = "Base rate: table not updated"
+FETCH_NOW = "Fetch Now"
+DIALOG_TITLE = "Base Rate from the Deutsche Bundesbank"
+TEXTS = (
+	TOO_FEW,
+	TWICE,
+	CONTRADICTS,
+	OLDER,
+	UNREACHABLE,
+	ADDED_ROWS,
+	ADDED_ROW,
+	NOTHING_NEWER,
+	SWITCHED_OFF,
+	OVERDUE_SINCE,
+	OVERDUE_NEVER,
+	TITLE_UNREACHABLE,
+	TITLE_REFUSED,
+	TITLE_NOT_SAVED,
+	FETCH_NOW,
+	DIALOG_TITLE,
+)
 
 MINUS_SIGNS = (0x2212, 0x2012, 0x2013, 0x2014, 0xFE63, 0xFF0D)
 RATE = re.compile(r"([+-]?\d+(?:[.,]\d+)?)%")
