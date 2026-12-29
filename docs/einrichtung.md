@@ -134,7 +134,7 @@ Bewusst ohne Fall bleiben „Nullsteuersatz nach § 12 Abs. 3 UStG“ (ein steue
 
 ### Prüfen, was fehlt
 
-`check` sagt, was einem Unternehmen für seine Ausdrucke fehlt: Einstellungen, Anschrift, USt-IdNr. oder Steuernummer (Fehler), Sitz, Registergericht und -nummer, Geschäftsführung, Bankkonto, Angaben, die in einem Block des Fußes mehr als vier Zeilen brauchen, Steuervorlagen ohne Fall (Warnung), Logo, Einkaufsvorlagen ohne Fall (Hinweis). Eine leere Liste heißt: nichts fehlt.
+`check` sagt, was einem Unternehmen für seine Ausdrucke fehlt: Einstellungen, Anschrift, USt-IdNr. oder Steuernummer (Fehler), Sitz, Registergericht und -nummer, Geschäftsführung, Bankkonto, Angaben, die in einem Block des Fußes mehr als vier Zeilen brauchen, Steuervorlagen ohne Fall, der Basiszinssatz des laufenden Halbjahrs und ein eingeschalteter Abruf des Basiszinssatzes, der seit einer Woche nicht gelungen ist (Warnung), Logo, Einkaufsvorlagen ohne Fall (Hinweis). Eine leere Liste heißt: nichts fehlt.
 
 Im Formular der Einstellungen Geschäftspost führt die Schaltfläche „Einstellungen prüfen“ dieselbe Prüfung aus und zeigt ihre Befunde in einem Dialog.
 
@@ -181,7 +181,7 @@ Der PDF-Generator ist der der Druckeinstellungen von Frappe; die Formate von Bri
 Das Druckformat [Mahnung](mahnung.md) druckt Mahnungen (Dunning) von ERPNext. Empfohlen ist diese Einrichtung:
 
 1. **Mahnarten ohne Zinsen und Gebühr:** In jeder Mahnart (Dunning Type) Zinssatz (Rate of Interest) und Mahngebühr (Dunning Fee) auf 0. Dann bucht ERPNext keine Zinsen ab der Fälligkeit, die über die Verzugszinsen des § 288 BGB hinausgehen könnten, und jede Mahnung erinnert nur an die offenen Rechnungen. Briefbote druckt die Stufen trotzdem als „Zahlungserinnerung“, „Mahnung“, „2. Mahnung“ und „Letzte Mahnung“.
-2. **Basiszinssätze:** Die Tabelle „Basiszinssätze“ der Einstellungen Geschäftspost bringt die bis zum 25.11.2026 veröffentlichten Sätze mit. Zum 1. Januar und 1. Juli den neuen Satz der Bundesbank eintragen; `check` warnt, wenn er fehlt.
+2. **Basiszinssätze:** Die Tabelle „Basiszinssätze“ der Einstellungen Geschäftspost bringt die bis zum 29.12.2026 veröffentlichten Sätze mit; jede Aktualisierung ergänzt die mitgebrachten Sätze, die einer Tabelle fehlen. Zum 1. Januar und 1. Juli den neuen Satz der Bundesbank eintragen oder „Basiszinssatz automatisch von der Deutschen Bundesbank abrufen“ einschalten (ausgeschaltet, bis man es einschaltet; was dabei geschieht, steht unter [Mahnung](mahnung.md#automatischer-abruf-von-der-deutschen-bundesbank)); `check` warnt, wenn der Satz des laufenden Halbjahrs fehlt.
 3. **Texte und Fristen:** Wer andere Titel, Texte oder Zahlungsfristen will, trägt sie je Stufe in die Tabelle „Mahnstufen“ ein; `{deadline}` im Text steht für den Tag, bis zu dem zu zahlen ist.
 4. **Standard-Druckformat:** „Mahnung“ als Default Print Format der Mahnung (Dunning), wie oben für die Rechnung beschrieben. Für den Payment Entry gibt es keinen Standard aus Briefbote: „Zahlungsbestätigung“ und „Quittung“ bestätigen nur einen gebuchten Zahlungseingang eines Kunden, „Zahlungsavis“ meldet nur einen gebuchten Zahlungsausgang an einen Lieferanten. Als Standard druckte jede andere Zahlung statt ihres Inhalts nur den Befund „Dieses Dokument bestätigt nichts:“ bzw. „Dieses Dokument meldet keine Zahlung:“. Man wählt das Format im Druckdialog der Zahlung, siehe [Zahlungsbestätigung](zahlungsbestaetigung.md#drucken).
 
