@@ -31,7 +31,44 @@ class BaseRateTest(TestCase):
 		for row in interest.PUBLISHED:
 			with self.subTest(row=row):
 				self.assertEqual((row.valid_from.day, row.valid_from.month in (1, 7)), (1, True))
-		self.assertEqual(interest.PUBLISHED[-1], BaseRate(date(2026, 7, 1), D("1.52")))
+		self.assertEqual(interest.PUBLISHED[-1], BaseRate(date(2027, 1, 1), D("2.02")))
+
+	def test_a_table_lacks_each_published_rate_whose_date_it_does_not_hold(self):
+		"""A row the table holds for a date stays as it is, also where its rate differs from the published one."""
+		table = (
+			BaseRate(date(2026, 1, 1), D("1.27")),
+			BaseRate(date(2026, 7, 1), D("9.99")),
+		)
+		self.assertEqual(
+			interest.lacking(table, interest.PUBLISHED),
+			tuple(
+				row
+				for row in interest.PUBLISHED
+				if row.valid_from not in (date(2026, 1, 1), date(2026, 7, 1))
+			),
+		)
+		self.assertEqual(interest.lacking(interest.PUBLISHED, interest.PUBLISHED), ())
+		self.assertEqual(interest.lacking((), RATES), RATES)
+
+
+class MissingHalfYearTest(TestCase):
+	"""§ 247 Abs. 1 Satz 2 BGB: the base rate changes on 1 January and 1 July; the Bundesbank publishes it for each
+	half-year, also when it stays the same."""
+
+	def test_a_table_whose_newest_row_is_older_than_the_half_year_of_today_lacks_that_half_year(self):
+		self.assertEqual(interest.missing_half_year(RATES, date(2027, 1, 1)), date(2027, 1, 1))
+		self.assertEqual(interest.missing_half_year(RATES, date(2027, 6, 30)), date(2027, 1, 1))
+		self.assertEqual(interest.missing_half_year(RATES[:1], date(2026, 7, 2)), date(2026, 7, 1))
+
+	def test_a_table_with_the_rate_of_the_half_year_of_today_or_a_later_one_lacks_none(self):
+		self.assertIsNone(interest.missing_half_year(RATES, date(2026, 7, 1)))
+		self.assertIsNone(interest.missing_half_year(RATES, date(2026, 12, 31)))
+		later = (*RATES, BaseRate(date(2027, 1, 1), D("2.02")))
+		self.assertIsNone(interest.missing_half_year(later, date(2026, 12, 29)))
+
+	def test_a_table_without_a_rate_for_today_is_left_to_the_warning_that_no_rate_covers_today(self):
+		self.assertIsNone(interest.missing_half_year((), date(2027, 1, 1)))
+		self.assertIsNone(interest.missing_half_year(RATES, date(2025, 12, 31)))
 
 
 class DefaultTest(TestCase):
