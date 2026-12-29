@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 from unittest import TestCase
 
+from briefbote.dunning import bundesbank, interest
 from briefbote.invoice import advance_invoice, advances, completeness, document, payment_notice, self_billing
 from briefbote.layout import letter, status
 from briefbote.sales import proforma
@@ -224,6 +225,22 @@ class DeskTextsTest(TestCase):
 		}
 		self.assertTrue(texts)
 		self.assertEqual(sorted(texts - desk_german().keys()), [])
+
+	def test_every_text_of_the_scripts_of_the_doctypes_reads_in_german(self):
+		texts = {
+			text
+			for path in (APP / "briefbote" / "doctype").glob("*/*.js")
+			for text in re.findall(r'__\("((?:[^"\\]|\\.)+)"\)', path.read_text(encoding="utf-8"))
+		}
+		self.assertTrue(texts)
+		self.assertEqual(sorted(texts - desk_german().keys()), [])
+
+	def test_every_text_of_the_base_rate_and_its_retrieval_reads_in_german(self):
+		texts = {*bundesbank.TEXTS, interest.MISSING_HALF_YEAR, interest.NO_BASE_RATE_TODAY}
+		self.assertEqual(sorted(texts - desk_german().keys()), [])
+
+	def test_the_button_of_the_retrieval_reads_jetzt_abrufen(self):
+		self.assertEqual(desk_german()[bundesbank.FETCH_NOW], "Jetzt abrufen")
 
 	def test_the_tax_cases_read_in_german(self):
 		cases = {case.value for case in document.Case} | {case.value for case in self_billing.PurchaseCase}
