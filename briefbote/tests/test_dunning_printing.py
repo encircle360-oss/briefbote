@@ -170,10 +170,14 @@ class ConsumerDefaultTest(IntegrationTestCase):
 		self.addCleanup(frappe.db.delete, "Payment Schedule", {"name": name})
 
 	def lawful(self, start: date, end: date) -> Decimal:
-		amount = Decimal(str(frappe.db.get_value("Sales Invoice", self.CONSUMER_INVOICE, "outstanding_amount")))
+		amount = Decimal(
+			str(frappe.db.get_value("Sales Invoice", self.CONSUMER_INVOICE, "outstanding_amount"))
+		)
 		return interest.lawful(amount, start, end, interest.PUBLISHED, True).quantize(Decimal("0.01"))
 
-	def letter(self, name: str, posting_date: date | None = None, total_interest: Decimal | None = None) -> dict:
+	def letter(
+		self, name: str, posting_date: date | None = None, total_interest: Decimal | None = None
+	) -> dict:
 		"""The letter of the Dunning, dated and with the interest booked as given."""
 		doc = frappe.get_doc("Dunning", name)
 		if posting_date:
@@ -197,7 +201,9 @@ class ConsumerDefaultTest(IntegrationTestCase):
 	def test_a_debited_invoice_puts_a_consumer_in_default_from_the_earlier_reminder(self):
 		self.pay_by(self.CONSUMER_INVOICE, DEBIT)
 		posted = dunning_documents.TODAY
-		from_reminder = self.letter(self.CONSUMER_DUNNING, total_interest=self.lawful(self.BY_REMINDER, posted))
+		from_reminder = self.letter(
+			self.CONSUMER_DUNNING, total_interest=self.lawful(self.BY_REMINDER, posted)
+		)
 		from_days = self.letter(self.CONSUMER_DUNNING, total_interest=self.lawful(self.BY_DAYS, posted))
 		self.assertTrue(self.claims_interest(from_reminder))
 		self.assertFalse(self.claims_interest(from_days))
