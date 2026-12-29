@@ -102,8 +102,8 @@ jobs:
           ERPNEXT_GERMANY_COMMIT: cab04effdba0b766638956a6c2d938bbee8d11b4
           EU_EINVOICE_TAG: v16.5.0
           EU_EINVOICE_COMMIT: aca0087695ba06f8a5f4dc3318e6fd161149bded
-          STEUERBOTE_BRANCH: steuerfaelle-der-steuervorlagen
-          STEUERBOTE_COMMIT: ff0a05c92d769bb836a3f0d437482ef5f83a695a
+          STEUERBOTE_BRANCH: main
+          STEUERBOTE_COMMIT: 401742fc05c81ce8915d3cdff7a8811d2b6137de
         run: |
           bench get-app erpnext --branch version-16
           bench get-app erpnext_germany https://github.com/alyf-de/erpnext_germany --branch "$ERPNEXT_GERMANY_TAG"
