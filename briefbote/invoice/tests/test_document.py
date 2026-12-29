@@ -152,3 +152,14 @@ class ConsumerTest(TestCase):
 		"""§ 286 Abs. 3 Satz 1 BGB: against a consumer only where the invoice points it out."""
 		self.assertIn("30 days", document.CONSUMER_DEFAULT)
 		self.assertIn("Section 286(3) BGB", document.CONSUMER_DEFAULT)
+
+	def test_tells_a_consumer_of_the_default_only_where_he_has_an_instalment_to_transfer(self):
+		"""An invoice collected entirely by SEPA direct debit leaves the consumer nothing to pay himself."""
+		self.assertTrue(document.tells_default(document.Kind.INVOICE, consumer=True, transfers=True))
+		self.assertFalse(document.tells_default(document.Kind.INVOICE, consumer=True, transfers=False))
+
+	def test_tells_no_business_and_no_correction_of_the_default(self):
+		self.assertFalse(document.tells_default(document.Kind.INVOICE, consumer=False, transfers=True))
+		for kind in (document.Kind.CANCELLATION, document.Kind.CORRECTION, document.Kind.CREDIT):
+			with self.subTest(kind=kind):
+				self.assertFalse(document.tells_default(kind, consumer=True, transfers=True))

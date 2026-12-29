@@ -9,7 +9,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.translate import print_language
 
 from briefbote.briefbote import printing
-from briefbote.invoice import completeness, sepa
+from briefbote.invoice import completeness, document, sepa
 from briefbote.tests import print_documents as documents
 from briefbote.tests import print_documents_sales as sales_documents
 from briefbote.tests import sepa_mandates as mandates
@@ -18,6 +18,8 @@ DEBIT = "SEPA-Lastschrift"
 TRANSFER = "Überweisung Muster"
 INVOICE = "RE-2026-0101"
 FINAL_INVOICE = "RE-2026-0401"
+# An invoice of the company to a customer of type Individual.
+CONSUMER_INVOICE = "RE-2026-0112"
 SETTING = "direct_debit_mode_of_payment"
 IDENTIFIER_SETTING = "creditor_identifier"
 TERMS = {
@@ -209,6 +211,27 @@ class DirectDebitPrintingTest(DirectDebitCase):
 		with print_language("de"):
 			self.assertIn(printing.t(completeness.NO_BANK), draft["findings"])
 			self.assertNotIn(printing.t(completeness.NO_BANK), cancelled["findings"])
+
+	def tells_default(self, template: str | None) -> bool:
+		"""Whether the consumer invoice with the payment schedule of the template points out the default of
+		§ 286 Abs. 3 BGB."""
+		printed = self.printed(self.invoice(template, CONSUMER_INVOICE))
+		with print_language("de"):
+			return printing.t(document.CONSUMER_DEFAULT) in printed["notices"]
+
+	def test_a_consumer_invoice_collected_entirely_by_direct_debit_points_out_no_default(self):
+		self.set_setting(DEBIT)
+		for template in ("Muster Lastschrift", "Muster Lastschrift in Raten"):
+			with self.subTest(template=template):
+				self.assertFalse(self.tells_default(template))
+
+	def test_a_consumer_invoice_to_be_paid_by_transfer_points_out_the_default(self):
+		self.set_setting(DEBIT)
+		self.assertTrue(self.tells_default(None))
+
+	def test_a_consumer_invoice_with_one_instalment_transferred_and_one_debited_points_out_the_default(self):
+		self.set_setting(DEBIT)
+		self.assertTrue(self.tells_default("Muster gemischt"))
 
 	def test_a_debited_final_invoice_announces_the_remainder_after_the_advances(self):
 		"""The customer owes 11.804,80 €, as the final invoice asks for it by transfer

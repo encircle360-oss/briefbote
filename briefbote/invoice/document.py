@@ -153,3 +153,10 @@ def service(
 # § 286 Abs. 3 Satz 1 BGB: a debtor of a payment defaults 30 days after the due date and the receipt of the invoice,
 # a consumer only where the invoice points this out.
 CONSUMER_DEFAULT = "If you do not pay within 30 days of the due date and receipt of this invoice, you will be in default without a reminder (Section 286(3) BGB)."
+
+
+def tells_default(kind: Kind, consumer: bool, transfers: bool) -> bool:
+	"""Whether an invoice points a consumer to CONSUMER_DEFAULT: only where he has an instalment to transfer himself.
+	§ 286 Abs. 3 BGB addresses a payment the debtor has to make; an instalment collected by SEPA direct debit is
+	collected by the creditor, so an invoice collected entirely so asks for no payment of the consumer's own."""
+	return kind is Kind.INVOICE and consumer and transfers
