@@ -20,6 +20,12 @@ class StatusTest(TestCase):
 		self.assertFalse(status.asks_for_payment(status.CANCELLED))
 		self.assertTrue(status.asks_for_payment(None))
 
+	def test_a_draft_shows_the_payment_notice_of_its_invoice_and_a_cancelled_document_none(self):
+		"""A draft invoice is checked before it is submitted, so it prints what the submitted invoice will."""
+		self.assertTrue(status.shows_payment_notice(status.DRAFT))
+		self.assertTrue(status.shows_payment_notice(None))
+		self.assertFalse(status.shows_payment_notice(status.CANCELLED))
+
 	def test_each_mark_has_its_word_for_the_page_and_for_the_page_line(self):
 		self.assertEqual((status.DRAFT.mark, status.DRAFT.label), ("DRAFT", "Draft"))
 		self.assertEqual((status.CANCELLED.mark, status.CANCELLED.label), ("CANCELLED", "Cancelled"))
