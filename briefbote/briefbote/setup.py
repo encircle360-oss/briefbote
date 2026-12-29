@@ -115,7 +115,9 @@ def _base_rate(company: str) -> list[dict]:
 		newest = max(row.valid_from for row in rates)
 		messages.insert(
 			0,
-			_(interest.MISSING_HALF_YEAR).format(formatdate(missing), formatdate(newest), bundesbank.SOURCE),
+			_(interest.MISSING_HALF_YEAR).format(
+				formatdate(missing), formatdate(newest), bundesbank.ANNOUNCEMENT
+			),
 		)
 	elif not interest.covers(rates, today, today):
 		messages.insert(0, _(interest.NO_BASE_RATE_TODAY).format(formatdate(today)))
