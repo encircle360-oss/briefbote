@@ -795,11 +795,12 @@ def _due(doc, settled: advances.Settlement) -> str:
 
 
 def _asks_payment(doc, kind: document.Kind) -> bool:
-	"""Whether an invoice asks to be paid: an open invoice, neither a draft nor cancelled."""
+	"""Whether an invoice asks to be paid: an open invoice that is not cancelled. A draft asks as the submitted
+	invoice will, under its mark, so that the payment notice and what it lacks can be checked before submitting."""
 	return (
 		kind is document.Kind.INVOICE
 		and flt(doc.outstanding_amount) > 0
-		and status.asks_for_payment(document_status(doc))
+		and status.shows_payment_notice(document_status(doc))
 	)
 
 
@@ -860,9 +861,9 @@ def _mandate(doc, config) -> payment_notice.Mandate | None:
 
 def _payment(doc, kind: document.Kind, config, due: str | None = None) -> list[str]:
 	"""The request to pay an invoice to the account below and the announcement of the instalments the company collects
-	by SEPA direct debit (briefbote/invoice/payment_notice.py), with their cash discounts; none for a draft or a
-	cancelled invoice. Without an account to pay to there is no request to transfer, which is a finding instead
-	(briefbote/invoice/completeness.py). A final invoice asks for what remains after its advances (due)."""
+	by SEPA direct debit (briefbote/invoice/payment_notice.py), with their cash discounts; a draft prints them as the
+	submitted invoice will, a cancelled invoice none. Without an account to pay to there is no request to transfer,
+	which is a finding instead (briefbote/invoice/completeness.py). A final invoice asks for what remains after its advances (due)."""
 	if not _asks_payment(doc, kind):
 		return []
 	account = bool(config.bank_accounts)
