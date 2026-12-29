@@ -83,6 +83,7 @@ class TaxCaseTest(IntegrationTestCase):
 		with (
 			patch.object(tax_cases, "available", return_value=False),
 			patch.object(frappe, "get_installed_apps", return_value=installed),
+			patch.object(tax_cases, "small_business_provider", return_value=None),
 		):
 			self.assertEqual(tax_cases.classification_state(), checks.FIELDS_MISSING)
 			messages = [finding["message"] for finding in setup.check(documents.COMPANY)]
