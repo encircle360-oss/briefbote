@@ -239,7 +239,8 @@ jobs:
         timeout-minutes: 20
         # The tests and the proof above read the fields of Steuerbote and erpnext_germany as print_documents.py adds
         # them; here both apps are installed and bring their own fields. The tests of the tax cases run again,
-        # including the small-business status from Steuerbote, and the invoices print with both generators.
+        # including the small-business status from Steuerbote, and the invoices print with both generators. Steuerbote
+        # leaves the site again, so that the browser tests below find the desk as without it.
         working-directory: /home/runner/frappe-bench
         run: |
           bench --site test_site execute briefbote.tests.print_documents.remove_provider_fields
@@ -247,6 +248,7 @@ jobs:
           bench --site test_site execute briefbote.tests.print_documents.run
           bench --site test_site run-tests --module briefbote.tests.test_tax_cases
           bench --site test_site execute briefbote.tests.print_proof.run --kwargs "{'directory': '$RUNNER_TEMP/printouts/steuerfaelle'}"
+          bench --site test_site uninstall-app steuerbote --yes --no-backup
 
       - name: Uninstall erpnext_germany and check the site without it
         if: ${{ !cancelled() }}
