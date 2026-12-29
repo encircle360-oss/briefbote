@@ -828,6 +828,7 @@ def run() -> None:
 	link_timesheets()
 	make_purchase_templates()
 	classify_templates()
+	make_small_business_status()
 	for key, supplier in SUPPLIERS.items():
 		make_supplier(key, supplier)
 	for invoice in self_billing_invoices():
@@ -964,27 +965,59 @@ def remove_provider_fields() -> None:
 def classify_templates() -> None:
 	"""Steuerbote's case of every template of the proof and erpnext_germany's reason of an exemption, on the template
 	and on the invoice that fetched it, written again on every run, so that they also land on the fields of an app
-	installed after the first run."""
-	for abbr, templates in ((ABBR, TEMPLATES), (LONG_ABBR, TEMPLATES), (SMALL_ABBR, SMALL_TEMPLATES)):
-		for title, (value, _rate, reason) in templates.items():
-			frappe.db.set_value(
-				"Sales Taxes and Charges Template",
-				f"{title} - {abbr}",
-				{**classified(value), "tax_exemption_reason": reason},
-				update_modified=False,
-			)
-	for title, (value, _rate) in PURCHASE_TEMPLATES.items():
-		frappe.db.set_value(
-			"Purchase Taxes and Charges Template",
-			f"{title} - {ABBR}",
-			classified(value),
-			update_modified=False,
-		)
+	installed after the first run. Where Steuerbote is installed, only the case is set and the template saved, so that
+	Steuerbote derives the category and the notice the printouts read."""
+	derive = "steuerbote" in frappe.get_installed_apps()
+	templates = [
+		("Sales Taxes and Charges Template", f"{title} - {abbr}", value, reason)
+		for abbr, group in ((ABBR, TEMPLATES), (LONG_ABBR, TEMPLATES), (SMALL_ABBR, SMALL_TEMPLATES))
+		for title, (value, _rate, reason) in group.items()
+	]
+	templates += [
+		("Purchase Taxes and Charges Template", f"{title} - {ABBR}", value, None)
+		for title, (value, _rate) in PURCHASE_TEMPLATES.items()
+	]
+	for doctype, name, value, reason in templates:
+		if reason is not None:
+			frappe.db.set_value(doctype, name, "tax_exemption_reason", reason, update_modified=False)
+		if derive:
+			doc = frappe.get_doc(doctype, name)
+			doc.steuerbote_tax_case = value.case
+			doc.save(ignore_permissions=True)
+		else:
+			frappe.db.set_value(doctype, name, classified(value), update_modified=False)
 	for invoice in invoices():
 		reason = ALL_TEMPLATES[invoice.template][2] if invoice.template else ""
 		if reason:
 			frappe.db.set_value(
 				"Sales Invoice", invoice.name, "tax_exemption_reason", reason, update_modified=False
+			)
+
+
+# The years the proof prints in, whose small-business status the companies maintain where Steuerbote gives it: the
+# small business is one, the others are not.
+STATUS_YEARS = (2026, 2027)
+
+
+def status_row(company: str, year: int) -> str:
+	return f"briefbote-proof-{ABBRS[company]}-{year}"
+
+
+def make_small_business_status() -> None:
+	"""The year rows of Steuerbote's Einstellungen Jahresmeldungen with Kleinunternehmer, where Steuerbote is
+	installed, so that every invoice of the proof has a known status."""
+	if "steuerbote" not in frappe.get_installed_apps():
+		return
+	for company in ABBRS:
+		for year in STATUS_YEARS:
+			insert(
+				"Annual Filing Year",
+				name=status_row(company, year),
+				parent=company,
+				parenttype="Annual Filing Settings",
+				parentfield="years",
+				year=year,
+				kleinunternehmer=int(company == SMALL_COMPANY),
 			)
 
 

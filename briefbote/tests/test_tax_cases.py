@@ -17,7 +17,6 @@ from briefbote.invoice import completeness
 from briefbote.invoice.document import UNCLASSIFIED, Notice, TaxCase
 from briefbote.setup import check as checks
 from briefbote.tests import print_documents as documents
-from briefbote.tests.print_documents import insert
 
 SALES = "Sales Taxes and Charges Template"
 PURCHASE = "Purchase Taxes and Charges Template"
@@ -102,14 +101,8 @@ class TaxCaseTest(IntegrationTestCase):
 		small business in the year of the invoice, so the intra-Community supply prints the notice of § 19 UStG."""
 		if tax_cases.small_business_provider() is None:
 			self.skipTest("No app provides the small-business status on this site")
-		insert(
-			"Annual Filing Year",
-			name="briefbote-small-business-2026",
-			parent=documents.COMPANY,
-			parenttype="Annual Filing Settings",
-			parentfield="years",
-			year=2026,
-			kleinunternehmer=1,
+		frappe.db.set_value(
+			"Annual Filing Year", documents.status_row(documents.COMPANY, 2026), "kleinunternehmer", 1
 		)
 		with print_language("de"):
 			invoice = printing.briefbote_invoice(self.invoice("RE-2026-0104"))
@@ -130,12 +123,66 @@ class TaxCaseTest(IntegrationTestCase):
 			with self.subTest(day=day), self.assertRaises(frappe.ValidationError):
 				tax_cases.small_business(documents.COMPANY, day)
 
-	def test_without_an_app_for_the_status_the_check_reports_an_error(self):
+	def test_without_an_app_for_the_status_the_check_warns(self):
 		with patch.object(tax_cases, "small_business_provider", return_value=None):
 			findings = {finding["message"]: finding["level"] for finding in setup.check(documents.COMPANY)}
-		self.assertEqual(findings.get(checks.NO_SMALL_BUSINESS_PROVIDER), checks.ERROR)
+		self.assertEqual(findings.get(checks.NO_SMALL_BUSINESS_PROVIDER), checks.WARNING)
+
+	def test_an_unknown_status_is_a_finding_of_the_invoice_and_of_the_check(self):
+		"""The app answers None for the day: the invoice prints as a regular taxpayer's, with the finding that says so
+		and where to maintain the status."""
+		with (
+			patch.object(
+				tax_cases, "small_business_provider", return_value=tax_cases.SMALL_BUSINESS_PROVIDERS[1][1]
+			),
+			patch.object(tax_cases, "_ask", return_value=None),
+		):
+			self.assertIsNone(tax_cases.small_business(documents.COMPANY, date(2026, 11, 20)))
+			with print_language("de"):
+				invoice = printing.briefbote_invoice(self.invoice("RE-2026-0101"))
+				expected = printing.t(completeness.SMALL_BUSINESS_UNKNOWN).format("30.11.2026", "Steuerbote")
+			messages = [finding["message"] for finding in setup.check(documents.COMPANY)]
+		self.assertIn(expected, invoice["findings"])
+		self.assertTrue(
+			any(message.startswith("The small-business status of the company") for message in messages)
+		)
+		self.assertTrue(any("Umsatzsteuer" in label for label, _amount, _style in invoice["totals"]))
+
+	def test_an_erp_germany_without_the_function_is_no_provider(self):
+		with (
+			patch.object(frappe, "get_installed_apps", return_value=["frappe", "erpnext", "erp_germany"]),
+			patch.object(tax_cases, "_resolves", return_value=False),
+		):
+			self.assertIsNone(tax_cases.small_business_provider())
+			self.assertFalse(tax_cases.small_business(documents.COMPANY, date(2026, 11, 20)))
+
+	def test_steuerbote_derives_what_the_printouts_read(self):
+		"""On the fields of the real app, as the CI runs this class with Steuerbote: print_documents.py sets only the
+		case and saves, Steuerbote's hook derives the category and the notice."""
+		if tax_cases.CLASSIFYING_APP not in frappe.get_installed_apps():
+			self.skipTest("Steuerbote is not installed on this site")
+		expected = {
+			f"{title} - {abbr}": value.tax_case
+			for abbr, templates in (
+				(documents.ABBR, documents.TEMPLATES),
+				(documents.SMALL_ABBR, documents.SMALL_TEMPLATES),
+			)
+			for title, (value, _rate, _reason) in templates.items()
+		}
+		for name, tax_case in expected.items():
+			with self.subTest(template=name):
+				self.assertEqual(tax_cases.classification(SALES, name), tax_case)
+		for title, (value, _rate) in documents.PURCHASE_TEMPLATES.items():
+			with self.subTest(template=title):
+				self.assertEqual(
+					tax_cases.classification(PURCHASE, f"{title} - {documents.ABBR}"), value.tax_case
+				)
 
 	def test_the_status_comes_from_erp_germany_before_steuerbote(self):
+		with patch.object(tax_cases, "_resolves", return_value=True):
+			self.provider_order()
+
+	def provider_order(self):
 		with patch.object(frappe, "get_installed_apps", return_value=["frappe", "erpnext", "briefbote"]):
 			self.assertIsNone(tax_cases.small_business_provider())
 		with patch.object(frappe, "get_installed_apps", return_value=["frappe", "erpnext", "steuerbote"]):

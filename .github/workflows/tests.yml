@@ -110,9 +110,12 @@ jobs:
           test "$(git -C apps/erpnext_germany rev-parse HEAD)" = "$ERPNEXT_GERMANY_COMMIT"
           bench get-app eu_einvoice https://github.com/alyf-de/eu_einvoice --branch "$EU_EINVOICE_TAG"
           test "$(git -C apps/eu_einvoice rev-parse HEAD)" = "$EU_EINVOICE_COMMIT"
-          bench get-app steuerbote https://github.com/encircle360-oss/steuerbote --branch "$STEUERBOTE_BRANCH"
-          git -C apps/steuerbote fetch --quiet --depth 1 https://github.com/encircle360-oss/steuerbote "$STEUERBOTE_COMMIT"
-          git -C apps/steuerbote checkout --quiet "$STEUERBOTE_COMMIT"
+          if ! bench get-app steuerbote https://github.com/encircle360-oss/steuerbote --branch "$STEUERBOTE_BRANCH" \
+            || ! git -C apps/steuerbote fetch --quiet --depth 1 https://github.com/encircle360-oss/steuerbote "$STEUERBOTE_COMMIT" \
+            || ! git -C apps/steuerbote checkout --quiet "$STEUERBOTE_COMMIT"; then
+            echo "::error::Steuerbote $STEUERBOTE_COMMIT of branch $STEUERBOTE_BRANCH cannot be fetched; pin STEUERBOTE_BRANCH and STEUERBOTE_COMMIT in .github/workflows/tests.yml to a branch or tag and a commit that exist."
+            exit 1
+          fi
           bench get-app briefbote "$GITHUB_WORKSPACE"
           bench setup requirements --dev
           bench new-site --db-root-password root --admin-password admin test_site
