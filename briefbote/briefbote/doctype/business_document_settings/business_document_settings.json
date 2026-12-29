@@ -332,7 +332,7 @@
   },
   {
    "default": "0",
-   "description": "Once a day, one request to the page on which the Deutsche Bundesbank publishes the base rate; nothing of this site is sent. Only rates for half-years after the newest row are added, and only where the page agrees with every row of the table; nothing is ever changed or removed.",
+   "description": "Once a day, one request to the data interface of the Deutsche Bundesbank and, only for a half-year it does not carry yet, one to its web page on the base rate; nothing of this site is sent. Only rates for half-years after the newest row are added, and only where both sources and every row of the table agree; nothing is ever changed or removed.",
    "fieldname": "base_rate_auto_update",
    "fieldtype": "Check",
    "label": "Fetch the Base Rate Automatically from the Deutsche Bundesbank"
@@ -348,10 +348,9 @@
   {
    "depends_on": "base_rate_auto_update",
    "fieldname": "base_rate_source",
-   "fieldtype": "Data",
-   "label": "Source of the Retrieval",
+   "fieldtype": "Small Text",
+   "label": "Sources of the Retrieval",
    "no_copy": 1,
-   "options": "URL",
    "read_only": 1
   },
   {

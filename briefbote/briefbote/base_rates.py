@@ -1,7 +1,8 @@
 """The base rates of the Einstellungen Geschäftspost: the shipped rates a table lacks, added on every migrate, and the
-opt-in retrieval from the page of the Deutsche Bundesbank, daily for the companies that switched it on and by the
-button „Jetzt abrufen“. A retrieval is one GET of that page, sends nothing of the site and appends rows only as
-briefbote/dunning/bundesbank.py decides; docs/mahnung.md describes it for the user.
+opt-in retrieval from the Deutsche Bundesbank, daily for the companies that switched it on and by the button „Jetzt
+abrufen“. A retrieval is one GET of the time series of its data interface and, only for a half-year the series does
+not carry yet, one GET of its page; it sends nothing of the site and appends rows only as
+briefbote/dunning/bundesbank.py decides. docs/mahnung.md describes it for the user.
 
 Rows are inserted into the table directly, without saving the settings: a field of the settings that no longer
 validates must not hold back the base rates, and nothing but the table, the time of the check and `modified` changes.
@@ -11,6 +12,7 @@ table over the new rows; it stays when a check finds nothing new.
 
 import json
 import time
+from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -116,16 +118,29 @@ def add_published() -> None:
 	_each(frappe.get_all(SETTINGS, pluck="name"), _add_published)
 
 
-def fetch() -> str:
-	"""The page, only from its own address: no redirect is followed, and a body larger than MAX_BYTES or slower than
-	DEADLINE is given up."""
+# Address, Accept header, parser and name of each source.
+SOURCES = {
+	bundesbank.SERIES: (
+		bundesbank.SERIES_SOURCE,
+		"text/csv",
+		bundesbank.parse_series,
+		bundesbank.SERIES_NAME,
+	),
+	bundesbank.PAGE: (bundesbank.SOURCE, "text/html", bundesbank.parse, bundesbank.PAGE_NAME),
+}
+
+
+def fetch(source: str) -> str:
+	"""The answer of a source, only from its own address: no redirect is followed, and a body larger than MAX_BYTES or
+	slower than DEADLINE is given up."""
+	url, accept, _parser, _name = SOURCES[source]
 	started = time.monotonic()
 	with requests.get(
-		bundesbank.SOURCE,
+		url,
 		timeout=TIMEOUT,
 		allow_redirects=False,
 		stream=True,
-		headers={"Accept": "text/html"},
+		headers={"Accept": accept},
 	) as response:
 		if response.status_code != 200:
 			raise FetchFailed(f"HTTP {response.status_code}")
@@ -136,16 +151,46 @@ def fetch() -> str:
 				raise FetchFailed(f"more than {MAX_BYTES} bytes")
 			if time.monotonic() - started > DEADLINE:
 				raise FetchFailed(f"more than {DEADLINE} seconds")
-	return body.decode("utf-8")
+	return body.decode("utf-8-sig")
 
 
-def _retrieve() -> tuple[str | None, str]:
-	"""The page, or None and the error where it could not be fetched."""
+def _read(source: str) -> tuple[tuple[interest.BaseRate, ...] | None, str]:
+	"""The half-years of a source, or None and why it was not used; a failed source goes to the Error Log."""
+	_url, _accept, parser, name = SOURCES[source]
 	try:
-		return fetch(), ""
+		text = fetch(source)
 	except (requests.RequestException, FetchFailed, UnicodeDecodeError) as error:
 		frappe.log_error(title=_(bundesbank.TITLE_UNREACHABLE), message=frappe.get_traceback())
-		return None, str(error)
+		return None, _(bundesbank.UNREACHABLE).format(_(name), error)
+	try:
+		return parser(text), ""
+	except bundesbank.Unreadable as refusal:
+		message = _(refusal.reason).format(*[_value(item) for item in refusal.values])
+		frappe.log_error(title=_(bundesbank.TITLE_SOURCE_REFUSED), message=message)
+		return None, message
+
+
+@dataclass(frozen=True, slots=True)
+class Gathered:
+	"""What one run read: the combined rows, the sources used and why another was not."""
+
+	combined: bundesbank.Combined | None
+	used: tuple[str, ...]
+	notes: tuple[str, ...]
+
+
+def gather() -> Gathered:
+	"""At most two GETs: the series, then the page only where page_needed() says so or the series failed."""
+	notes = []
+	series, note = _read(bundesbank.SERIES)
+	notes.append(note)
+	page = None
+	if series is None or bundesbank.page_needed(series[-1].valid_from, today()):
+		page, note = _read(bundesbank.PAGE)
+		notes.append(note)
+	used = tuple(source for source, rows in ((bundesbank.SERIES, series), (bundesbank.PAGE, page)) if rows)
+	combined = bundesbank.combine(series, page) if used else None
+	return Gathered(combined, used, tuple(note for note in notes if note))
 
 
 def _value(value) -> str:
@@ -156,21 +201,40 @@ def _value(value) -> str:
 	return str(value)
 
 
-def _row(row: interest.BaseRate) -> str:
-	return _(bundesbank.ADDED_ROW).format(fmt_money(float(row.rate), precision=2), formatdate(row.valid_from))
+def _name(source: str) -> str:
+	return _(SOURCES[source][3])
 
 
-def _decide(rows, page: str) -> Decision:
-	try:
-		fetched = bundesbank.parse(page)
-	except bundesbank.Unreadable as refusal:
-		return Decision(Result.REFUSED, reason=refusal.reason, values=refusal.values)
-	return bundesbank.decide(rows, fetched, today())
+def _row(row: interest.BaseRate, origin: dict) -> str:
+	return _(bundesbank.ADDED_ROW).format(
+		fmt_money(float(row.rate), precision=2), formatdate(row.valid_from), _name(origin[row.valid_from])
+	)
 
 
-def _apply(company: str, page: str) -> dict:
+def _sources(gathered: Gathered, added) -> str:
+	"""The value of „Quellen des Abrufs“: each source read, with the rows it added."""
+	lines = []
+	for source in gathered.used:
+		line = f"{_name(source)}: {SOURCES[source][0]}"
+		dates = [
+			formatdate(row.valid_from) for row in added if gathered.combined.origin[row.valid_from] == source
+		]
+		lines.append(f"{line} ({_(bundesbank.ADDED_FROM).format(', '.join(dates))})" if dates else line)
+	return "\n".join(lines)
+
+
+def _say(message: str, gathered: Gathered) -> str:
+	return " ".join((message, *gathered.notes))
+
+
+def _apply(company: str, gathered: Gathered) -> dict:
 	rows, last = _table(company)
-	decision = _decide(rows, page)
+	combined = gathered.combined
+	decision = (
+		Decision(Result.REFUSED, reason=combined.reason, values=combined.values)
+		if combined.reason
+		else bundesbank.decide(rows, combined.rows, today())
+	)
 	if decision.result == Result.REFUSED:
 		message = _(decision.reason).format(*[_value(item) for item in decision.values])
 		frappe.log_error(
@@ -179,27 +243,25 @@ def _apply(company: str, page: str) -> dict:
 			reference_doctype=SETTINGS,
 			reference_name=company,
 		)
-		return {"result": decision.result, "message": message}
-	checked = {"base_rate_last_check": now_datetime(), "base_rate_source": bundesbank.SOURCE}
+		return {"result": decision.result, "message": _say(message, gathered)}
+	checked = {"base_rate_last_check": now_datetime(), "base_rate_source": _sources(gathered, decision.rows)}
 	if decision.result == Result.NOTHING_NEW:
 		frappe.db.set_value(SETTINGS, company, checked, update_modified=False)
-		return {"result": decision.result, "message": _(bundesbank.NOTHING_NEWER)}
+		return {"result": decision.result, "message": _say(_(bundesbank.NOTHING_NEWER), gathered)}
 	_append(company, decision.rows, last, checked)
-	return {
-		"result": decision.result,
-		"message": _(bundesbank.ADDED_ROWS).format(", ".join(_row(row) for row in decision.rows)),
-	}
+	added = ", ".join(_row(row, combined.origin) for row in decision.rows)
+	return {"result": decision.result, "message": _say(_(bundesbank.ADDED_ROWS).format(added), gathered)}
 
 
 def daily() -> None:
-	"""One GET of the page for all companies that switched the retrieval on, none where no company did."""
+	"""One run for all companies that switched the retrieval on, none where no company did."""
 	companies = frappe.get_all(SETTINGS, filters={SWITCH: 1}, pluck="name")
 	if not companies:
 		return
-	page, _error = _retrieve()
-	if page is None:
+	gathered = gather()
+	if gathered.combined is None:
 		return
-	_each(companies, lambda company: _apply(company, page))
+	_each(companies, lambda company: _apply(company, gathered))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -210,10 +272,10 @@ def fetch_now(company: str) -> dict:
 	settings.check_permission("write")
 	if not settings.get(SWITCH):
 		frappe.throw(_(bundesbank.SWITCHED_OFF).format(company))
-	page, error = _retrieve()
-	if page is None:
-		return {"result": UNREACHABLE, "message": _(bundesbank.UNREACHABLE).format(error)}
-	return _apply(company, page)
+	gathered = gather()
+	if gathered.combined is None:
+		return {"result": UNREACHABLE, "message": _say(_(bundesbank.NO_SOURCE), gathered)}
+	return _apply(company, gathered)
 
 
 def switched_on(settings) -> datetime:
