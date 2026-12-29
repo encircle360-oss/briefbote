@@ -19,6 +19,7 @@ from frappe import _
 from frappe.contacts.doctype.address.address import get_default_address
 from frappe.utils import cint, flt, formatdate, getdate, strip_html
 
+from briefbote.briefbote import tax_cases
 from briefbote.invoice import advances, completeness, document, payment_notice, self_billing, sepa, taxes
 from briefbote.layout import columns, din5008, letter, logo, medium, status, theme
 
@@ -310,11 +311,20 @@ def _delivery_dates(doc) -> list[date]:
 	]
 
 
-def _tax_case(doc, config) -> tuple[document.Case, str]:
-	for row in config.tax_cases:
-		if row.taxes_and_charges == doc.taxes_and_charges:
-			return document.case(row.tax_case), row.exemption_reason or doc.get("tax_exemption_reason") or ""
-	return document.Case.DOMESTIC, doc.get("tax_exemption_reason") or ""
+def tax_case_of(doc) -> tuple[document.TaxCase, str]:
+	"""The tax case of the sales tax template of the document and the reason of an exemption, which erpnext_germany
+	fetches from the template onto the document (tax_exemption_reason)."""
+	return (
+		tax_cases.classification(tax_cases.SALES_TEMPLATE, doc.get("taxes_and_charges")),
+		doc.get("tax_exemption_reason") or "",
+	)
+
+
+def small_business(doc) -> bool:
+	"""Whether the company of the document is a small business on the day of the document."""
+	return tax_cases.small_business(
+		doc.company, getdate(doc.get("posting_date") or doc.get("transaction_date"))
+	)
 
 
 def briefbote_invoice(doc) -> dict:
@@ -333,9 +343,9 @@ def briefbote_invoice(doc) -> dict:
 		Decimal(str(flt(doc.grand_total))),
 		Decimal(str(flt(original.grand_total))) if original else None,
 	)
-	tax_case, reason = _tax_case(doc, config)
+	tax_case, reason = tax_case_of(doc)
 	rates = position_rates(doc)
-	small_business = bool(cint(config.small_business))
+	is_small_business = small_business(doc)
 	label, dates = document.service(
 		posting_date=getdate(doc.posting_date),
 		from_date=getdate(doc.from_date) if doc.get("from_date") else None,
@@ -350,13 +360,14 @@ def briefbote_invoice(doc) -> dict:
 		delivery_dates=_delivery_dates(doc),
 	)
 	company_vat_id = frappe.get_cached_value("Company", doc.company, "tax_id") or ""
-	both_ids = document.needs_both_vat_ids(tax_case, small_business)
+	both_ids = document.needs_both_vat_ids(tax_case, is_small_business)
 	settled = (
 		advances.settle(
 			_total(doc),
 			_payments(doc),
 			dates[-1],
-			document.charges_tax(tax_case, small_business) and any(flt(tax.tax_amount) for tax in doc.taxes),
+			document.charges_tax(tax_case, is_small_business)
+			and any(flt(tax.tax_amount) for tax in doc.taxes),
 		)
 		if kind is document.Kind.INVOICE and dates
 		else None
@@ -390,7 +401,7 @@ def briefbote_invoice(doc) -> dict:
 		needs_both_vat_ids=both_ids,
 		recipient_vat_id=bool(doc.get("tax_id")),
 		own_vat_id=bool(company_vat_id),
-		taxable=document.charges_tax(tax_case, small_business),
+		taxable=document.charges_tax(tax_case, is_small_business),
 		charges_tax=any(flt(tax.tax_amount) for tax in doc.taxes),
 		states_reason=bool(reason),
 		bases_known=bases_known,
@@ -401,7 +412,8 @@ def briefbote_invoice(doc) -> dict:
 		mandate=bool(sepa_mandate(doc.get("sepa_mandate"))),
 	)
 	notices = [
-		t(text).format(*values) for text, values in document.notices(kind, tax_case, small_business, reason)
+		t(text).format(*values)
+		for text, values in document.notices(kind, tax_case, is_small_business, reason)
 	]
 	if tells_consumer_default(doc, kind, config):
 		notices.append(t(document.CONSUMER_DEFAULT))
@@ -891,11 +903,9 @@ def tells_consumer_default(doc, kind: document.Kind, config) -> bool:
 	return document.tells_default(kind, consumer, payment_notice.asks_transfer(_instalments(doc, config)))
 
 
-def _purchase_case(doc, config) -> tuple[self_billing.PurchaseCase, str]:
-	for row in config.get("purchase_tax_cases") or ():
-		if row.purchase_taxes_and_charges == doc.taxes_and_charges:
-			return self_billing.case(row.tax_case), row.exemption_reason or ""
-	return self_billing.PurchaseCase.DOMESTIC, ""
+def purchase_case(doc) -> document.TaxCase:
+	"""The tax case of the purchase tax template of the document."""
+	return tax_cases.classification(tax_cases.PURCHASE_TEMPLATE, doc.get("taxes_and_charges"))
 
 
 def _self_billing_totals(
@@ -925,7 +935,6 @@ def _self_billing_totals(
 def briefbote_self_billing(doc) -> dict:
 	"""What the print format Gutschrift prints of a Purchase Invoice marked as self-billing (custom field
 	self_billing): the document the company issues to its supplier (briefbote/invoice/self_billing.py)."""
-	config = settings(doc.company)
 	original = (
 		frappe.db.get_value(
 			"Purchase Invoice", doc.return_against, ["posting_date", "grand_total"], as_dict=True
@@ -939,7 +948,7 @@ def briefbote_self_billing(doc) -> dict:
 		Decimal(str(flt(doc.grand_total))),
 		Decimal(str(flt(original.grand_total))) if original else None,
 	)
-	tax_case, reason = _purchase_case(doc, config)
+	tax_case = purchase_case(doc)
 	rates = position_rates(doc) if self_billing.charges_tax(tax_case) else {}
 	label, dates = document.service(
 		posting_date=getdate(doc.posting_date),
@@ -977,7 +986,7 @@ def briefbote_self_billing(doc) -> dict:
 		bases_known=bases_known,
 	)
 	findings = completeness.missing(facts) if marked else [completeness.NOT_SELF_BILLING]
-	notices = [t(text).format(*values) for text, values in self_billing.notices(tax_case, reason)]
+	notices = [t(text).format(*values) for text, values in self_billing.notices(tax_case)]
 	payment = []
 	if (
 		kind is document.Kind.INVOICE

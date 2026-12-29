@@ -52,11 +52,7 @@
   "base_rate_last_check",
   "base_rate_source",
   "column_break_dunning",
-  "dunning_levels",
-  "taxes_section",
-  "small_business",
-  "tax_cases",
-  "purchase_tax_cases"
+  "dunning_levels"
  ],
  "fields": [
   {
@@ -364,36 +360,11 @@
    "fieldtype": "Table",
    "label": "Dunning Levels",
    "options": "Business Document Dunning Level"
-  },
-  {
-   "fieldname": "taxes_section",
-   "fieldtype": "Section Break",
-   "label": "Taxes"
-  },
-  {
-   "description": "The company charges no VAT under Section 19 UStG; every invoice says so.",
-   "fieldname": "small_business",
-   "fieldtype": "Check",
-   "label": "Small Business (Section 19 UStG)"
-  },
-  {
-   "description": "The tax case of each sales tax template, which decides the notices of an invoice. A template without a row is a supply taxable in Germany.",
-   "fieldname": "tax_cases",
-   "fieldtype": "Table",
-   "label": "Tax Cases",
-   "options": "Business Document Tax Case"
-  },
-  {
-   "description": "The tax case of each purchase tax template, which decides the notices of a self-billing invoice (Gutschrift). A template without a row is a supply taxable in Germany.",
-   "fieldname": "purchase_tax_cases",
-   "fieldtype": "Table",
-   "label": "Purchase Tax Cases",
-   "options": "Business Document Purchase Tax Case"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-29 18:00:00.000000",
+ "modified": "2026-12-29 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Briefbote",
  "name": "Business Document Settings",

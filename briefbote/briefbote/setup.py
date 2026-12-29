@@ -1,6 +1,6 @@
-"""Setting up Briefbote without the desk: what a company lacks for its printouts, and the tax cases of its templates by
-the rule of briefbote/setup/tax_cases.py. Both are whitelisted for scripts that provision a site through the REST API;
-docs/einrichtung.md shows the calls.
+"""Setting up Briefbote without the desk: what a company lacks for its printouts, whitelisted for scripts that provision
+a site through the REST API; docs/einrichtung.md shows the call. The tax case of each tax template is Steuerbote's
+(briefbote/briefbote/tax_cases.py); the check names the templates without one.
 """
 
 import frappe
@@ -9,14 +9,13 @@ from frappe.contacts.doctype.address.address import get_default_address
 from frappe.translate import print_language
 from frappe.utils import cint, formatdate, getdate, nowdate
 
-from briefbote.briefbote import base_rates, printing
+from briefbote.briefbote import base_rates, printing, tax_cases
 from briefbote.dunning import bundesbank, interest
 from briefbote.layout import letter
 from briefbote.setup import check as checks
-from briefbote.setup import tax_cases
 
 SETTINGS = printing.SETTINGS
-# Who may read what a company lacks and set its tax cases: the roles that may change the settings.
+# Who may read what a company lacks: the roles that may change the settings.
 ROLES = ("Accounts Manager", "System Manager")
 
 
@@ -57,8 +56,6 @@ def _company(company: str) -> checks.Company:
 		return checks.Company(name=company, has_settings=False)
 	config = frappe.get_doc(SETTINGS, company)
 	tax_id = frappe.db.get_value("Company", company, "tax_id")
-	mapped_sales = {row.taxes_and_charges for row in config.tax_cases}
-	mapped_purchase = {row.purchase_taxes_and_charges for row in config.purchase_tax_cases}
 	particulars = printing.company_particulars(company, config)
 	return checks.Company(
 		name=company,
@@ -77,17 +74,16 @@ def _company(company: str) -> checks.Company:
 		foot_overflows=_foot_overflows(particulars),
 		advance_invoices=bool(cint(frappe.db.get_single_value("Selling Settings", "enable_proforma_invoice")))
 		and bool(frappe.db.exists("Print Format", {"name": printing.ADVANCE_FORMAT, "disabled": 0})),
-		unmapped_sales=tuple(
-			name
-			for name in _templates("Sales Taxes and Charges Template", company)
-			if name not in mapped_sales
-		),
-		unmapped_purchase=tuple(
-			name
-			for name in _templates("Purchase Taxes and Charges Template", company)
-			if name not in mapped_purchase
-		),
+		classified=tax_cases.available(),
+		unmapped_sales=_unclassified(tax_cases.SALES_TEMPLATE, company),
+		unmapped_purchase=_unclassified(tax_cases.PURCHASE_TEMPLATE, company),
 	)
+
+
+def _unclassified(doctype: str, company: str) -> tuple[str, ...]:
+	if not tax_cases.available(doctype):
+		return ()
+	return tax_cases.unclassified(doctype, _templates(doctype, company))
 
 
 @frappe.whitelist()
@@ -122,31 +118,3 @@ def _base_rate(company: str) -> list[dict]:
 	elif not interest.covers(rates, today, today):
 		messages.insert(0, _(interest.NO_BASE_RATE_TODAY).format(formatdate(today)))
 	return [{"level": checks.WARNING, "message": message} for message in messages]
-
-
-@frappe.whitelist()
-def apply_tax_cases(company: str) -> dict:
-	"""Give each tax template of the company that has no tax case the case the rule knows for its title; leave the
-	others and every row that is there. Creates the settings where the company has none."""
-	_allow(company)
-	abbreviation = frappe.db.get_value("Company", company, "abbr")
-	config = (
-		frappe.get_doc(SETTINGS, company)
-		if frappe.db.exists(SETTINGS, company)
-		else frappe.new_doc(SETTINGS, company=company)
-	)
-	added = {"sales": [], "purchase": []}
-	mapped = {row.taxes_and_charges for row in config.tax_cases}
-	for name in _templates("Sales Taxes and Charges Template", company):
-		case = tax_cases.sales_case(tax_cases.title(name, abbreviation))
-		if name not in mapped and case:
-			config.append("tax_cases", {"taxes_and_charges": name, "tax_case": case.value})
-			added["sales"].append(name)
-	mapped = {row.purchase_taxes_and_charges for row in config.purchase_tax_cases}
-	for name in _templates("Purchase Taxes and Charges Template", company):
-		case = tax_cases.purchase_case(tax_cases.title(name, abbreviation))
-		if name not in mapped and case:
-			config.append("purchase_tax_cases", {"purchase_taxes_and_charges": name, "tax_case": case.value})
-			added["purchase"].append(name)
-	config.save()
-	return added

@@ -23,10 +23,8 @@ Je Unternehmen gibt es einen Satz Einstellungen (DocType „Business Document Se
 | Bankkonten | Bankkonten des Unternehmens (DocType Bank Account mit `is_company_account`) für den Fuß und die Zahlungsaufforderung; IBAN aus dem Konto, Name und BIC aus der Bank |
 | Zahlungsweise für SEPA-Lastschrift | die Zahlungsweise (Mode of Payment), die für dieses Unternehmen SEPA-Lastschrift bedeutet; Raten einer Rechnung, deren Zahlungsbedingung sie trägt, kündigt die Rechnung als Lastschrift an, statt um Überweisung zu bitten, siehe [Rechnung](rechnung.md#sepa-lastschrift). Leer: jede Rechnung bittet um Überweisung |
 | Gläubiger-Identifikationsnummer | die SEPA-Gläubiger-Identifikationsnummer des Unternehmens, etwa DE98ZZZ09999999999; die Ankündigung einer Lastschrift nennt sie, und die E-Rechnung trägt sie. Beim Speichern prüfen die Einstellungen Aufbau und Prüfziffern ([Regel](rechnung.md#gläubiger-identifikationsnummer)) und speichern sie ohne Leerzeichen in Großbuchstaben. Leer: Rechnungen mit Lastschrift drucken einen Befund |
-| Kleinunternehmer (§ 19 UStG) | jede Rechnung sagt, dass keine Umsatzsteuer berechnet wird |
-| Steuerfälle | je Vorlage für Verkaufssteuern ihr Steuerfall und bei „Steuerfrei“ der Grund der Befreiung, siehe [Rechnung](rechnung.md#steuerfälle-und-hinweise) |
 
-Die Einstellungen nehmen nur Bankkonten des eigenen Unternehmens und Vorlagen für Verkaufs- und Einkaufssteuern des eigenen Unternehmens an, jede Vorlage für Verkaufssteuern einmal.
+Die Einstellungen nehmen nur Bankkonten des eigenen Unternehmens an. Steuerfälle und den Status als Kleinunternehmer halten sie nicht: Beides kommt aus Steuerbote, siehe [Steuerfälle aus Steuerbote](#steuerfälle-aus-steuerbote).
 
 ### Gestaltung im Erscheinungsbild
 
@@ -102,39 +100,13 @@ curl -X POST https://<site>/api/resource/Business%20Document%20Settings \
 
 Die Werte der Auswahlfelder sind die englischen Werte der Tabelle oben („Blank paper“, „Pre-printed letter paper“, „Right“, „Left“, „Inter (embedded)“, „System sans-serif“, „With the invoice“, „Separate document“, „Not printed“, „Name“, „Initials“, „Role“, „None“); das Logo ist die Adresse einer Datei der Site (`file_url` eines File). Ändern geht mit `PUT /api/resource/Business%20Document%20Settings/<Unternehmen>`.
 
-### Steuerfälle nach Regel
+### Steuerfälle aus Steuerbote
 
-`apply_tax_cases` gibt jeder Steuervorlage des Unternehmens, die noch keinen Steuerfall hat, den Fall, den die Regel für ihren Titel kennt, und legt die Einstellungen an, wo es keine gibt; vorhandene Zeilen bleiben, wie sie sind:
-
-```bash
-curl -X POST https://<site>/api/method/briefbote.briefbote.setup.apply_tax_cases \
-  -H "Authorization: token <api-key>:<api-secret>" -d "company=Beispiel GmbH"
-```
-
-Die Regel (`briefbote/setup/tax_cases.py`) kennt die Titel, die der Einrichtungsassistent von ERPNext 16 einem Unternehmen in Deutschland gibt, für SKR03, SKR04 und den Standard-Kontenrahmen gleich (`erpnext/setup/setup_wizard/data/country_wise_tax.json`):
-
-| Vorlage für Verkaufssteuern | Steuerfall |
-|---|---|
-| Lieferung oder sonstige Leistung im Inland | Im Inland steuerpflichtig |
-| Lieferung an Unternehmen in der EU | Innergemeinschaftliche Lieferung |
-| Sonstige Leistung an Unternehmen in der EU | Leistung an Unternehmen in einem anderen EU-Staat |
-| Lieferung oder sonstige Leistung an nicht-Unternehmen in der EU | Im Inland steuerpflichtig |
-| Lieferung in Drittland | Ausfuhrlieferung |
-| Sonstige Leistung an Unternehmen in Drittland | Leistung an Unternehmen außerhalb der EU |
-| Sonstige Leistung an nicht-Unternehmen in Drittland | Im Inland steuerpflichtig |
-| Bauleistungen nach § 13b UStG | Steuerschuldnerschaft des Leistungsempfängers im Inland |
-
-| Vorlage für Einkaufssteuern | Steuerfall |
-|---|---|
-| Lieferung aus dem Inland | Im Inland steuerpflichtig |
-| Sonstige Leistung aus dem Inland | Im Inland steuerpflichtig |
-| Bauleistungen nach § 13b UStG | Steuerschuldnerschaft des Leistungsempfängers im Inland |
-
-Bewusst ohne Fall bleiben „Nullsteuersatz nach § 12 Abs. 3 UStG“ (ein steuerpflichtiger Umsatz zum Satz von 0 %, dessen Rechnung den Satz nennen muss; Briefbote druckt diesen Fall noch nicht eigens) und die Einkäufe aus der EU und aus Drittländern (eine Gutschrift an einen Lieferanten im Ausland folgt den Vorschriften seines Staats). Eine eigene Vorlage bekommt ihren Fall als Zeile der Einstellungen.
+Welcher Steuerfall eine Vorlage für Verkaufs- oder Einkaufssteuern ist, hält [Steuerbote](https://github.com/encircle360-oss/steuerbote) an der Vorlage selbst: im Feld „Steuerfall“ (`steuerbote_tax_case`) mit der Umsatzsteuerkategorie der E-Rechnung (`steuerbote_vat_category`) und dem Schlüssel des Pflichthinweises (`steuerbote_tax_notice`), die daraus folgen. Steuerbote bringt Vorgaben für die Vorlagen, die ERPNext für SKR03 und SKR04 anlegt, und prüft jede Vorlage in „Steuerbote einrichten“. Briefbote liest die drei Felder mit ihrem Namen und druckt den Hinweis zum Schlüssel in seinem Wortlaut, siehe [Rechnung](rechnung.md#steuerfälle-und-hinweise). Ohne Steuerbote fehlen die Felder: Jede Rechnung druckt die Steuer, die sie bucht, und keinen Hinweis eines Steuerfalls, und die Prüfung sagt, welche App die Einordnung bringt.
 
 ### Prüfen, was fehlt
 
-`check` sagt, was einem Unternehmen für seine Ausdrucke fehlt: Einstellungen, Anschrift, USt-IdNr. oder Steuernummer (Fehler), Sitz, Registergericht und -nummer, Geschäftsführung, Bankkonto, Angaben, die in einem Block des Fußes mehr als vier Zeilen brauchen, Steuervorlagen ohne Fall, der Basiszinssatz des laufenden Halbjahrs und ein eingeschalteter Abruf des Basiszinssatzes, der seit einer Woche nicht gelungen ist (Warnung), Logo, Einkaufsvorlagen ohne Fall (Hinweis). Eine leere Liste heißt: nichts fehlt.
+`check` sagt, was einem Unternehmen für seine Ausdrucke fehlt: Einstellungen, Anschrift, USt-IdNr. oder Steuernummer (Fehler), Sitz, Registergericht und -nummer, Geschäftsführung, Bankkonto, Angaben, die in einem Block des Fußes mehr als vier Zeilen brauchen, Verkaufsvorlagen ohne Steuerfall in Steuerbote oder, ohne Steuerbote, dass die Einordnung fehlt, der Basiszinssatz des laufenden Halbjahrs und ein eingeschalteter Abruf des Basiszinssatzes, der seit einer Woche nicht gelungen ist (Warnung), Logo, Einkaufsvorlagen ohne Steuerfall (Hinweis). Eine leere Liste heißt: nichts fehlt.
 
 Im Formular der Einstellungen Geschäftspost führt die Schaltfläche „Einstellungen prüfen“ dieselbe Prüfung aus und zeigt ihre Befunde in einem Dialog.
 
@@ -172,7 +144,8 @@ Der PDF-Generator ist der der Druckeinstellungen von Frappe; die Formate von Bri
 - **Bestellnummer des Kunden:** `po_no` und `po_date`.
 - **Kundennummer:** die ID des Kunden, wenn sie vom Namen abweicht.
 - **Sprache:** das Feld `language` der Ausgangsrechnung.
-- **Grund einer Steuerbefreiung:** aus der Zeile des Steuerfalls; fehlt er dort, das Feld `tax_exemption_reason`, das erpnext_germany der Ausgangsrechnung gibt.
+- **Steuerfall:** die Felder `steuerbote_vat_category` und `steuerbote_tax_notice` der Vorlage für Verkaufssteuern (`taxes_and_charges`), die Steuerbote setzt; **Kleinunternehmer** am Tag der Rechnung: `steuerbote.steuerbote.tax_cases.is_small_business`, zur Laufzeit aufgerufen, wo Steuerbote installiert ist.
+- **Grund einer Steuerbefreiung:** das Feld `tax_exemption_reason`, das erpnext_germany aus der Vorlage für Verkaufssteuern in die Ausgangsrechnung holt.
 - **Verbraucher:** Kunde mit `customer_type` „Individual“.
 - **SEPA-Lastschrift:** `mode_of_payment` jeder Zeile des Zahlungsplans (`payment_schedule`), verglichen mit der Zahlungsweise für SEPA-Lastschrift der Einstellungen, siehe [Rechnung](rechnung.md#sepa-lastschrift).
 

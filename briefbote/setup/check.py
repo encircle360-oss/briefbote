@@ -1,7 +1,7 @@
 """What a company lacks for its printouts, for the whitelisted check of the Einstellungen Geschäftspost
 (briefbote/briefbote/setup.py): the settings themselves, the particulars a business letter and an invoice must carry
 (§ 14 Abs. 4 Satz 1 Nr. 1 and 2 UStG, § 35a GmbHG and its siblings, docs/geschaeftsbrief.md), a bank account for the
-payment request, a logo, and the tax templates without a tax case.
+payment request, a logo, and the tax templates without the tax case Steuerbote gives them.
 
 An error makes printouts that lack a mandatory particular; a warning, printouts that lack what most companies need or
 must state by their legal form, which the check cannot know; a note, something to look at.
@@ -32,10 +32,9 @@ FOOT_TOO_LONG = (
 	"The block “{0}” of the footer needs {1} lines in {2} printouts instead of four; its last line runs into the gap "
 	"above the page line. Shorten the bank name, the register court or the names of the management."
 )
-UNMAPPED_SALES = "The sales tax template {0} has no tax case; its invoices print as taxable in Germany."
-UNMAPPED_PURCHASE = (
-	"The purchase tax template {0} has no tax case; its Gutschriften print as taxable in Germany."
-)
+UNMAPPED_SALES = "The sales tax template {0} has no tax case in Steuerbote; its invoices print the tax they book and no notice of a tax case."
+UNMAPPED_PURCHASE = "The purchase tax template {0} has no tax case in Steuerbote; its Gutschriften print the tax they book and no notice of a tax case."
+NO_CLASSIFICATION = "Steuerbote, which gives the tax templates their tax case, is not installed: invoices and Gutschriften print the tax they book and no notice of a tax case or of a small business."
 # docs/anzahlungsrechnung.md: ERPNext 16 books the VAT of an advance twice, and the advance invoice is a PDF only.
 ADVANCE_INVOICES = (
 	"Proforma Invoices are switched on in the Selling Settings and the print format Anzahlungsrechnung is there. Read "
@@ -56,6 +55,7 @@ TEXTS = (
 	FOOT_TOO_LONG,
 	UNMAPPED_SALES,
 	UNMAPPED_PURCHASE,
+	NO_CLASSIFICATION,
 	ADVANCE_INVOICES,
 )
 
@@ -75,6 +75,8 @@ class Company:
 	bank_accounts: int = 0
 	unmapped_sales: tuple[str, ...] = ()
 	unmapped_purchase: tuple[str, ...] = ()
+	# Whether an app classifies the tax templates (Steuerbote's fields on them).
+	classified: bool = True
 	logo_readable: bool = True
 	return_address_fits: bool = True
 	# Each block of the footer that needs more than four lines: its name, its lines and the language of the printouts.
@@ -114,8 +116,11 @@ def findings(company: Company) -> list[Finding]:
 		found.append(Finding(WARNING, RETURN_ADDRESS_TOO_LONG, ()))
 	if company.blank_paper:
 		found += [Finding(WARNING, FOOT_TOO_LONG, overflow) for overflow in company.foot_overflows]
-	found += [Finding(WARNING, UNMAPPED_SALES, (name,)) for name in company.unmapped_sales]
-	found += [Finding(INFO, UNMAPPED_PURCHASE, (name,)) for name in company.unmapped_purchase]
+	if not company.classified:
+		found.append(Finding(WARNING, NO_CLASSIFICATION, ()))
+	else:
+		found += [Finding(WARNING, UNMAPPED_SALES, (name,)) for name in company.unmapped_sales]
+		found += [Finding(INFO, UNMAPPED_PURCHASE, (name,)) for name in company.unmapped_purchase]
 	if company.advance_invoices:
 		found.append(Finding(INFO, ADVANCE_INVOICES, ()))
 	return found

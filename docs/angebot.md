@@ -32,7 +32,7 @@ Kein Gesetz schreibt den Inhalt eines Angebots vor. Briefbote druckt, was ein An
 | Alternativen | Positionen mit `is_alternative` | Positionstabelle mit Hinweis, nicht in den Summen | siehe unten |
 | Preise je Einheit | Positionen mit Menge 0 | Positionstabelle ohne Menge und Betrag, mit Hinweis | siehe unten |
 | Summen | Nettobetrag, Umsatzsteuer je Satz mit Bemessungsgrundlage, Gesamtbetrag | unter der letzten Position | § 3 PAngV für Verbraucher |
-| Hinweise des Steuerfalls | Steuerfall der Vorlage für Verkaufssteuern in den Einstellungen | unter den Summen | wie auf der [Rechnung](rechnung.md#steuerfälle-und-hinweise) |
+| Hinweise des Steuerfalls | Steuerfall der Vorlage für Verkaufssteuern aus Steuerbote | unter den Summen | wie auf der [Rechnung](rechnung.md#steuerfälle-und-hinweise) |
 | Zahlungsbedingungen | Text oder Name der Zahlungsbedingung im Zahlungsplan | Schluss | – |
 | Annahme | fester Satz, mit Frist, wenn `valid_till` gesetzt ist | Schluss | §§ 147, 148 BGB |
 | Geschäftsbedingungen | `terms` des Belegs | Ende | – |

@@ -9,7 +9,7 @@ import frappe
 from frappe.contacts.doctype.address.address import get_default_address
 from frappe.utils import cint, flt, getdate, strip_html
 
-from briefbote.briefbote.printing import BREAKS, briefbote_letter, settings, t
+from briefbote.briefbote.printing import BREAKS, briefbote_letter, purchase_case, t
 from briefbote.briefbote.sales import (
 	_asks,
 	_date,
@@ -25,18 +25,11 @@ from briefbote.briefbote.sales import (
 	references,
 	weight,
 )
-from briefbote.invoice import document, self_billing, taxes
+from briefbote.invoice import document, taxes
 from briefbote.layout import letter as letters
 from briefbote.purchase import order as purchase
 from briefbote.purchase import request, returns
 from briefbote.sales import delivery, order
-
-
-def _case(doc, config) -> self_billing.PurchaseCase:
-	for row in config.get("purchase_tax_cases") or ():
-		if row.purchase_taxes_and_charges == doc.taxes_and_charges:
-			return self_billing.case(row.tax_case)
-	return self_billing.PurchaseCase.DOMESTIC
 
 
 def _delivery_address(doc, home_country: str) -> list[str]:
@@ -56,8 +49,7 @@ def _delivery_address(doc, home_country: str) -> list[str]:
 
 def briefbote_purchase_order(doc) -> dict:
 	"""What the print format Bestellung prints of a Purchase Order besides the frame of the letter."""
-	config = settings(doc.company)
-	case = _case(doc, config)
+	case = purchase_case(doc)
 	counted = [row.name for row in doc.items]
 	shows_tax = purchase.shows_tax(case)
 	rates = _rates(doc, counted) if shows_tax else {}
@@ -82,7 +74,7 @@ def briefbote_purchase_order(doc) -> dict:
 		(t("Supplier No."), doc.supplier if doc.supplier != doc.supplier_name else ""),
 		(t(when.label), _dates(when.dates)) if when else ("", ""),
 	]
-	notices = [t(document.REVERSE_CHARGE)] if case is self_billing.PurchaseCase.REVERSE_CHARGE else []
+	notices = [t(document.REVERSE_CHARGE)] if case.notice_key is document.Notice.REVERSE_CHARGE else []
 	return _measured(
 		{
 			"kind": "purchase order",

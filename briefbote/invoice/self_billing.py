@@ -3,11 +3,10 @@ itself, as agreed beforehand (§ 14 Abs. 2 Satz 5 UStG). It is an invoice of the
 „Gutschrift“ (§ 14 Abs. 4 Satz 1 Nr. 10 UStG) and the Steuernummer or USt-IdNr. of the supplier (Nr. 2), the
 supplier's tax as Umsatzsteuer, and the notices of the supplier's tax case. docs/gutschrift.md names the sources.
 
-The cases are those of a supplier in Germany; a supplier in another member state invoices by the rules of its own
-state (Art. 219a of the VAT Directive), which Briefbote does not print yet.
+The tax case is the classification of the purchase tax template (briefbote/briefbote/tax_cases.py). Briefbote prints the
+notices of a supplier in Germany; a supplier in another member state invoices by the rules of its own state (Art. 219a
+of the VAT Directive), which Briefbote does not print yet.
 """
-
-from enum import StrEnum
 
 from briefbote.invoice import document
 from briefbote.invoice.document import Kind
@@ -23,31 +22,19 @@ TITLES = {
 SELF_BILLING = "Settled by the recipient of the supply by self-billing (Section 14(2) sentence 5 UStG)."
 
 
-class PurchaseCase(StrEnum):
-	"""The tax case of the supply the Gutschrift settles, which the Einstellungen Geschäftspost give each purchase tax
-	template."""
-
-	DOMESTIC = "Taxable in Germany"
-	REVERSE_CHARGE = "Reverse charge in Germany"
-	SMALL_BUSINESS = "Supplier is a small business"
-	EXEMPT = "Tax exempt"
+def charges_tax(tax_case: document.TaxCase) -> bool:
+	"""Whether the Gutschrift shows the supplier's German tax, by the classification of its purchase tax template."""
+	return document.charges_tax(tax_case, small_business=False)
 
 
-def case(name: str | None) -> PurchaseCase:
-	return PurchaseCase(name) if name else PurchaseCase.DOMESTIC
-
-
-def charges_tax(tax_case: PurchaseCase) -> bool:
-	return tax_case is PurchaseCase.DOMESTIC
-
-
-def notices(tax_case: PurchaseCase, exemption_reason: str = "") -> list[document.Notice]:
-	found: list[document.Notice] = [(SELF_BILLING, ())]
-	if tax_case is PurchaseCase.REVERSE_CHARGE:
+def notices(tax_case: document.TaxCase, exemption_reason: str = "") -> list[document.Text]:
+	found: list[document.Text] = [(SELF_BILLING, ())]
+	key = tax_case.notice_key
+	if key is document.Notice.REVERSE_CHARGE:
 		found.append((document.REVERSE_CHARGE, ()))
-	elif tax_case is PurchaseCase.SMALL_BUSINESS:
+	elif key is document.Notice.SMALL_BUSINESS:
 		found.append((document.SMALL_BUSINESS, ()))
-	elif tax_case is PurchaseCase.EXEMPT and exemption_reason:
+	elif key is document.Notice.EXEMPT and exemption_reason:
 		found.append((document.EXEMPT, (exemption_reason,)))
 	return found
 
