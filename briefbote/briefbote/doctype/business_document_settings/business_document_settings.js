@@ -1,6 +1,7 @@
 // The check of the settings (briefbote.briefbote.setup.check) from the form: what the company lacks for its
 // printouts, each finding marked by its level. Where the retrieval of the base rate is switched on, „Jetzt abrufen“
-// runs it for the company at once (briefbote.briefbote.base_rates.fetch_now) and says what happened.
+// runs it for the company at once (briefbote.briefbote.base_rates.fetch_now) and says what happened; on a form with
+// unsaved changes it asks to save first, since it reloads the form afterwards.
 frappe.ui.form.on("Business Document Settings", {
 	refresh(frm) {
 		if (frm.is_new()) {
@@ -8,6 +9,10 @@ frappe.ui.form.on("Business Document Settings", {
 		}
 		if (frm.doc.base_rate_auto_update) {
 			frm.add_custom_button(__("Fetch Now"), () => {
+				if (frm.is_dirty()) {
+					frappe.msgprint(__("Save the settings first: Fetch Now reloads them."));
+					return;
+				}
 				frappe
 					.call({
 						method: "briefbote.briefbote.base_rates.fetch_now",
