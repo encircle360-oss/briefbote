@@ -16,9 +16,11 @@ from briefbote.briefbote.printing import (
 	briefbote_letter,
 	document_status,
 	exempt_without_reason,
+	finding_texts,
 	position_columns,
 	settings,
 	small_business,
+	status_day,
 	status_marks,
 	t,
 	tax_case_of,
@@ -606,7 +608,8 @@ def briefbote_advance_invoice(doc) -> dict:
 	)
 	receipt = advance_invoice.received(issued, _receipts(doc)) if number and issued else None
 	tax_case, reason = tax_case_of(doc)
-	is_small_business = small_business(doc)
+	status = small_business(doc)
+	is_small_business = bool(status)
 	both = document.needs_both_vat_ids(tax_case, is_small_business)
 	company_vat_id = frappe.get_cached_value("Company", doc.company, "tax_id") or ""
 	title = t(advance_invoice.TITLE)
@@ -634,11 +637,14 @@ def briefbote_advance_invoice(doc) -> dict:
 		charges_tax=_charges_tax(doc),
 		states_reason=bool(reason),
 		exempt_without_reason=exempt_without_reason(tax_case, reason) and not is_small_business,
+		small_business_unknown=status is None,
 		bases_known=_bases_known(doc, rates, counted),
 		asks_payment=numbered and asks,
 		bank_account=bool(config.bank_accounts),
 	)
-	findings = [t(text) for text in (*advance_invoice.findings(numbered), *completeness.missing(facts))]
+	findings = finding_texts(
+		(*advance_invoice.findings(numbered), *completeness.missing(facts)), status_day(doc)
+	)
 	request = advance_invoice.request(numbered, asks, bool(config.bank_accounts))
 	text, values = advance_invoice.subject(number, doc.name)
 	return _measured(

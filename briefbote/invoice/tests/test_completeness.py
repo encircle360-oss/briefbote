@@ -37,7 +37,10 @@ class MissingTest(TestCase):
 
 	def test_an_unknown_small_business_status_is_a_finding_of_every_invoice(self):
 		"""The document prints as a regular taxpayer's; without the finding nobody would see that this was guessed."""
-		for facts in (Facts(small_business_unknown=True), Facts(small_business_unknown=True, small_amount=True)):
+		for facts in (
+			Facts(small_business_unknown=True),
+			Facts(small_business_unknown=True, small_amount=True),
+		):
 			with self.subTest(facts=facts):
 				self.assertEqual(completeness.missing(facts), [completeness.SMALL_BUSINESS_UNKNOWN])
 		self.assertIn("{0}", completeness.SMALL_BUSINESS_UNKNOWN)

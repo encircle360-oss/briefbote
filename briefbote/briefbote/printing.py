@@ -320,12 +320,25 @@ def tax_case_of(doc) -> tuple[document.TaxCase, str]:
 	)
 
 
-def small_business(doc, service_day: date | None = None) -> bool:
-	"""Whether the company of the document is a small business on the last day of the service the document states,
-	else on the day of the document; a document without either day is refused by tax_cases.small_business."""
-	return tax_cases.small_business(
-		doc.company, service_day or doc.get("posting_date") or doc.get("transaction_date")
-	)
+def status_day(doc, service_day: date | None = None):
+	"""The day of the small-business status: the last day of the service the document states, else its own day."""
+	return service_day or doc.get("posting_date") or doc.get("transaction_date")
+
+
+def small_business(doc, service_day: date | None = None) -> bool | None:
+	"""Whether the company of the document is a small business on its status_day, None where the app that gives the
+	status knows none; a document without a day is refused by tax_cases.small_business."""
+	return tax_cases.small_business(doc.company, status_day(doc, service_day))
+
+
+def finding_texts(texts, day) -> list[str]:
+	"""The findings of a document in its language, the unknown small-business status with its day and the app to
+	maintain it in."""
+	where = tax_cases.provider_name(tax_cases.small_business_provider() or "")
+	return [
+		t(text).format(_date(day), where) if text == completeness.SMALL_BUSINESS_UNKNOWN else t(text)
+		for text in texts
+	]
 
 
 def exempt_without_reason(tax_case: document.TaxCase, reason: str) -> bool:
@@ -364,7 +377,8 @@ def briefbote_invoice(doc) -> dict:
 		],
 		delivery_dates=_delivery_dates(doc),
 	)
-	is_small_business = small_business(doc, dates[-1])
+	status = small_business(doc, dates[-1])
+	is_small_business = bool(status)
 	company_vat_id = frappe.get_cached_value("Company", doc.company, "tax_id") or ""
 	both_ids = document.needs_both_vat_ids(tax_case, is_small_business)
 	settled = (
@@ -411,6 +425,7 @@ def briefbote_invoice(doc) -> dict:
 		charges_tax=any(flt(tax.tax_amount) for tax in doc.taxes),
 		states_reason=bool(reason),
 		exempt_without_reason=exempt_without_reason(tax_case, reason) and not is_small_business,
+		small_business_unknown=status is None,
 		bases_known=bases_known,
 		asks_payment=_asks_payment(doc, kind) and payment_notice.asks_transfer(_instalments(doc, config)),
 		bank_account=bool(config.bank_accounts),
@@ -430,7 +445,7 @@ def briefbote_invoice(doc) -> dict:
 		"title": title,
 		"subject": _subject(doc, kind, title, original),
 		"info": _filled(info),
-		"findings": [t(text) for text in completeness.missing(facts)]
+		"findings": finding_texts(completeness.missing(facts), dates[-1])
 		+ [t(advances.UNSPLIT).format(name) for name in (settled.unsplit if final else ())],
 		"positions": positions,
 		"show_rates": taxes.shows_rates(rates),

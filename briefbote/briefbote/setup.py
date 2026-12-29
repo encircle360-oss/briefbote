@@ -76,6 +76,7 @@ def _company(company: str) -> checks.Company:
 		and bool(frappe.db.exists("Print Format", {"name": printing.ADVANCE_FORMAT, "disabled": 0})),
 		classification=tax_cases.classification_state(),
 		small_business_provider=tax_cases.small_business_provider() is not None,
+		small_business_unknown=_small_business_unknown(company),
 		unmapped_sales=_unclassified(tax_cases.SALES_TEMPLATE, company),
 		unmapped_purchase=_unclassified(tax_cases.PURCHASE_TEMPLATE, company),
 	)
@@ -85,6 +86,15 @@ def _unclassified(doctype: str, company: str) -> tuple[str, ...]:
 	if not tax_cases.available(doctype):
 		return ()
 	return tax_cases.unclassified(doctype, _templates(doctype, company))
+
+
+def _small_business_unknown(company: str) -> tuple[str, ...]:
+	"""Today and the app to maintain it in, where the app that gives the small-business status knows none for today."""
+	function = tax_cases.small_business_provider()
+	today = getdate(nowdate())
+	if function is None or tax_cases.small_business(company, today) is not None:
+		return ()
+	return (formatdate(today), tax_cases.provider_name(function))
 
 
 @frappe.whitelist()
