@@ -74,7 +74,8 @@ def _company(company: str) -> checks.Company:
 		foot_overflows=_foot_overflows(particulars),
 		advance_invoices=bool(cint(frappe.db.get_single_value("Selling Settings", "enable_proforma_invoice")))
 		and bool(frappe.db.exists("Print Format", {"name": printing.ADVANCE_FORMAT, "disabled": 0})),
-		classified=tax_cases.available(),
+		classification=tax_cases.classification_state(),
+		small_business_provider=tax_cases.small_business_provider() is not None,
 		unmapped_sales=_unclassified(tax_cases.SALES_TEMPLATE, company),
 		unmapped_purchase=_unclassified(tax_cases.PURCHASE_TEMPLATE, company),
 	)

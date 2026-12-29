@@ -34,7 +34,9 @@ FOOT_TOO_LONG = (
 )
 UNMAPPED_SALES = "The sales tax template {0} has no tax case in Steuerbote; its invoices print the tax they book and no notice of a tax case."
 UNMAPPED_PURCHASE = "The purchase tax template {0} has no tax case in Steuerbote; its Gutschriften print the tax they book and no notice of a tax case."
-NO_CLASSIFICATION = "Steuerbote, which gives the tax templates their tax case, is not installed: invoices and Gutschriften print the tax they book and no notice of a tax case or of a small business."
+NO_CLASSIFICATION = "Steuerbote, which gives the tax templates their tax case, is not installed: invoices and Gutschriften print the tax they book and no notice of a tax case."
+CLASSIFICATION_FIELDS_MISSING = "Steuerbote is installed, but the tax templates lack its fields steuerbote_tax_case, steuerbote_vat_category and steuerbote_tax_notice, so no document prints the notice of its tax case; run bench migrate."
+NO_SMALL_BUSINESS_PROVIDER = "No app gives the small-business status of the company (Section 19 UStG), neither ERP-Germany nor Steuerbote: every invoice prints the tax it books and never the notice of a small business."
 # docs/anzahlungsrechnung.md: ERPNext 16 books the VAT of an advance twice, and the advance invoice is a PDF only.
 ADVANCE_INVOICES = (
 	"Proforma Invoices are switched on in the Selling Settings and the print format Anzahlungsrechnung is there. Read "
@@ -56,8 +58,16 @@ TEXTS = (
 	UNMAPPED_SALES,
 	UNMAPPED_PURCHASE,
 	NO_CLASSIFICATION,
+	CLASSIFICATION_FIELDS_MISSING,
+	NO_SMALL_BUSINESS_PROVIDER,
 	ADVANCE_INVOICES,
 )
+
+
+# Whether the tax templates carry the classification of Steuerbote, or why not.
+AVAILABLE = "available"
+APP_MISSING = "app missing"
+FIELDS_MISSING = "fields missing"
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,8 +85,8 @@ class Company:
 	bank_accounts: int = 0
 	unmapped_sales: tuple[str, ...] = ()
 	unmapped_purchase: tuple[str, ...] = ()
-	# Whether an app classifies the tax templates (Steuerbote's fields on them).
-	classified: bool = True
+	classification: str = AVAILABLE
+	small_business_provider: bool = True
 	logo_readable: bool = True
 	return_address_fits: bool = True
 	# Each block of the footer that needs more than four lines: its name, its lines and the language of the printouts.
@@ -116,8 +126,12 @@ def findings(company: Company) -> list[Finding]:
 		found.append(Finding(WARNING, RETURN_ADDRESS_TOO_LONG, ()))
 	if company.blank_paper:
 		found += [Finding(WARNING, FOOT_TOO_LONG, overflow) for overflow in company.foot_overflows]
-	if not company.classified:
+	if not company.small_business_provider:
+		found.append(Finding(ERROR, NO_SMALL_BUSINESS_PROVIDER, ()))
+	if company.classification == APP_MISSING:
 		found.append(Finding(WARNING, NO_CLASSIFICATION, ()))
+	elif company.classification == FIELDS_MISSING:
+		found.append(Finding(ERROR, CLASSIFICATION_FIELDS_MISSING, ()))
 	else:
 		found += [Finding(WARNING, UNMAPPED_SALES, (name,)) for name in company.unmapped_sales]
 		found += [Finding(INFO, UNMAPPED_PURCHASE, (name,)) for name in company.unmapped_purchase]

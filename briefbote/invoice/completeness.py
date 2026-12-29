@@ -25,6 +25,8 @@ NO_TAX = (
 	"The supply is taxable in Germany, but the document charges no VAT and states no reason "
 	"(Section 14(4) sentence 1 no. 8 UStG)."
 )
+# § 14 Abs. 4 Satz 1 Nr. 8 UStG; § 33 Satz 1 Nr. 4 UStDV asks the same of a small invoice.
+EXEMPTION_REASON = "The supply is tax exempt, but its tax template names no reason of the exemption (Section 14(4) sentence 1 no. 8 UStG)."
 TAX_BASE = (
 	"The consideration of a tax rate cannot be determined from the tax details of the document "
 	"(Section 14(4) sentence 1 no. 7 and 8 UStG)."
@@ -55,6 +57,7 @@ TEXTS = (
 	RECIPIENT_VAT_ID,
 	OWN_VAT_ID,
 	NO_TAX,
+	EXEMPTION_REASON,
 	TAX_BASE,
 	NO_BANK,
 	NO_CREDITOR_IDENTIFIER,
@@ -81,6 +84,7 @@ class Facts:
 	taxable: bool = False
 	charges_tax: bool = True
 	states_reason: bool = False
+	exempt_without_reason: bool = False
 	bases_known: bool = True
 	asks_payment: bool = False
 	bank_account: bool = True
@@ -104,6 +108,8 @@ def missing(facts: Facts) -> list[str]:
 			found.append(SERVICE_DATE)
 	if facts.taxable and not facts.charges_tax and not facts.states_reason:
 		found.append(NO_TAX)
+	if facts.exempt_without_reason:
+		found.append(EXEMPTION_REASON)
 	if not facts.bases_known:
 		found.append(TAX_BASE)
 	if facts.needs_both_vat_ids:

@@ -83,7 +83,9 @@ class CheckTest(TestCase):
 
 	def test_without_an_app_for_the_small_business_status_the_check_reports_an_error(self):
 		company = replace(COMPLETE, small_business_provider=False)
-		self.assertEqual(check.findings(company), [Finding(check.ERROR, check.NO_SMALL_BUSINESS_PROVIDER, ())])
+		self.assertEqual(
+			check.findings(company), [Finding(check.ERROR, check.NO_SMALL_BUSINESS_PROVIDER, ())]
+		)
 		for app in ("ERP-Germany", "Steuerbote"):
 			with self.subTest(app=app):
 				self.assertIn(app, check.NO_SMALL_BUSINESS_PROVIDER)

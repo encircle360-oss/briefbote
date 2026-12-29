@@ -320,11 +320,17 @@ def tax_case_of(doc) -> tuple[document.TaxCase, str]:
 	)
 
 
-def small_business(doc) -> bool:
-	"""Whether the company of the document is a small business on the day of the document."""
+def small_business(doc, service_day: date | None = None) -> bool:
+	"""Whether the company of the document is a small business on the last day of the service the document states,
+	else on the day of the document; a document without either day is refused by tax_cases.small_business."""
 	return tax_cases.small_business(
-		doc.company, getdate(doc.get("posting_date") or doc.get("transaction_date"))
+		doc.company, service_day or doc.get("posting_date") or doc.get("transaction_date")
 	)
+
+
+def exempt_without_reason(tax_case: document.TaxCase, reason: str) -> bool:
+	"""Whether the document is exempt by the notice of its tax case but names no reason of the exemption."""
+	return tax_case.notice_key is document.Notice.EXEMPT and not reason
 
 
 def briefbote_invoice(doc) -> dict:
@@ -345,7 +351,6 @@ def briefbote_invoice(doc) -> dict:
 	)
 	tax_case, reason = tax_case_of(doc)
 	rates = position_rates(doc)
-	is_small_business = small_business(doc)
 	label, dates = document.service(
 		posting_date=getdate(doc.posting_date),
 		from_date=getdate(doc.from_date) if doc.get("from_date") else None,
@@ -359,6 +364,7 @@ def briefbote_invoice(doc) -> dict:
 		],
 		delivery_dates=_delivery_dates(doc),
 	)
+	is_small_business = small_business(doc, dates[-1])
 	company_vat_id = frappe.get_cached_value("Company", doc.company, "tax_id") or ""
 	both_ids = document.needs_both_vat_ids(tax_case, is_small_business)
 	settled = (
@@ -404,6 +410,7 @@ def briefbote_invoice(doc) -> dict:
 		taxable=document.charges_tax(tax_case, is_small_business),
 		charges_tax=any(flt(tax.tax_amount) for tax in doc.taxes),
 		states_reason=bool(reason),
+		exempt_without_reason=exempt_without_reason(tax_case, reason) and not is_small_business,
 		bases_known=bases_known,
 		asks_payment=_asks_payment(doc, kind) and payment_notice.asks_transfer(_instalments(doc, config)),
 		bank_account=bool(config.bank_accounts),
@@ -949,6 +956,7 @@ def briefbote_self_billing(doc) -> dict:
 		Decimal(str(flt(original.grand_total))) if original else None,
 	)
 	tax_case = purchase_case(doc)
+	reason = tax_cases.purchase_reason(doc.get("taxes_and_charges"))
 	rates = position_rates(doc) if self_billing.charges_tax(tax_case) else {}
 	label, dates = document.service(
 		posting_date=getdate(doc.posting_date),
@@ -984,9 +992,10 @@ def briefbote_self_billing(doc) -> dict:
 			flt(tax.tax_amount) and tax.get("add_deduct_tax") != "Deduct" for tax in doc.get("taxes") or ()
 		),
 		bases_known=bases_known,
+		exempt_without_reason=exempt_without_reason(tax_case, reason),
 	)
 	findings = completeness.missing(facts) if marked else [completeness.NOT_SELF_BILLING]
-	notices = [t(text).format(*values) for text, values in self_billing.notices(tax_case)]
+	notices = [t(text).format(*values) for text, values in self_billing.notices(tax_case, reason)]
 	payment = []
 	if (
 		kind is document.Kind.INVOICE

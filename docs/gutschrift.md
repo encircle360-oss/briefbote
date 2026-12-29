@@ -42,7 +42,7 @@ Den Steuerfall jeder Vorlage für Einkaufssteuern gibt Steuerbote ([Steuerfälle
 | Im Inland steuerpflichtig (kein Schlüssel) oder ohne Einordnung | Umsatzsteuer je Satz mit Bemessungsgrundlage | keiner | § 14 Abs. 4 Satz 1 Nr. 8 UStG |
 | § 13b UStG im Inland und aus dem Ausland (`reverse-charge`) | keine Steuer | „Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, § 13b UStG).“ | § 13b, § 14a Abs. 5 UStG |
 | Lieferant ist Kleinunternehmer (`small-business`) | keine Steuer | „Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Steuerbefreiung für Kleinunternehmer).“ | § 19 Abs. 1 UStG, § 34a UStDV |
-| Steuerfrei (`exempt`) | keine Steuer | keiner, solange keine App der Vorlage für Einkaufssteuern einen Grund der Befreiung gibt | § 14 Abs. 4 Satz 1 Nr. 8 UStG |
+| Steuerfrei (`exempt`) | keine Steuer | „Steuerfreie Leistung: “ und der Grund aus dem Feld `steuerbote_tax_exemption_reason` der Vorlage für Einkaufssteuern; ohne Grund nennt der Befund des Belegs, dass er fehlt | § 14 Abs. 4 Satz 1 Nr. 8 UStG |
 
 ERPNext bucht die Steuer nach § 13b UStG mit einer Vorlage, die sie hinzufügt und wieder abzieht. Das ist die Steuer des Unternehmens, nicht des Lieferanten; das Format druckt bei diesen Fällen keine Steuerzeile.
 
