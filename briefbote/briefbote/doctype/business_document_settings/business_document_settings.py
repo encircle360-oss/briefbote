@@ -19,7 +19,6 @@ class BusinessDocumentSettings(Document):
 
 	def validate(self):
 		self.validate_bank_accounts()
-		self.validate_tax_cases()
 		self.validate_dunning()
 		self.validate_creditor_identifier()
 
@@ -55,20 +54,3 @@ class BusinessDocumentSettings(Document):
 						row.idx, row.bank_account, self.company
 					)
 				)
-
-	def validate_tax_cases(self):
-		seen = set()
-		for row in self.tax_cases:
-			if row.taxes_and_charges in seen:
-				frappe.throw(_("Row {0}: {1} has a tax case already.").format(row.idx, row.taxes_and_charges))
-			seen.add(row.taxes_and_charges)
-			self.validate_template_company(row, "Sales Taxes and Charges Template", row.taxes_and_charges)
-		for row in self.purchase_tax_cases:
-			self.validate_template_company(
-				row, "Purchase Taxes and Charges Template", row.purchase_taxes_and_charges
-			)
-
-	def validate_template_company(self, row, doctype: str, template: str):
-		"""The printouts read the tax case of a template only for documents of the company itself."""
-		if frappe.db.get_value(doctype, template, "company") != self.company:
-			frappe.throw(_("Row {0}: {1} is no template of {2}.").format(row.idx, template, self.company))

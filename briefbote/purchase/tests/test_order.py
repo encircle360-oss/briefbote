@@ -1,6 +1,6 @@
 from unittest import TestCase
 
-from briefbote.invoice.self_billing import PurchaseCase
+from briefbote.invoice.document import UNCLASSIFIED, TaxCase
 from briefbote.purchase import order
 
 
@@ -8,8 +8,9 @@ class TaxTest(TestCase):
 	def test_only_a_supply_taxable_in_germany_shows_the_tax_of_the_supplier(self):
 		"""A purchase template of § 13b UStG books the tax as added and deducted again; it is the tax of the company,
 		which the order does not show."""
-		self.assertTrue(order.shows_tax(PurchaseCase.DOMESTIC))
-		for case in (PurchaseCase.REVERSE_CHARGE, PurchaseCase.SMALL_BUSINESS, PurchaseCase.EXEMPT):
+		self.assertTrue(order.shows_tax(TaxCase("S")))
+		self.assertTrue(order.shows_tax(UNCLASSIFIED))
+		for case in (TaxCase("AE", "reverse-charge"), TaxCase("E", "small-business"), TaxCase("E", "exempt")):
 			with self.subTest(case=case):
 				self.assertFalse(order.shows_tax(case))
 

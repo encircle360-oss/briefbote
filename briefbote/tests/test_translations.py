@@ -242,10 +242,6 @@ class DeskTextsTest(TestCase):
 	def test_the_button_of_the_retrieval_reads_jetzt_abrufen(self):
 		self.assertEqual(desk_german()[bundesbank.FETCH_NOW], "Jetzt abrufen")
 
-	def test_the_tax_cases_read_in_german(self):
-		cases = {case.value for case in document.Case} | {case.value for case in self_billing.PurchaseCase}
-		self.assertEqual(sorted(cases - desk_german().keys()), [])
-
 	def test_the_field_of_the_purchase_invoice_reads_in_german(self):
 		for field in json.loads((APP / "fixtures" / "custom_field.json").read_text(encoding="utf-8")):
 			with self.subTest(field=field["fieldname"]):

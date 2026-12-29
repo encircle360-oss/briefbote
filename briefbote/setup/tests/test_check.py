@@ -67,6 +67,42 @@ class CheckTest(TestCase):
 			],
 		)
 
+	def test_without_steuerbote_the_check_names_the_app_that_classifies_the_templates(self):
+		company = replace(
+			COMPLETE, classification=check.APP_MISSING, unmapped_sales=("Lieferung in Drittland - BSP",)
+		)
+		self.assertEqual(check.findings(company), [Finding(check.WARNING, check.NO_CLASSIFICATION, ())])
+		self.assertIn("Steuerbote", check.NO_CLASSIFICATION)
+
+	def test_steuerbote_without_its_fields_is_an_error_of_its_own(self):
+		company = replace(COMPLETE, classification=check.FIELDS_MISSING)
+		self.assertEqual(
+			check.findings(company), [Finding(check.ERROR, check.CLASSIFICATION_FIELDS_MISSING, ())]
+		)
+		self.assertIn("bench migrate", check.CLASSIFICATION_FIELDS_MISSING)
+
+	def test_without_an_app_for_the_small_business_status_the_check_warns(self):
+		"""A site with the print app alone may belong to a regular taxpayer."""
+		company = replace(COMPLETE, small_business_provider=False)
+		self.assertEqual(
+			check.findings(company), [Finding(check.WARNING, check.NO_SMALL_BUSINESS_PROVIDER, ())]
+		)
+		for words in ("ERP-Germany", "Steuerbote", "regular taxpayer"):
+			with self.subTest(words=words):
+				self.assertIn(words, check.NO_SMALL_BUSINESS_PROVIDER)
+
+	def test_an_unknown_small_business_status_of_today_is_a_warning(self):
+		company = replace(COMPLETE, small_business_unknown=("29.12.2026", "Steuerbote"))
+		self.assertEqual(
+			check.findings(company),
+			[Finding(check.WARNING, check.SMALL_BUSINESS_UNKNOWN, ("29.12.2026", "Steuerbote"))],
+		)
+
+	def test_a_template_without_case_names_steuerbote(self):
+		for text in (check.UNMAPPED_SALES, check.UNMAPPED_PURCHASE):
+			with self.subTest(text=text):
+				self.assertIn("Steuerbote", text)
+
 	def test_on_pre_printed_paper_the_paper_carries_logo_and_particulars(self):
 		company = Company(
 			name="Beispiel GmbH",

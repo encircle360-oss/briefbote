@@ -15,10 +15,15 @@ from briefbote.briefbote.printing import (
 	BREAKS,
 	briefbote_letter,
 	document_status,
+	exempt_without_reason,
+	finding_texts,
 	position_columns,
 	settings,
+	small_business,
+	status_day,
 	status_marks,
 	t,
+	tax_case_of,
 	tax_details,
 )
 from briefbote.invoice import advance_invoice, completeness, document, taxes
@@ -50,22 +55,13 @@ def _description(row) -> str:
 	return "" if text == (row.item_name or "").strip() else text
 
 
-def _tax_case(doc, config) -> tuple[document.Case, str]:
-	"""The tax case of the sales tax template of the document, as the Einstellungen Geschäftspost give it."""
-	for row in config.tax_cases:
-		if row.taxes_and_charges == doc.taxes_and_charges:
-			return document.case(row.tax_case), row.exemption_reason or doc.get("tax_exemption_reason") or ""
-	return document.Case.DOMESTIC, doc.get("tax_exemption_reason") or ""
-
-
-def _notices(doc, config) -> list[str]:
+def _notices(doc) -> list[str]:
 	"""The notices of the tax case, as the invoice will carry them, so that the customer reads the price as it will be
 	invoiced (briefbote/invoice/document.py)."""
-	tax_case, reason = _tax_case(doc, config)
-	small_business = bool(cint(config.small_business))
+	tax_case, reason = tax_case_of(doc)
 	return [
 		t(text).format(*values)
-		for text, values in document.notices(document.Kind.INVOICE, tax_case, small_business, reason)
+		for text, values in document.notices(document.Kind.INVOICE, tax_case, small_business(doc), reason)
 	]
 
 
@@ -164,12 +160,12 @@ def _measured(found: dict) -> dict:
 	return found
 
 
-def _vat_ids(doc, config, customer_vat_id: str) -> list[tuple[str, str]]:
+def _vat_ids(doc, customer_vat_id: str) -> list[tuple[str, str]]:
 	"""The rows of the USt-IdNrn. by the rule of the invoice (briefbote_invoice in printing.py): the customer's
 	whenever it is known, and ours beside it where the tax case asks for both (§ 14a Abs. 1 Satz 3 and Abs. 3
 	Satz 2 UStG), so that quotation, confirmation and invoice of one customer name the same numbers."""
-	tax_case, _reason = _tax_case(doc, config)
-	both = document.needs_both_vat_ids(tax_case, bool(cint(config.small_business)))
+	tax_case, _reason = tax_case_of(doc)
+	both = document.needs_both_vat_ids(tax_case, small_business(doc))
 	rows = [(t("Your VAT ID"), customer_vat_id)] if customer_vat_id or both else []
 	if both:
 		rows.append((t("Our VAT ID"), frappe.get_cached_value("Company", doc.company, "tax_id") or ""))
@@ -184,7 +180,6 @@ def briefbote_quotation(doc) -> dict:
 	"""What the print format Angebot prints of a Quotation besides the frame of the letter: its positions with the
 	alternatives and unit prices that do not count, the totals, the tax notices, its validity and how to accept it
 	(briefbote/sales/offer.py)."""
-	config = settings(doc.company)
 	lines = offer.lines(
 		offer.Row(row.name, row.idx, bool(cint(row.get("is_alternative"))), Decimal(str(flt(row.qty))))
 		for row in doc.items
@@ -206,9 +201,7 @@ def briefbote_quotation(doc) -> dict:
 		(t("Date"), _date(doc.transaction_date)),
 		(t(offer.VALID_UNTIL), _date(valid_till)),
 		_customer_number(customer, doc.customer_name),
-		*_vat_ids(
-			doc, config, frappe.get_cached_value("Customer", customer, "tax_id") or "" if customer else ""
-		),
+		*_vat_ids(doc, frappe.get_cached_value("Customer", customer, "tax_id") or "" if customer else ""),
 	]
 	closing = [
 		t(text).format(*(_date(value) for value in values))
@@ -223,7 +216,7 @@ def briefbote_quotation(doc) -> dict:
 			"positions": positions,
 			"show_rates": taxes.shows_rates(rates),
 			"totals": _totals(doc, rates, counted),
-			"notices": _notices(doc, config),
+			"notices": _notices(doc),
 			"payment": [*_payment_terms(doc), *closing],
 			"terms": doc.get("terms") or "",
 		}
@@ -263,7 +256,6 @@ def briefbote_sales_order(doc) -> dict:
 	"""What the print format Auftragsbestätigung prints of a Sales Order besides the frame of the letter: the quotation
 	and the order of the customer it confirms, when it is delivered or performed, its positions and totals, the tax
 	notices and the agreed payment terms (briefbote/sales/order.py)."""
-	config = settings(doc.company)
 	counted = [row.name for row in doc.items]
 	rates = _rates(doc, counted)
 	when = order.delivery(
@@ -292,7 +284,7 @@ def briefbote_sales_order(doc) -> dict:
 		(t("Your Order"), customer_order),
 		(t(order.OUR_QUOTATION), _quotation_reference(doc)),
 		(t(when.label), _dates(when.dates)) if when else ("", ""),
-		*_vat_ids(doc, config, doc.get("tax_id") or ""),
+		*_vat_ids(doc, doc.get("tax_id") or ""),
 	]
 	return _measured(
 		{
@@ -303,7 +295,7 @@ def briefbote_sales_order(doc) -> dict:
 			"positions": positions,
 			"show_rates": taxes.shows_rates(rates),
 			"totals": _totals(doc, rates, counted),
-			"notices": _notices(doc, config),
+			"notices": _notices(doc),
 			"payment": [*_payment_terms(doc), *(t(text) for text in order.closing(_asks(doc)))],
 			"terms": doc.get("terms") or "",
 		}
@@ -489,7 +481,6 @@ def briefbote_proforma(doc) -> dict:
 	erpnext/selling/doctype/proforma_invoice/proforma_invoice.py), or of the order itself: the positions and their
 	total with VAT, but no tax amount or rate, the notices of the tax case and that it is no invoice
 	(briefbote/sales/proforma.py)."""
-	config = settings(doc.company)
 	hidden = bool(cint(doc.get("hide_item_qty")))
 	when = order.delivery(
 		getdate(doc.delivery_date) if doc.get("delivery_date") else None,
@@ -513,7 +504,7 @@ def briefbote_proforma(doc) -> dict:
 		_customer_number(doc.customer, doc.customer_name),
 		(t("Your Order"), _customer_order(doc)),
 		(t(when.label), _dates(when.dates)) if when else ("", ""),
-		*_vat_ids(doc, config, doc.get("tax_id") or ""),
+		*_vat_ids(doc, doc.get("tax_id") or ""),
 	]
 	lines = []
 	if flt(doc.discount_amount):
@@ -539,7 +530,7 @@ def briefbote_proforma(doc) -> dict:
 			"hide_quantities": hidden,
 			"show_rates": False,
 			"totals": lines,
-			"notices": [*_notices(doc, config), t(proforma.NOT_AN_INVOICE)],
+			"notices": [*_notices(doc), t(proforma.NOT_AN_INVOICE)],
 			"payment": [t(text) for text in proforma.closing(_asks(doc))],
 			"terms": doc.get("terms") or "",
 		}
@@ -616,9 +607,10 @@ def briefbote_advance_invoice(doc) -> dict:
 		[getdate(row.delivery_date) if row.get("delivery_date") else None for row in doc.items],
 	)
 	receipt = advance_invoice.received(issued, _receipts(doc)) if number and issued else None
-	tax_case, reason = _tax_case(doc, config)
-	small_business = bool(cint(config.small_business))
-	both = document.needs_both_vat_ids(tax_case, small_business)
+	tax_case, reason = tax_case_of(doc)
+	status = small_business(doc)
+	is_small_business = bool(status)
+	both = document.needs_both_vat_ids(tax_case, is_small_business)
 	company_vat_id = frappe.get_cached_value("Company", doc.company, "tax_id") or ""
 	title = t(advance_invoice.TITLE)
 	info = [
@@ -629,7 +621,7 @@ def briefbote_advance_invoice(doc) -> dict:
 		(t("Your Order"), _customer_order(doc)),
 		(t(when[0]), t(advance_invoice.EXPECTED).format(_dates(when[1]))) if when else ("", ""),
 		(t(advance_invoice.RECEIVED), _date(receipt)),
-		*_vat_ids(doc, config, doc.get("tax_id") or ""),
+		*_vat_ids(doc, doc.get("tax_id") or ""),
 	]
 	positions = [_position(doc, row, rates, []) for row in doc.items]
 	asks = _asks(doc)
@@ -641,14 +633,18 @@ def briefbote_advance_invoice(doc) -> dict:
 		needs_both_vat_ids=both,
 		recipient_vat_id=bool(doc.get("tax_id")),
 		own_vat_id=bool(company_vat_id),
-		taxable=document.charges_tax(tax_case, small_business),
+		taxable=document.charges_tax(tax_case, is_small_business),
 		charges_tax=_charges_tax(doc),
 		states_reason=bool(reason),
+		exempt_without_reason=exempt_without_reason(tax_case, reason) and not is_small_business,
+		small_business_unknown=status is None,
 		bases_known=_bases_known(doc, rates, counted),
 		asks_payment=numbered and asks,
 		bank_account=bool(config.bank_accounts),
 	)
-	findings = [t(text) for text in (*advance_invoice.findings(numbered), *completeness.missing(facts))]
+	findings = finding_texts(
+		(*advance_invoice.findings(numbered), *completeness.missing(facts)), status_day(doc)
+	)
 	request = advance_invoice.request(numbered, asks, bool(config.bank_accounts))
 	text, values = advance_invoice.subject(number, doc.name)
 	return _measured(
@@ -663,7 +659,7 @@ def briefbote_advance_invoice(doc) -> dict:
 			"hide_quantities": hidden,
 			"show_rates": taxes.shows_rates(rates),
 			"totals": _totals(doc, rates, counted),
-			"notices": [*_notices(doc, config), *(t(notice) for notice in advance_invoice.notices(when))],
+			"notices": [*_notices(doc), *(t(notice) for notice in advance_invoice.notices(when))],
 			"payment": [
 				t(request).format(doc.get_formatted("rounded_total" if _rounded(doc) else "grand_total"))
 			]

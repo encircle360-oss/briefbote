@@ -35,14 +35,14 @@ Unter den Summen steht „Abrechnung durch den Leistungsempfänger im Gutschrift
 
 ## Steuerfälle im Einkauf
 
-Die Einstellungen Geschäftspost geben jeder Vorlage für Einkaufssteuern ihren Steuerfall; eine Vorlage ohne Zeile ist ein im Inland steuerpflichtiger Umsatz.
+Den Steuerfall jeder Vorlage für Einkaufssteuern gibt Steuerbote ([Steuerfälle aus Steuerbote](einrichtung.md#steuerfälle-aus-steuerbote)): Die Gutschrift zeigt Umsatzsteuer in den Kategorien S und Z und ohne Einordnung und druckt den Hinweis zum Schlüssel der Vorlage.
 
-| Steuerfall | Summen | Hinweis | Quelle |
+| Steuerfall (Schlüssel des Hinweises) | Summen | Hinweis | Quelle |
 |---|---|---|---|
-| Im Inland steuerpflichtig | Umsatzsteuer je Satz mit Bemessungsgrundlage | keiner | § 14 Abs. 4 Satz 1 Nr. 8 UStG |
-| Steuerschuldnerschaft des Leistungsempfängers im Inland | keine Steuer | „Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, § 13b UStG).“ | § 13b, § 14a Abs. 5 UStG |
-| Lieferant ist Kleinunternehmer | keine Steuer | „Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Steuerbefreiung für Kleinunternehmer).“ | § 19 Abs. 1 UStG, § 34a UStDV |
-| Steuerfrei | keine Steuer | „Steuerfreie Leistung: “ und der Grund aus der Zeile | § 14 Abs. 4 Satz 1 Nr. 8 UStG |
+| Im Inland steuerpflichtig (kein Schlüssel) oder ohne Einordnung | Umsatzsteuer je Satz mit Bemessungsgrundlage | keiner | § 14 Abs. 4 Satz 1 Nr. 8 UStG |
+| § 13b UStG im Inland und aus dem Ausland (`reverse-charge`) | keine Steuer | „Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, § 13b UStG).“ | § 13b, § 14a Abs. 5 UStG |
+| Lieferant ist Kleinunternehmer (`small-business`) | keine Steuer | „Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Steuerbefreiung für Kleinunternehmer).“ | § 19 Abs. 1 UStG, § 34a UStDV |
+| Steuerfrei (`exempt`) | keine Steuer | „Steuerfreie Leistung: “ und der Grund aus dem Feld `steuerbote_tax_exemption_reason` der Vorlage für Einkaufssteuern; ohne Grund nennt der Befund des Belegs, dass er fehlt | § 14 Abs. 4 Satz 1 Nr. 8 UStG |
 
 ERPNext bucht die Steuer nach § 13b UStG mit einer Vorlage, die sie hinzufügt und wieder abzieht. Das ist die Steuer des Unternehmens, nicht des Lieferanten; das Format druckt bei diesen Fällen keine Steuerzeile.
 

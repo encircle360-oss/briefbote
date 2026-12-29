@@ -142,7 +142,7 @@ def quotations() -> list[Sale]:
 		Sale(
 			"KA-2026-0001",
 			"privat",
-			"",
+			"Kleinunternehmer",
 			[Position("Gartenpflege Frühjahr", Decimal(8), Decimal("35.00"))],
 			company=SMALL_COMPANY,
 			valid_till=date(2027, 1, 31),

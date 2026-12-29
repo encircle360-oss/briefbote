@@ -21,8 +21,8 @@ Die Regeln stehen in `briefbote/purchase/order.py`, das Lesen des Belegs in `bri
 | Lieferantennummer | `supplier`, wenn sie vom Namen abweicht |
 | Liefertermin | `schedule_date` der Positionen: ein Termin, sonst „Liefertermine“ als Spanne und der Termin an jeder Position; sonst `schedule_date` der Bestellung |
 | Positionen | Bezeichnung, Beschreibung, „Ihre Artikelnummer …“ aus `supplier_part_no`, Menge, Einheit, Einzelpreis, Betrag |
-| Umsatzsteuer | Steuerzeilen mit Satz und Bemessungsgrundlage aus den Steuerdetails, nur im Steuerfall „Im Inland steuerpflichtig“ der Vorlage für Einkaufssteuern (Einstellungen Geschäftspost) |
-| Hinweis | bei Leistungen nach § 13b UStG „Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, § 13b UStG).“ |
+| Umsatzsteuer | Steuerzeilen mit Satz und Bemessungsgrundlage aus den Steuerdetails, nur in den Kategorien S und Z der Vorlage für Einkaufssteuern und ohne Einordnung (Steuerfall aus Steuerbote, siehe [Gutschrift](gutschrift.md#steuerfälle-im-einkauf)) |
+| Hinweis | beim Schlüssel `reverse-charge` der Vorlage „Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, § 13b UStG).“ |
 | Zahlungsbedingungen | wie auf der [Auftragsbestätigung](auftragsbestaetigung.md#zahlungsbedingungen) |
 | Bitte um Bestätigung | „Bitte bestätigen Sie uns diese Bestellung unter Angabe der Bestellnummer.“, nur auf einer gebuchten Bestellung; ein Entwurf oder eine stornierte Bestellung trägt die Markierung „ENTWURF“ oder „STORNIERT“ |
 | Lieferanschrift | `shipping_address` |

@@ -78,18 +78,18 @@ UStAE 14.5 Abs. 16 verlangt die Angabe auch, wenn das Leistungsdatum dem Rechnun
 
 ## Steuerfälle und Hinweise
 
-Welcher Steuerfall eine Rechnung ist, sagen die Einstellungen Geschäftspost: Jede Vorlage für Verkaufssteuern bekommt dort ihren Steuerfall. Eine Vorlage ohne Zeile ist ein im Inland steuerpflichtiger Umsatz. Der Hinweis steht fett unter den Summen, in der Sprache der Rechnung.
+Welcher Steuerfall eine Rechnung ist, sagt Steuerbote an ihrer Vorlage für Verkaufssteuern: Aus dem Steuerfall der Vorlage folgen die Umsatzsteuerkategorie der E-Rechnung (`steuerbote_vat_category`) und der Schlüssel des Hinweises (`steuerbote_tax_notice`), die Briefbote liest, siehe [Steuerfälle aus Steuerbote](einrichtung.md#steuerfälle-aus-steuerbote). Den Wortlaut jedes Hinweises hält Briefbote. Umsatzsteuer druckt eine Rechnung in den Kategorien S und Z und ohne Einordnung; ohne Einordnung, etwa ohne Steuerbote, druckt sie keinen Hinweis eines Steuerfalls. Der Hinweis steht fett unter den Summen, in der Sprache der Rechnung.
 
-| Steuerfall | Hinweis (deutsch) | Quelle |
+| Steuerfall (Schlüssel des Hinweises) | Hinweis (deutsch) | Quelle |
 |---|---|---|
-| Im Inland steuerpflichtig | keiner | – |
-| Innergemeinschaftliche Lieferung | „Steuerfreie innergemeinschaftliche Lieferung (§ 4 Nr. 1 Buchst. b i. V. m. § 6a UStG).“ und beide USt-IdNrn. im Informationsblock | § 14 Abs. 4 Satz 1 Nr. 8, § 14a Abs. 3 UStG; UStAE 14a.1 Abs. 4 |
-| Leistung an Unternehmen in einem anderen EU-Staat | „Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge). Die Leistung ist im Inland nicht steuerbar (§ 3a Abs. 2 UStG).“ und beide USt-IdNrn. | § 14a Abs. 1 UStG; UStAE 14a.1 Abs. 2 Satz 3, Abs. 6 Satz 2 |
-| Steuerschuldnerschaft des Leistungsempfängers im Inland | „Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, § 13b UStG).“ | § 13b Abs. 2, 5, § 14a Abs. 5 UStG; UStAE 13b.14 Abs. 1 |
-| Ausfuhrlieferung | „Steuerfreie Ausfuhrlieferung (§ 4 Nr. 1 Buchst. a i. V. m. § 6 UStG).“ | § 14 Abs. 4 Satz 1 Nr. 8 UStG; UStAE 14.5 Abs. 20 |
-| Leistung an Unternehmen außerhalb der EU | „Im Inland nicht steuerbare Leistung: Der Leistungsort liegt außerhalb der EU (§ 3a Abs. 2 UStG).“ | kein Pflichthinweis, siehe [Strittig](#strittig-und-vorsichtig-gelöst) |
-| Steuerfrei | „Steuerfreie Leistung: “ und der Grund aus der Zeile des Steuerfalls oder dem Feld `tax_exemption_reason` des Belegs (erpnext_germany) | § 14 Abs. 4 Satz 1 Nr. 8 UStG; UStAE 14.5 Abs. 20 |
-| Kleinunternehmer (Einstellung des Unternehmens) | „Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Steuerbefreiung für Kleinunternehmer).“, für jede Rechnung des Unternehmens | § 19 Abs. 1 UStG, § 34a Satz 1 Nr. 5 UStDV; UStAE 14.7a Abs. 1 |
+| Im Inland steuerpflichtig, Nullsteuersatz (kein Schlüssel) | keiner | – |
+| Innergemeinschaftliche Lieferung (`intra-community-supply`) | „Steuerfreie innergemeinschaftliche Lieferung (§ 4 Nr. 1 Buchst. b i. V. m. § 6a UStG).“ und beide USt-IdNrn. im Informationsblock | § 14 Abs. 4 Satz 1 Nr. 8, § 14a Abs. 3 UStG; UStAE 14a.1 Abs. 4 |
+| Sonstige Leistung an Unternehmer im übrigen Gemeinschaftsgebiet (`eu-service`) | „Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge). Die Leistung ist im Inland nicht steuerbar (§ 3a Abs. 2 UStG).“ und beide USt-IdNrn. | § 14a Abs. 1 UStG; UStAE 14a.1 Abs. 2 Satz 3, Abs. 6 Satz 2 |
+| Steuerschuldnerschaft des Leistungsempfängers im Inland (`reverse-charge`) | „Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, § 13b UStG).“ | § 13b Abs. 2, 5, § 14a Abs. 5 UStG; UStAE 13b.14 Abs. 1 |
+| Ausfuhrlieferung (`export`) | „Steuerfreie Ausfuhrlieferung (§ 4 Nr. 1 Buchst. a i. V. m. § 6 UStG).“ | § 14 Abs. 4 Satz 1 Nr. 8 UStG; UStAE 14.5 Abs. 20 |
+| Sonstige Leistung an Unternehmer im Drittlandsgebiet (`non-eu-service`) | „Im Inland nicht steuerbare Leistung: Der Leistungsort liegt außerhalb der EU (§ 3a Abs. 2 UStG).“ | kein Pflichthinweis, siehe [Strittig](#strittig-und-vorsichtig-gelöst) |
+| Steuerfrei mit oder ohne Vorsteuerabzug (`exempt`) | „Steuerfreie Leistung: “ und der Grund aus dem Feld `tax_exemption_reason` des Belegs, das erpnext_germany aus der Vorlage holt; ohne Grund, auch auf einer Site ohne erpnext_germany, die dafür kein Feld hat, kein Hinweis, und der Befund „Die Leistung ist steuerfrei, aber ihre Steuervorlage nennt keinen Grund der Steuerbefreiung“ steht über dem Beleg | § 14 Abs. 4 Satz 1 Nr. 8 UStG; UStAE 14.5 Abs. 20 |
+| Kleinunternehmer (`small-business`, oder das Unternehmen ist am letzten Tag der Leistung Kleinunternehmer nach ERP-Germany oder Steuerbote; kennt die App für den Tag keinen Status, druckt die Rechnung wie die eines regelbesteuerten Unternehmens mit dem Befund, dass der Status fehlt) | „Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Steuerbefreiung für Kleinunternehmer).“, für jede Rechnung des Unternehmens an einem solchen Tag | § 19 Abs. 1 UStG, § 34a Satz 1 Nr. 5 UStDV; UStAE 14.7a Abs. 1 |
 
 Zum Wortlaut:
 
@@ -262,7 +262,7 @@ Diese Formulierungen und Entscheidungen soll eine Steuerberatung oder ein Rechts
 | Leistung an Unternehmen in der EU | „Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge). Die Leistung ist im Inland nicht steuerbar (§ 3a Abs. 2 UStG).“ | Ist der zweite Satz richtig und nützlich? |
 | § 13b UStG im Inland | „Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, § 13b UStG).“ | Wortlaut ausreichend? |
 | Ausfuhr | „Steuerfreie Ausfuhrlieferung (§ 4 Nr. 1 Buchst. a i. V. m. § 6 UStG).“ | Wortlaut ausreichend? |
-| Leistung an Unternehmen außerhalb der EU | „Im Inland nicht steuerbare Leistung: Der Leistungsort liegt außerhalb der EU (§ 3a Abs. 2 UStG).“ | Kein Pflichthinweis; ist der Hinweis so richtig? |
+| Sonstige Leistung an Unternehmer im Drittlandsgebiet (`non-eu-service`) | „Im Inland nicht steuerbare Leistung: Der Leistungsort liegt außerhalb der EU (§ 3a Abs. 2 UStG).“ | Kein Pflichthinweis; ist der Hinweis so richtig? |
 | Steuerfrei | „Steuerfreie Leistung: “ mit dem Grund aus den Einstellungen | Genügt der Grund in Worten mit Vorschrift? |
 | Kleinunternehmer | „Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Steuerbefreiung für Kleinunternehmer).“ | Wortlaut nach der Neufassung des § 19 UStG ab 2025 ausreichend? |
 | Kaufmännische Gutschrift | Titel „Kaufmännische Gutschrift“ und „Diese Gutschrift mindert das Entgelt für frühere Lieferungen oder Leistungen (§ 17 UStG). Sie ist keine Gutschrift im Sinne des § 14 Abs. 2 Satz 5 UStG.“ | Titel und Satz so richtig, auch für Gutschriften, die keine Entgeltminderung sind? |
