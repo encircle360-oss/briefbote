@@ -48,6 +48,9 @@
   "delivery_note_signature",
   "dunning_section",
   "base_rates",
+  "base_rate_auto_update",
+  "base_rate_last_check",
+  "base_rate_source",
   "column_break_dunning",
   "dunning_levels",
   "taxes_section",
@@ -328,6 +331,29 @@
    "options": "Business Document Base Rate"
   },
   {
+   "default": "0",
+   "description": "Once a day, one request to the data interface of the Deutsche Bundesbank and, only for a half-year it does not carry yet, one to its web page on the base rate; nothing of this site is sent. Only rates for half-years after the newest row are added, and only where both sources and every row of the table agree; nothing is ever changed or removed.",
+   "fieldname": "base_rate_auto_update",
+   "fieldtype": "Check",
+   "label": "Fetch the Base Rate Automatically from the Deutsche Bundesbank"
+  },
+  {
+   "depends_on": "base_rate_auto_update",
+   "fieldname": "base_rate_last_check",
+   "fieldtype": "Datetime",
+   "label": "Last Successful Retrieval",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "depends_on": "base_rate_auto_update",
+   "fieldname": "base_rate_source",
+   "fieldtype": "Small Text",
+   "label": "Sources of the Retrieval",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "column_break_dunning",
    "fieldtype": "Column Break"
   },
@@ -366,7 +392,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-28 12:00:00.000000",
+ "modified": "2026-12-29 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Briefbote",
  "name": "Business Document Settings",

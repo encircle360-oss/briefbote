@@ -8,7 +8,7 @@ Das Druckformat „Mahnung“ druckt eine Mahnung (Dunning) von ERPNext als Brie
 
 Die Regeln stehen in `briefbote/dunning/interest.py` (Verzug, Verzugszinsen, Pauschale, Basiszinssatz) und `briefbote/dunning/letter.py` (Stufen, Texte, Frist, Prüfung der gebuchten Beträge), das Lesen des Belegs in `briefbote/briefbote/dunning.py` (`briefbote_dunning`), das Layout in `briefbote/briefbote/print_format/mahnung/mahnung.html` mit `dunning_letter.html`, dem gemeinsamen `findings.html` und den Regeln im gemeinsamen `style.html` unter `briefbote/templates/includes/briefbote/`.
 
-Die Quellen sind das BGB in der Fassung von [gesetze-im-internet.de](https://www.gesetze-im-internet.de/), gelesen am 25.11.2026, die [Tabelle des Basiszinssatzes der Deutschen Bundesbank](https://www.bundesbank.de/de/bundesbank/organisation/agb-und-regelungen/basiszinssatz-607820), gelesen am 25.11.2026, und der UStAE im Stand vom 13.11.2026. Briefbote ist keine Rechtsberatung: Ob und in welcher Höhe eine Forderung besteht, verantwortet, wer mahnt (siehe [Haftungsausschluss](haftungsausschluss.md)).
+Die Quellen sind das BGB in der Fassung von [gesetze-im-internet.de](https://www.gesetze-im-internet.de/), gelesen am 25.11.2026, die [Tabelle des Basiszinssatzes der Deutschen Bundesbank](https://www.bundesbank.de/de/bundesbank/organisation/agb-und-regelungen/basiszinssatz-607820), gelesen am 29.12.2026, ihre [Zeitreihe des Basiszinssatzes](https://api.statistiken.bundesbank.de/rest/data/BBIN1/M.DE.BBK.BBKBAS2.EUR.ME?format=csv&lang=de) (Stand vom 30.11.2026), gelesen am 29.12.2026, und der UStAE im Stand vom 13.11.2026. Briefbote ist keine Rechtsberatung: Ob und in welcher Höhe eine Forderung besteht, verantwortet, wer mahnt (siehe [Haftungsausschluss](haftungsausschluss.md)).
 
 ## Keine Rechnung
 
@@ -60,7 +60,7 @@ Die Gebühr einer Mahnung (`dunning_fee`) druckt das Format als „Pauschale (§
 
 ## Basiszinssatz
 
-Der Basiszinssatz ändert sich zum 1. Januar und 1. Juli; die Deutsche Bundesbank gibt ihn im Bundesanzeiger bekannt ([§ 247 BGB](https://www.gesetze-im-internet.de/bgb/__247.html)). Briefbote kennt keinen Satz im Code: Die Einstellungen Geschäftspost haben die Tabelle „Basiszinssätze“ (gültig ab, Satz), die neue Einstellungen und die Aktualisierung auf diese Version mit den Sätzen füllen, die die Bundesbank bis zum 25.11.2026 veröffentlicht hat:
+Der Basiszinssatz ändert sich zum 1. Januar und 1. Juli; die Deutsche Bundesbank gibt ihn im Bundesanzeiger bekannt ([§ 247 BGB](https://www.gesetze-im-internet.de/bgb/__247.html)). Briefbote kennt keinen Satz im Code: Die Einstellungen Geschäftspost haben die Tabelle „Basiszinssätze“ (gültig ab, Satz). Ein Satz gilt ab seinem Tag „gültig ab“ bis zum Tag vor der nächsten Zeile. Briefbote bringt die Sätze mit, die die Bundesbank bis zum 29.12.2026 veröffentlicht hat:
 
 | gültig ab | Basiszinssatz |
 |---|---|
@@ -72,8 +72,38 @@ Der Basiszinssatz ändert sich zum 1. Januar und 1. Juli; die Deutsche Bundesban
 | 01.07.2025 | 1,27 % |
 | 01.01.2026 | 1,27 % |
 | 01.07.2026 | 1,52 % |
+| 01.01.2027 | 2,02 % |
 
-Zum 1. Januar und 1. Juli trägt das Unternehmen den neuen Satz aus der [Tabelle der Bundesbank](https://www.bundesbank.de/de/bundesbank/organisation/agb-und-regelungen/basiszinssatz-607820) ein, auch wenn er sich nicht ändert. Ohne Zeile für das Halbjahr eines Zinstags lassen sich die Zinsen nicht prüfen, und das Format zeigt den Befund; die Prüfung der Einrichtung (`check`, siehe [Einrichtung](einrichtung.md#prüfen-was-fehlt)) warnt, wenn für den heutigen Tag kein Satz eingetragen ist.
+Neue Einstellungen bekommen alle diese Sätze. Bestehende Einstellungen bekommen bei jeder Aktualisierung (`bench migrate`) die mitgebrachten Sätze, deren Tag ihre Tabelle noch nicht hat. Eine Zeile, die die Tabelle schon hat, bleibt, wie sie ist, auch wenn ihr Satz abweicht; Briefbote ändert und löscht keine Zeile.
+
+Zum 1. Januar und 1. Juli trägt das Unternehmen den neuen Satz aus der [Tabelle der Bundesbank](https://www.bundesbank.de/de/bundesbank/organisation/agb-und-regelungen/basiszinssatz-607820) ein, auch wenn er sich nicht ändert, oder lässt ihn [automatisch abrufen](#automatischer-abruf-von-der-deutschen-bundesbank). Ohne Zeile für das Halbjahr eines Zinstags lassen sich die Zinsen nicht prüfen, und das Format zeigt den Befund. Die Prüfung der Einrichtung (`check`, siehe [Einrichtung](einrichtung.md#prüfen-was-fehlt)) warnt,
+
+- wenn die neueste Zeile vor dem Beginn des laufenden Halbjahrs gilt, also vor dem 1. Januar oder 1. Juli des heutigen Tages: Die Warnung nennt das fehlende Halbjahr, den Tag der neuesten Zeile und die Seite der Bundesbank;
+- wenn für den heutigen Tag gar kein Satz eingetragen ist;
+- wenn der automatische Abruf eingeschaltet ist und seit mehr als einer Woche kein Abruf gelungen ist, gezählt ab dem letzten gelungenen Abruf oder ab dem Einschalten, wenn es später war.
+
+### Automatischer Abruf von der Deutschen Bundesbank
+
+Wer den Satz nicht von Hand eintragen will, schaltet in den Einstellungen Geschäftspost „Basiszinssatz automatisch von der Deutschen Bundesbank abrufen“ ein. Die Einstellung ist ausgeschaltet, bis jemand sie einschaltet, und gilt je Unternehmen.
+
+- **Woher der Satz kommt:** Briefbote fragt zwei Quellen der Bundesbank. Die Hauptquelle ist ihre Datenschnittstelle, die dokumentierte Zeitreihe BBIN1.M.DE.BBK.BBKBAS2.EUR.ME („Basiszinssatz gemäß BGB“) des [Statistik-Webservice der Bundesbank](https://api.statistiken.bundesbank.de/rest/data/BBIN1/M.DE.BBK.BBKBAS2.EUR.ME?format=csv&lang=de) mit einem Wert je Monat: Der Wert des Januars gilt ab 1. Januar, der des Julis ab 1. Juli. Die Zeitreihe enthält ein neues Halbjahr aber erst mit dessen Monat; am 29.12.2026 endete sie mit Dezember 2026 und hatte den Satz von 2,02 % ab 01.01.2027 noch nicht. Deshalb fragt Briefbote die [Webseite der Bundesbank zum Basiszinssatz](https://www.bundesbank.de/de/bundesbank/organisation/agb-und-regelungen/basiszinssatz-607820) nur nach einem Halbjahr, das die Datenschnittstelle noch nicht hat: nach dem laufenden Halbjahr, wenn es ihr fehlt, und in den letzten vier Wochen vor einem 1. Januar oder 1. Juli nach dem kommenden. Sonst wird die Webseite nicht abgerufen. Wo beide Quellen ein Halbjahr nennen, müssen sie übereinstimmen; am 29.12.2026 stimmten sie für alle 49 gemeinsamen Halbjahre überein.
+- **Was geschieht:** Einmal am Tag liest Briefbote die Quellen und ergänzt die Tabelle „Basiszinssätze“ jedes Unternehmens, das den Abruf eingeschaltet hat. Die Schaltfläche „Jetzt abrufen“ im Formular, sichtbar bei gespeichertem, eingeschaltetem Abruf, tut dasselbe sofort für dieses Unternehmen und sagt, was geschehen ist: welche Sätze aus welcher Quelle hinzugekommen sind, dass nichts Neues da war, oder warum nichts geändert wurde. Hat das Formular ungespeicherte Änderungen, bittet sie zuerst um Speichern, denn sie lädt das Formular danach neu. Sie steht nur Benutzern zur Verfügung, die die Einstellungen ändern dürfen.
+- **Was die Site verlässt:** höchstens zwei einfache Abfragen (GET) an die Bundesbank je Lauf, für alle Unternehmen zusammen: eine an die Datenschnittstelle und, nur wenn nötig, eine an die Webseite; ohne eingeschaltetes Unternehmen keine. Briefbote sendet dabei keine Daten der Site, keine Angaben zum Unternehmen und keine Zugangsdaten. Briefbote folgt keiner Weiterleitung auf eine andere Adresse, liest höchstens 2 MB je Antwort, bricht nach 10 Sekunden ohne Verbindung, 30 Sekunden ohne Daten oder 60 Sekunden insgesamt ab und versucht es erst im nächsten Lauf wieder.
+- **Was sich ändert:** nur neue Zeilen am Ende der Tabelle, für die Halbjahre nach ihrer neuesten Zeile, lückenlos eines nach dem anderen und höchstens bis zum nächsten Halbjahr nach dem heutigen Tag. Ein Satz gilt wie jeder eingetragene ab seinem Tag „gültig ab“; die Bundesbank veröffentlicht ihn vorher, und eine Mahnung rechnet ihn erst für Zinstage ab diesem Tag. Briefbote ändert und löscht nie eine Zeile und speichert dabei die übrigen Einstellungen nicht mit: Ein anderes Feld, das beim Speichern nicht mehr gültig wäre, hält die Sätze nicht auf. Kommen Zeilen hinzu, gelten die Einstellungen als geändert; wer sie vorher geöffnet hatte, lädt sie vor dem Speichern neu. Ein Abruf ohne Neues ändert nur „Letzter erfolgreicher Abruf“ und „Quellen des Abrufs“.
+- **Wenn eine Quelle ausfällt:** Ist eine Quelle nicht erreichbar oder nicht sicher lesbar, steht das im Fehlerprotokoll (Error Log), und die andere darf allein Zeilen ergänzen, nach denselben Regeln. Fällt die Datenschnittstelle aus, fragt Briefbote die Webseite in jedem Fall.
+- **Wann eine Quelle nicht verwendet wird:**
+  - Die Datenschnittstelle antwortet nicht mit der Zeitreihe des Basiszinssatzes; ein Wert ist keine Zahl oder liegt außerhalb von −5 % bis 15 %; die Monate eines Halbjahrs nennen verschiedene Sätze oder der erste Monat eines Halbjahrs fehlt; sie hat weniger als 30 Monate.
+  - Die Webseite hat nicht genau eine Tabelle mit der Spalte „gültig ab“ (andere Tabellen der Seite zählen nicht), oder eine Zeile dieser Tabelle außer der Überschrift ist kein Satz in Prozent, mit Komma oder Punkt, positiv oder negativ, gültig ab einem 1. Januar oder 1. Juli ab 2002, zwischen −5 % und 15 %. Eine solche Zeile, etwa mit einer Fußnote oder einem Tippfehler, lässt Briefbote nicht still weg.
+  - Die Quelle ist nicht erreichbar, antwortet mit einem Fehler oder einer Weiterleitung, ist zu groß oder zu langsam.
+- **Wann sich nichts ändert:** Dann schreibt Briefbote den Grund in das Fehlerprotokoll, und ein Mensch vergleicht Tabelle und Quellen.
+  - Datenschnittstelle und Webseite nennen für ein Halbjahr verschiedene Sätze.
+  - Die Bundesbank nennt für einen Tag, den die Tabelle schon hat, einen anderen Satz, oder für einen Tag zwei Sätze; die Tabelle korrigiert ein Mensch von Hand, wo sie falsch ist.
+  - Es sind weniger als fünf Halbjahre, ein Satz gilt ab einem Tag nach dem nächsten Halbjahr, zwischen der neuesten Zeile der Tabelle und den neuen Zeilen fehlt ein Halbjahr, oder der neueste Satz der Bundesbank ist mehr als ein Halbjahr älter als die neueste Zeile der Tabelle.
+  - Keine der beiden Quellen ist verwendbar.
+- **Nichts Neues:** Hat die Tabelle schon jeden Satz der Bundesbank, oder hat jemand den Satz des nächsten Halbjahrs von Hand eingetragen, bevor die Bundesbank ihn zeigt, ist das kein Fehler: Der Abruf gelingt ohne neue Zeile.
+- **Woran man es sieht:** „Letzter erfolgreicher Abruf“ sagt, wann Briefbote die Sätze zuletzt gelesen und angenommen hat, auch wenn nichts Neues dabei war; „Quellen des Abrufs“ nennt jede gelesene Quelle mit ihrer Adresse und den Tagen der Zeilen, die sie hinzugefügt hat. Ein abgelehnter oder gescheiterter Abruf und jede ausgefallene Quelle stehen mit dem Titel „Basiszinssatz: …“ im Fehlerprotokoll; ein abgelehnter Abruf ändert „Letzter erfolgreicher Abruf“ nicht. Ist der letzte gelungene Abruf, oder das Einschalten des Abrufs, wenn es später war, mehr als eine Woche her, warnt `check`; den Zeitpunkt des Einschaltens liest Briefbote aus dem Versionsverlauf der Einstellungen.
+
+Bekannt gemacht ist der Basiszinssatz rechtlich im Bundesanzeiger (§ 247 Abs. 2 BGB); Datenschnittstelle und Webseite sind die Veröffentlichungen, die die Bundesbank selbst dazu führt.
 
 ## Empfohlene Einrichtung: Mahnarten ohne Zinsen und Gebühr
 
@@ -110,6 +140,7 @@ Jede Seite nennt im Fuß „Mahnung MZ-2026-0002 · Seite 1 von 2“; der Kopf d
 | Pauschale | 40 Euro je Rechnung in Verzug, nie gegenüber Verbrauchern | Richtig je Rechnung? |
 | Gebühr gegenüber Verbrauchern | stets ein Befund | Sind Mahnkosten als Verzugsschaden gegenüber Verbrauchern zulässig und wie hoch? |
 | Texte | sachlich, ohne Androhung | Wortlaut der Stufen angemessen? |
+| Quelle des Basiszinssatzes | der automatische Abruf liest die Zeitreihe der Datenschnittstelle und, für ein Halbjahr, das ihr fehlt, die Webseite der Bundesbank, nicht den Bundesanzeiger | Genügen die Veröffentlichungen der Bundesbank als Quelle, wenn ein Mensch die Tabelle der Einstellungen bei Zweifeln mit dem Bundesanzeiger vergleicht? |
 
 ## Nachweis
 

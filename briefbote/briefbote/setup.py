@@ -3,16 +3,14 @@ the rule of briefbote/setup/tax_cases.py. Both are whitelisted for scripts that 
 docs/einrichtung.md shows the calls.
 """
 
-from decimal import Decimal
-
 import frappe
 from frappe import _
 from frappe.contacts.doctype.address.address import get_default_address
 from frappe.translate import print_language
 from frappe.utils import cint, formatdate, getdate, nowdate
 
-from briefbote.briefbote import printing
-from briefbote.dunning import interest
+from briefbote.briefbote import base_rates, printing
+from briefbote.dunning import bundesbank, interest
 from briefbote.layout import letter
 from briefbote.setup import check as checks
 from briefbote.setup import tax_cases
@@ -103,18 +101,25 @@ def check(company: str) -> list[dict]:
 
 
 def _base_rate(company: str) -> list[dict]:
-	"""A warning where the settings hold no base rate for today, so that dunning letters can check their interest
-	(briefbote/dunning/interest.py)."""
+	"""Warnings where the settings hold no base rate for today or none for the half-year of today, so that dunning
+	letters can check their interest (briefbote/dunning/interest.py), and where the switched-on retrieval from the
+	Bundesbank has stopped succeeding (briefbote/briefbote/base_rates.py)."""
 	if not frappe.db.exists(SETTINGS, company):
 		return []
-	rates = [
-		interest.BaseRate(getdate(row.valid_from), Decimal(str(row.rate)))
-		for row in frappe.get_doc(SETTINGS, company).get("base_rates") or ()
-	]
+	settings = frappe.get_doc(SETTINGS, company)
+	rates = base_rates.stored(settings)
 	today = getdate(nowdate())
-	if interest.covers(rates, today, today):
-		return []
-	return [{"level": checks.WARNING, "message": _(interest.NO_BASE_RATE_TODAY).format(formatdate(today))}]
+	messages = base_rates.overdue(settings)
+	missing = interest.missing_half_year(rates, today)
+	if missing:
+		newest = max(row.valid_from for row in rates)
+		messages.insert(
+			0,
+			_(interest.MISSING_HALF_YEAR).format(formatdate(missing), formatdate(newest), bundesbank.SOURCE),
+		)
+	elif not interest.covers(rates, today, today):
+		messages.insert(0, _(interest.NO_BASE_RATE_TODAY).format(formatdate(today)))
+	return [{"level": checks.WARNING, "message": message} for message in messages]
 
 
 @frappe.whitelist()

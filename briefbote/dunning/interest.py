@@ -1,6 +1,6 @@
 """When a debtor is in default and how much default interest the law allows, from dated base rates the company keeps
 in its Einstellungen Geschäftspost. Nothing here knows a base rate of its own: PUBLISHED only seeds the table of new
-settings. docs/mahnung.md names each source.
+settings and adds the rows a table lacks. docs/mahnung.md names each source.
 """
 
 from collections.abc import Iterable
@@ -17,7 +17,7 @@ class BaseRate:
 	rate: Decimal
 
 
-# The base rate of § 247 BGB as the Deutsche Bundesbank publishes it, read on 25.11.2026 from
+# The base rate of § 247 BGB as the Deutsche Bundesbank publishes it, read on 29.12.2026 from
 # https://www.bundesbank.de/de/bundesbank/organisation/agb-und-regelungen/basiszinssatz-607820; three years back, the
 # usual limitation period of § 195 BGB.
 PUBLISHED = (
@@ -29,13 +29,32 @@ PUBLISHED = (
 	BaseRate(date(2025, 7, 1), Decimal("1.27")),
 	BaseRate(date(2026, 1, 1), Decimal("1.27")),
 	BaseRate(date(2026, 7, 1), Decimal("1.52")),
+	BaseRate(date(2027, 1, 1), Decimal("2.02")),
 )
 
+MISSING_HALF_YEAR = "The Einstellungen Geschäftspost hold no base rate for the half-year from {0}; the newest is valid from {1}. The Deutsche Bundesbank publishes the base rate for each 1 January and 1 July, also when it stays the same, at {2}. Until it is entered, dunning letters cannot check their interest."
 NO_BASE_RATE_TODAY = "No base rate of the Einstellungen Geschäftspost covers {0}; dunning letters cannot check their interest. Enter the base rate the Bundesbank publishes for each 1 January and 1 July."
 
 
 def _half_year(day: date) -> date:
 	return date(day.year, 1 if day.month < 7 else 7, 1)
+
+
+def lacking(rates: Iterable[BaseRate], published: Iterable[BaseRate]) -> tuple[BaseRate, ...]:
+	"""The published rows for dates the table does not hold; a row the table holds stays as it is."""
+	held = {row.valid_from for row in rates}
+	return tuple(row for row in published if row.valid_from not in held)
+
+
+def missing_half_year(rates: Iterable[BaseRate], today: date) -> date | None:
+	"""The 1 January or 1 July that starts the half-year of today, where the table knows a rate for today but none
+	valid from that day or later: § 247 Abs. 1 Satz 2 BGB changes the rate then, and the Bundesbank publishes it for
+	every half-year. None where the table has no rate for today at all, which NO_BASE_RATE_TODAY says."""
+	rates = list(rates)
+	if rate_on(rates, today) is None:
+		return None
+	start = _half_year(today)
+	return start if max(row.valid_from for row in rates) < start else None
 
 
 def rate_on(rates: Iterable[BaseRate], day: date) -> Decimal | None:

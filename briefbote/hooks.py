@@ -66,7 +66,8 @@ jinja = {
 # (briefbote/briefbote/optional): they follow the DocTypes of the site after installing and migrating, when another
 # app is installed and before one is uninstalled.
 after_install = "briefbote.briefbote.optional.sync"
-after_migrate = ["briefbote.briefbote.optional.sync"]
+# Every migrate gives each table of base rates the shipped rates it lacks (briefbote/briefbote/base_rates.py).
+after_migrate = ["briefbote.briefbote.optional.sync", "briefbote.briefbote.base_rates.add_published"]
 after_app_install = ["briefbote.briefbote.optional.app_installed"]
 before_app_uninstall = ["briefbote.briefbote.optional.app_uninstalling"]
 
@@ -94,3 +95,7 @@ doc_events = {
 	},
 	"Business Letter": {"validate": "briefbote.briefbote.correspondence.warn_without_subject"},
 }
+
+# The base rate from the Deutsche Bundesbank, only for the companies that switched its retrieval on in their
+# Einstellungen Geschäftspost (briefbote/briefbote/base_rates.py).
+scheduler_events = {"daily": ["briefbote.briefbote.base_rates.daily"]}
