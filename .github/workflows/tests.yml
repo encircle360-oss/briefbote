@@ -111,7 +111,7 @@ jobs:
           bench get-app eu_einvoice https://github.com/alyf-de/eu_einvoice --branch "$EU_EINVOICE_TAG"
           test "$(git -C apps/eu_einvoice rev-parse HEAD)" = "$EU_EINVOICE_COMMIT"
           bench get-app steuerbote https://github.com/encircle360-oss/steuerbote --branch "$STEUERBOTE_BRANCH"
-          git -C apps/steuerbote fetch --quiet --depth 1 origin "$STEUERBOTE_COMMIT"
+          git -C apps/steuerbote fetch --quiet --depth 1 https://github.com/encircle360-oss/steuerbote "$STEUERBOTE_COMMIT"
           git -C apps/steuerbote checkout --quiet "$STEUERBOTE_COMMIT"
           bench get-app briefbote "$GITHUB_WORKSPACE"
           bench setup requirements --dev
