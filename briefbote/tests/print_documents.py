@@ -18,9 +18,9 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 import frappe
+from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 
-from briefbote.invoice.document import Case
-from briefbote.invoice.self_billing import PurchaseCase
+from briefbote.invoice.document import TaxCase
 
 COMPANY = "Beispiel GmbH"
 ABBR = "BSP"
@@ -107,21 +107,79 @@ CENT = Decimal("0.01")
 # account, its own with the rate and the others with 0.
 GERMAN_ACCOUNTS = {19: "1776 - Umsatzsteuer 19 %", 7: "1771 - Umsatzsteuer 7 %"}
 
+# The fields by which the apps that classify a tax template give Briefbote the tax case, with their names: Steuerbote's
+# case of a sales and purchase tax template with the VAT category and the key of the notice that follow from it, and
+# erpnext_germany's reason of an exemption, which it fetches from the template onto the Sales Invoice. The proof prints
+# as on a site with both apps.
+PROVIDER_FIELDS = (
+	*(
+		(doctype, fieldname, label)
+		for doctype in ("Sales Taxes and Charges Template", "Purchase Taxes and Charges Template")
+		for fieldname, label in (
+			("steuerbote_tax_case", "Tax Case"),
+			("steuerbote_vat_category", "E-Invoice VAT Category"),
+			("steuerbote_tax_notice", "Legal Notice"),
+		)
+	),
+	("Sales Invoice", "tax_exemption_reason", "Tax Exemption Reason"),
+)
+
+
+@dataclass(frozen=True)
+class Classified:
+	"""A tax template as Steuerbote classifies it: the case and the category and notice that follow from it."""
+
+	case: str
+	tax_case: TaxCase
+
+
+DOMESTIC = Classified("Taxable in Germany", TaxCase("S"))
+PURCHASE_REVERSE_CHARGE = Classified(
+	"Reverse Charge in Germany (§ 13b UStG)", TaxCase("AE", "reverse-charge")
+)
 TEMPLATES = {
-	"Lieferung oder sonstige Leistung im Inland": (Case.DOMESTIC, 19, ""),
-	"Lieferung an Unternehmen in der EU": (Case.INTRA_COMMUNITY_SUPPLY, 0, ""),
-	"Sonstige Leistung an Unternehmen in der EU": (Case.EU_SERVICE, 0, ""),
-	"Bauleistungen nach § 13b UStG": (Case.REVERSE_CHARGE, 0, ""),
-	"Lieferung in Drittland": (Case.EXPORT, 0, ""),
-	"Sonstige Leistung an Unternehmen in Drittland": (Case.NON_EU_SERVICE, 0, ""),
-	"Steuerfrei Unterricht": (Case.EXEMPT, 0, "§ 4 Nr. 21 UStG (Unterrichtsleistungen)"),
+	"Lieferung oder sonstige Leistung im Inland": (DOMESTIC, 19, ""),
+	"Lieferung an Unternehmen in der EU": (
+		Classified("Intra-Community Supply", TaxCase("K", "intra-community-supply")),
+		0,
+		"",
+	),
+	"Sonstige Leistung an Unternehmen in der EU": (
+		Classified("Service to a Business in Another Member State", TaxCase("AE", "eu-service")),
+		0,
+		"",
+	),
+	"Bauleistungen nach § 13b UStG": (
+		Classified("Reverse Charge in Germany (§ 13b UStG)", TaxCase("AE", "reverse-charge")),
+		0,
+		"",
+	),
+	"Lieferung in Drittland": (Classified("Export", TaxCase("G", "export")), 0, ""),
+	"Sonstige Leistung an Unternehmen in Drittland": (
+		Classified("Service to a Business Outside the EU", TaxCase("O", "non-eu-service")),
+		0,
+		"",
+	),
+	"Steuerfrei Unterricht": (
+		Classified("Tax Exempt without Input Tax Deduction", TaxCase("E", "exempt")),
+		0,
+		"§ 4 Nr. 21 UStG (Unterrichtsleistungen)",
+	),
 }
+# The template the small business invoices with.
+SMALL_TEMPLATES = {
+	"Kleinunternehmer": (Classified("Small Business (§ 19 UStG)", TaxCase("E", "small-business")), 0, ""),
+}
+ALL_TEMPLATES = {**TEMPLATES, **SMALL_TEMPLATES}
 
 
 PURCHASE_TEMPLATES = {
-	"Sonstige Leistung aus dem Inland": (PurchaseCase.DOMESTIC, 19),
-	"Bauleistungen nach § 13b UStG": (PurchaseCase.REVERSE_CHARGE, 19),
-	"Kleinunternehmer Einkauf": (PurchaseCase.SMALL_BUSINESS, 0),
+	"Sonstige Leistung aus dem Inland": (DOMESTIC, 19),
+	"Bauleistungen nach § 13b UStG": (PURCHASE_REVERSE_CHARGE, 19),
+	"Kleinunternehmer Einkauf": (
+		Classified("Supplier Is a Small Business", TaxCase("E", "small-business")),
+		0,
+	),
 }
 
 
@@ -372,7 +430,7 @@ def invoices() -> list[Invoice]:
 		Invoice(
 			"KB-2026-0001",
 			"privat",
-			"",
+			"Kleinunternehmer",
 			[Item("Gartenpflege November", Decimal(6), Decimal("35.00"))],
 			company=SMALL_COMPANY,
 			period=november,
@@ -380,7 +438,7 @@ def invoices() -> list[Invoice]:
 		Invoice(
 			"KB-2026-0002",
 			"privat",
-			"",
+			"Kleinunternehmer",
 			[Item("Gartenpflege Jahrespauschale 2027", Decimal(1), Decimal("1200.00"), uom="Pauschal")],
 			company=SMALL_COMPANY,
 		),
@@ -674,6 +732,7 @@ def run() -> None:
 	# The logo of the company, without which ERPNext asks for it in the print view of the desk.
 	for company in (COMPANY, SMALL_COMPANY):
 		frappe.db.set_value("Company", company, "company_logo", LOGO)
+	make_provider_fields()
 	make_templates()
 	make_item_tax_templates()
 	make_bank_account()
@@ -685,7 +744,6 @@ def run() -> None:
 		make_invoice(invoice)
 	link_timesheets()
 	make_purchase_templates()
-	make_purchase_settings()
 	for key, supplier in SUPPLIERS.items():
 		make_supplier(key, supplier)
 	for invoice in self_billing_invoices():
@@ -787,14 +845,37 @@ def make_logo() -> None:
 		).insert(ignore_permissions=True)
 
 
+def make_provider_fields() -> None:
+	for doctype, fieldname, label in PROVIDER_FIELDS:
+		if not frappe.db.exists("Custom Field", {"dt": doctype, "fieldname": fieldname}):
+			fieldtype = "Small Text" if fieldname == "tax_exemption_reason" else "Data"
+			create_custom_field(
+				doctype, {"fieldname": fieldname, "label": label, "fieldtype": fieldtype, "read_only": 1}
+			)
+
+
+def classified(value: Classified) -> dict[str, str]:
+	"""The fields of a template that Steuerbote sets from its case."""
+	return {
+		"steuerbote_tax_case": value.case,
+		"steuerbote_vat_category": value.tax_case.category,
+		"steuerbote_tax_notice": value.tax_case.notice,
+	}
+
+
 def make_templates() -> None:
-	for company, abbr in ((COMPANY, ABBR), (LONG_COMPANY, LONG_ABBR)):
-		for title in TEMPLATES:
+	for company, abbr, templates in (
+		(COMPANY, ABBR, TEMPLATES),
+		(LONG_COMPANY, LONG_ABBR, TEMPLATES),
+		(SMALL_COMPANY, SMALL_ABBR, SMALL_TEMPLATES),
+	):
+		for title, (value, _rate, _reason) in templates.items():
 			insert(
 				"Sales Taxes and Charges Template",
 				name=f"{title} - {abbr}",
 				title=title,
 				company=company,
+				**classified(value),
 			)
 
 
@@ -892,15 +973,6 @@ def make_settings() -> None:
 		):
 			settings.append("footer_layout", {"column": column, "block": block})
 		settings.append("bank_accounts", {"bank_account": "Geschäftskonto - Beispielbank"})
-		for title, (case, _rate, reason) in TEMPLATES.items():
-			settings.append(
-				"tax_cases",
-				{
-					"taxes_and_charges": f"{title} - {ABBR}",
-					"tax_case": case.value,
-					"exemption_reason": reason,
-				},
-			)
 		settings.insert(ignore_permissions=True)
 	if not frappe.db.exists("Business Document Settings", SMALL_COMPANY):
 		small = frappe.new_doc("Business Document Settings")
@@ -910,7 +982,6 @@ def make_settings() -> None:
 				"letter_form": "A",
 				"stationery": "Blank paper",
 				"tax_number": "98/765/43210",
-				"small_business": 1,
 				"accent_color": "#7A3E9D",
 				"logo_position": "Left",
 				"font": "System sans-serif",
@@ -931,15 +1002,6 @@ def make_settings() -> None:
 				"managing_directors": "Max Mustermann",
 			}
 		)
-		for title, (case, _rate, reason) in TEMPLATES.items():
-			long.append(
-				"tax_cases",
-				{
-					"taxes_and_charges": f"{title} - {LONG_ABBR}",
-					"tax_case": case.value,
-					"exemption_reason": reason,
-				},
-			)
 		long.insert(ignore_permissions=True)
 
 
@@ -986,7 +1048,7 @@ def make_invoice(invoice: Invoice) -> None:
 	customer = CUSTOMERS[invoice.customer]
 	abbr = ABBRS[invoice.company]
 	template = f"{invoice.template} - {abbr}" if invoice.template else ""
-	default_rate = TEMPLATES[invoice.template][1] if invoice.template else 0
+	default_rate = ALL_TEMPLATES[invoice.template][1] if invoice.template else 0
 	net_by_rate: dict[int, Decimal] = {}
 	for index, item in enumerate(invoice.items, start=1):
 		amount = money(item.qty * item.rate)
@@ -1110,6 +1172,7 @@ def make_invoice(invoice: Invoice) -> None:
 		is_return=int(invoice.is_return),
 		return_against=invoice.return_against or None,
 		taxes_and_charges=template or None,
+		tax_exemption_reason=ALL_TEMPLATES[invoice.template][2] if invoice.template else None,
 		from_date=invoice.period[0] if invoice.period else None,
 		to_date=invoice.period[1] if invoice.period else None,
 		po_no=invoice.po_no,
@@ -1176,7 +1239,7 @@ def make_german_taxes(invoice: Invoice, abbr: str, net_by_rate: dict[int, Decima
 	detail = 0
 	for index, item in enumerate(invoice.items, start=1):
 		amount = money(item.qty * item.rate)
-		own = item.tax_rate if item.tax_rate is not None else TEMPLATES[invoice.template][1]
+		own = item.tax_rate if item.tax_rate is not None else ALL_TEMPLATES[invoice.template][1]
 		for row, rate in enumerate(rates, start=1):
 			detail += 1
 			charged = rate if rate == own else 0
@@ -1233,19 +1296,14 @@ def make_german_taxes(invoice: Invoice, abbr: str, net_by_rate: dict[int, Decima
 
 
 def make_purchase_templates() -> None:
-	for title in PURCHASE_TEMPLATES:
-		insert("Purchase Taxes and Charges Template", name=f"{title} - {ABBR}", title=title, company=COMPANY)
-
-
-def make_purchase_settings() -> None:
-	settings = frappe.get_doc("Business Document Settings", COMPANY)
-	if settings.get("purchase_tax_cases"):
-		return
-	for title, (case, _rate) in PURCHASE_TEMPLATES.items():
-		settings.append(
-			"purchase_tax_cases", {"purchase_taxes_and_charges": f"{title} - {ABBR}", "tax_case": case.value}
+	for title, (value, _rate) in PURCHASE_TEMPLATES.items():
+		insert(
+			"Purchase Taxes and Charges Template",
+			name=f"{title} - {ABBR}",
+			title=title,
+			company=COMPANY,
+			**classified(value),
 		)
-	settings.save(ignore_permissions=True)
 
 
 def make_supplier(key: str, supplier: Supplier) -> None:
@@ -1300,9 +1358,9 @@ def make_purchase_invoice(invoice: Invoice) -> None:
 	rows = []
 	if invoice.no_tax:
 		tax = Decimal(0)
-	elif case is PurchaseCase.DOMESTIC:
+	elif case is DOMESTIC:
 		rows = [("Add", tax)]
-	elif case is PurchaseCase.REVERSE_CHARGE:
+	elif case is PURCHASE_REVERSE_CHARGE:
 		rows = [("Add", tax), ("Deduct", tax)]
 	for index, (direction, amount) in enumerate(rows, start=1):
 		insert(
@@ -1328,7 +1386,7 @@ def make_purchase_invoice(invoice: Invoice) -> None:
 			tax_amount_after_discount_amount=amount,
 			base_tax_amount_after_discount_amount=amount,
 		)
-	grand = net + (tax if case is PurchaseCase.DOMESTIC else Decimal(0))
+	grand = net + (tax if case is DOMESTIC else Decimal(0))
 	insert(
 		"Purchase Invoice",
 		name=invoice.name,

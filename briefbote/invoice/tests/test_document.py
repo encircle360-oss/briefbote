@@ -3,7 +3,7 @@ from decimal import Decimal
 from unittest import TestCase
 
 from briefbote.invoice import document
-from briefbote.invoice.document import Case, Kind
+from briefbote.invoice.document import UNCLASSIFIED, Kind, Notice, TaxCase
 
 
 class KindTest(TestCase):
@@ -36,39 +36,85 @@ class KindTest(TestCase):
 		)
 
 
+# The classifications Steuerbote stores on a sales tax template: the VAT category of EN 16931 and the key of the
+# notice (steuerbote_vat_category, steuerbote_tax_notice).
+DOMESTIC = TaxCase("S")
+ZERO_RATE = TaxCase("Z")
+INTRA_COMMUNITY_SUPPLY = TaxCase("K", "intra-community-supply")
+EU_SERVICE = TaxCase("AE", "eu-service")
+REVERSE_CHARGE = TaxCase("AE", "reverse-charge")
+EXPORT = TaxCase("G", "export")
+NON_EU_SERVICE = TaxCase("O", "non-eu-service")
+EXEMPT = TaxCase("E", "exempt")
+SMALL_BUSINESS = TaxCase("E", "small-business")
+NOT_TAXABLE = TaxCase("O")
+CASES = (
+	DOMESTIC,
+	ZERO_RATE,
+	INTRA_COMMUNITY_SUPPLY,
+	EU_SERVICE,
+	REVERSE_CHARGE,
+	EXPORT,
+	NON_EU_SERVICE,
+	EXEMPT,
+	SMALL_BUSINESS,
+	NOT_TAXABLE,
+	UNCLASSIFIED,
+)
+
+
 class CaseTest(TestCase):
-	def test_a_case_is_read_from_its_name_and_none_is_a_domestic_taxable_supply(self):
-		self.assertIs(document.case("Intra-Community supply"), Case.INTRA_COMMUNITY_SUPPLY)
-		self.assertIs(document.case(None), Case.DOMESTIC)
-		self.assertIs(document.case(""), Case.DOMESTIC)
-		with self.assertRaises(ValueError):
-			document.case("Lieferung nach Mars")
+	def test_the_notice_keys_are_those_of_the_catalogue_of_steuerbote(self):
+		self.assertEqual(
+			[notice.value for notice in Notice],
+			[
+				"small-business",
+				"reverse-charge",
+				"intra-community-supply",
+				"export",
+				"eu-service",
+				"non-eu-service",
+				"exempt",
+			],
+		)
+
+	def test_a_key_briefbote_does_not_know_is_no_notice(self):
+		self.assertIsNone(TaxCase("S", "triangulation").notice_key)
+		self.assertIs(EXPORT.notice_key, Notice.EXPORT)
+		self.assertIsNone(UNCLASSIFIED.notice_key)
 
 	def test_the_eu_cases_name_both_vat_ids(self):
-		both = {case for case in Case if document.needs_both_vat_ids(case, small_business=False)}
-		self.assertEqual(both, {Case.INTRA_COMMUNITY_SUPPLY, Case.EU_SERVICE})
+		both = {case for case in CASES if document.needs_both_vat_ids(case, small_business=False)}
+		self.assertEqual(both, {INTRA_COMMUNITY_SUPPLY, EU_SERVICE})
 
 	def test_a_small_business_names_no_vat_id_of_the_recipient(self):
-		self.assertFalse(document.needs_both_vat_ids(Case.INTRA_COMMUNITY_SUPPLY, small_business=True))
+		self.assertFalse(document.needs_both_vat_ids(INTRA_COMMUNITY_SUPPLY, small_business=True))
 
 	def test_a_case_without_german_tax_shows_none(self):
 		self.assertEqual(
-			{case for case in Case if document.charges_tax(case, small_business=False)}, {Case.DOMESTIC}
+			{case for case in CASES if document.charges_tax(case, small_business=False)},
+			{DOMESTIC, ZERO_RATE, UNCLASSIFIED},
 		)
-		self.assertFalse(document.charges_tax(Case.DOMESTIC, small_business=True))
+		self.assertFalse(document.charges_tax(DOMESTIC, small_business=True))
 
 
 class NoticeTest(TestCase):
 	def test_a_domestic_taxable_supply_needs_no_notice(self):
-		self.assertEqual(document.notices(Kind.INVOICE, Case.DOMESTIC), [])
+		self.assertEqual(document.notices(Kind.INVOICE, DOMESTIC), [])
+		self.assertEqual(document.notices(Kind.INVOICE, ZERO_RATE), [])
+
+	def test_a_document_without_classification_prints_no_notice_of_a_tax_case(self):
+		self.assertEqual(document.notices(Kind.INVOICE, UNCLASSIFIED), [])
+		self.assertEqual(document.notices(Kind.INVOICE, NOT_TAXABLE), [])
 
 	def test_each_case_without_german_tax_says_why(self):
 		expected = {
-			Case.INTRA_COMMUNITY_SUPPLY: [(document.INTRA_COMMUNITY_SUPPLY, ())],
-			Case.EU_SERVICE: [(document.EU_SERVICE, ())],
-			Case.REVERSE_CHARGE: [(document.REVERSE_CHARGE, ())],
-			Case.EXPORT: [(document.EXPORT, ())],
-			Case.NON_EU_SERVICE: [(document.NON_EU_SERVICE, ())],
+			INTRA_COMMUNITY_SUPPLY: [(document.INTRA_COMMUNITY_SUPPLY, ())],
+			EU_SERVICE: [(document.EU_SERVICE, ())],
+			REVERSE_CHARGE: [(document.REVERSE_CHARGE, ())],
+			EXPORT: [(document.EXPORT, ())],
+			NON_EU_SERVICE: [(document.NON_EU_SERVICE, ())],
+			SMALL_BUSINESS: [(document.SMALL_BUSINESS, ())],
 		}
 		for case, notices in expected.items():
 			with self.subTest(case=case):
@@ -83,22 +129,22 @@ class NoticeTest(TestCase):
 
 	def test_an_exempt_supply_names_its_reason(self):
 		self.assertEqual(
-			document.notices(Kind.INVOICE, Case.EXEMPT, exemption_reason="Section 4 No. 14 UStG"),
+			document.notices(Kind.INVOICE, EXEMPT, exemption_reason="Section 4 No. 14 UStG"),
 			[(document.EXEMPT, ("Section 4 No. 14 UStG",))],
 		)
 
 	def test_an_exempt_supply_without_a_reason_has_no_notice_and_the_proof_finds_it(self):
-		self.assertEqual(document.notices(Kind.INVOICE, Case.EXEMPT), [])
+		self.assertEqual(document.notices(Kind.INVOICE, EXEMPT), [])
 
 	def test_a_small_business_says_so_whatever_the_case(self):
 		self.assertEqual(
-			document.notices(Kind.INVOICE, Case.EXPORT, small_business=True), [(document.SMALL_BUSINESS, ())]
+			document.notices(Kind.INVOICE, EXPORT, small_business=True), [(document.SMALL_BUSINESS, ())]
 		)
 
 	def test_a_commercial_credit_says_that_it_is_no_self_billing_invoice(self):
-		self.assertEqual(document.notices(Kind.CREDIT, Case.DOMESTIC), [(document.COMMERCIAL_CREDIT, ())])
+		self.assertEqual(document.notices(Kind.CREDIT, DOMESTIC), [(document.COMMERCIAL_CREDIT, ())])
 		self.assertEqual(
-			document.notices(Kind.CREDIT, Case.EXPORT),
+			document.notices(Kind.CREDIT, EXPORT),
 			[(document.COMMERCIAL_CREDIT, ()), (document.EXPORT, ())],
 		)
 

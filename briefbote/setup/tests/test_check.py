@@ -67,6 +67,16 @@ class CheckTest(TestCase):
 			],
 		)
 
+	def test_without_steuerbote_the_check_names_the_app_that_classifies_the_templates(self):
+		company = replace(COMPLETE, classified=False, unmapped_sales=("Lieferung in Drittland - BSP",))
+		self.assertEqual(check.findings(company), [Finding(check.WARNING, check.NO_CLASSIFICATION, ())])
+		self.assertIn("Steuerbote", check.NO_CLASSIFICATION)
+
+	def test_a_template_without_case_names_steuerbote(self):
+		for text in (check.UNMAPPED_SALES, check.UNMAPPED_PURCHASE):
+			with self.subTest(text=text):
+				self.assertIn("Steuerbote", text)
+
 	def test_on_pre_printed_paper_the_paper_carries_logo_and_particulars(self):
 		company = Company(
 			name="Beispiel GmbH",

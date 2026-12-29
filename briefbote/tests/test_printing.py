@@ -272,25 +272,6 @@ class PrintingTest(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			settings.save(ignore_permissions=True)
 
-	def test_the_settings_refuse_a_purchase_tax_template_of_another_company(self):
-		title = "Sonstige Leistung aus dem Inland"
-		template = documents.insert(
-			"Purchase Taxes and Charges Template",
-			name=f"{title} - {documents.LONG_ABBR}",
-			title=title,
-			company=documents.LONG_COMPANY,
-		)
-		case = documents.PURCHASE_TEMPLATES[title][0].value
-		settings = frappe.get_doc("Business Document Settings", documents.COMPANY)
-		settings.append("purchase_tax_cases", {"purchase_taxes_and_charges": template, "tax_case": case})
-		with self.assertRaises(frappe.ValidationError):
-			settings.save(ignore_permissions=True)
-
-	def test_the_settings_take_the_purchase_tax_templates_of_their_company(self):
-		settings = frappe.get_doc("Business Document Settings", documents.COMPANY)
-		self.assertTrue(settings.purchase_tax_cases)
-		settings.save(ignore_permissions=True)
-
 
 class SetupTest(IntegrationTestCase):
 	@classmethod
@@ -380,12 +361,6 @@ class SetupTest(IntegrationTestCase):
 		messages = [finding["message"] for finding in setup.check(documents.LONG_COMPANY)]
 		self.assertNotIn(checks.RETURN_ADDRESS_TOO_LONG, messages)
 
-	def test_the_rule_gave_the_templates_of_the_erpnext_setup_their_case(self):
-		settings = frappe.get_doc("Business Document Settings", documents.COMPANY)
-		cases = {row.taxes_and_charges: row.tax_case for row in settings.tax_cases}
-		self.assertEqual(cases[f"Lieferung in Drittland - {documents.ABBR}"], "Export")
-		self.assertEqual(setup.apply_tax_cases(documents.COMPANY), {"sales": [], "purchase": []})
-
 	def test_the_check_refuses_a_company_the_user_may_not_read_before_reading_it(self):
 		user = users.restricted_to(documents.SMALL_COMPANY)
 		with (
@@ -402,23 +377,6 @@ class SetupTest(IntegrationTestCase):
 			found = [finding["level"] for finding in setup.check(documents.SMALL_COMPANY)]
 		self.assertTrue(found)
 		self.assertEqual(found, expected)
-
-	def test_the_tax_cases_refuse_a_company_the_user_may_not_read_before_reading_it(self):
-		modified = frappe.db.get_value(printing.SETTINGS, documents.COMPANY, "modified")
-		user = users.restricted_to(documents.SMALL_COMPANY)
-		with (
-			self.set_user(user),
-			patch.object(setup, "_templates") as templates,
-			self.assertRaises(frappe.PermissionError),
-		):
-			setup.apply_tax_cases(documents.COMPANY)
-		templates.assert_not_called()
-		self.assertEqual(frappe.db.get_value(printing.SETTINGS, documents.COMPANY, "modified"), modified)
-
-	def test_the_tax_cases_apply_to_the_company_the_user_may_read(self):
-		with self.set_user(users.restricted_to(documents.SMALL_COMPANY)):
-			added = setup.apply_tax_cases(documents.SMALL_COMPANY)
-		self.assertEqual(added, {"sales": [], "purchase": []})
 
 
 class LogoTest(IntegrationTestCase):

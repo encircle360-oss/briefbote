@@ -1,8 +1,7 @@
 from unittest import TestCase
 
 from briefbote.invoice import document, self_billing
-from briefbote.invoice.document import Kind
-from briefbote.invoice.self_billing import PurchaseCase
+from briefbote.invoice.document import UNCLASSIFIED, Kind, TaxCase
 
 
 class TitleTest(TestCase):
@@ -19,37 +18,42 @@ class TitleTest(TestCase):
 		)
 
 
-class CaseTest(TestCase):
-	def test_a_case_is_read_from_its_name_and_none_is_a_supply_taxable_in_germany(self):
-		self.assertIs(self_billing.case(None), PurchaseCase.DOMESTIC)
-		self.assertIs(self_billing.case("Reverse charge in Germany"), PurchaseCase.REVERSE_CHARGE)
-		with self.assertRaises(ValueError):
-			self_billing.case("Lieferung nach Mars")
+DOMESTIC = TaxCase("S")
+REVERSE_CHARGE = TaxCase("AE", "reverse-charge")
+SMALL_BUSINESS = TaxCase("E", "small-business")
+EXEMPT = TaxCase("E", "exempt")
+ACQUISITION = TaxCase("K")
 
+
+class CaseTest(TestCase):
 	def test_only_a_supply_taxable_in_germany_shows_tax(self):
-		self.assertEqual(
-			{case for case in PurchaseCase if self_billing.charges_tax(case)}, {PurchaseCase.DOMESTIC}
-		)
+		cases = (DOMESTIC, REVERSE_CHARGE, SMALL_BUSINESS, EXEMPT, ACQUISITION, UNCLASSIFIED)
+		self.assertEqual({case for case in cases if self_billing.charges_tax(case)}, {DOMESTIC, UNCLASSIFIED})
 
 
 class NoticeTest(TestCase):
 	def test_says_first_that_the_recipient_settles_by_self_billing(self):
-		self.assertEqual(self_billing.notices(PurchaseCase.DOMESTIC), [(self_billing.SELF_BILLING, ())])
+		self.assertEqual(self_billing.notices(DOMESTIC), [(self_billing.SELF_BILLING, ())])
+		self.assertEqual(self_billing.notices(UNCLASSIFIED), [(self_billing.SELF_BILLING, ())])
 
 	def test_each_case_without_tax_says_why(self):
 		self.assertEqual(
-			self_billing.notices(PurchaseCase.REVERSE_CHARGE),
+			self_billing.notices(REVERSE_CHARGE),
 			[(self_billing.SELF_BILLING, ()), (document.REVERSE_CHARGE, ())],
 		)
 		self.assertEqual(
-			self_billing.notices(PurchaseCase.SMALL_BUSINESS),
+			self_billing.notices(SMALL_BUSINESS),
 			[(self_billing.SELF_BILLING, ()), (document.SMALL_BUSINESS, ())],
 		)
 		self.assertEqual(
-			self_billing.notices(PurchaseCase.EXEMPT, "§ 4 Nr. 11 UStG"),
+			self_billing.notices(EXEMPT, "§ 4 Nr. 11 UStG"),
 			[(self_billing.SELF_BILLING, ()), (document.EXEMPT, ("§ 4 Nr. 11 UStG",))],
 		)
-		self.assertEqual(self_billing.notices(PurchaseCase.EXEMPT), [(self_billing.SELF_BILLING, ())])
+		self.assertEqual(self_billing.notices(EXEMPT), [(self_billing.SELF_BILLING, ())])
+
+	def test_a_supplier_abroad_gets_no_notice_of_german_law(self):
+		"""Art. 219a of the VAT Directive: the invoice of a supplier in another member state follows its state."""
+		self.assertEqual(self_billing.notices(ACQUISITION), [(self_billing.SELF_BILLING, ())])
 
 
 class TaxIdTest(TestCase):
