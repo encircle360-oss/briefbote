@@ -97,6 +97,17 @@ class BaseRatesTest(IntegrationTestCase):
 			"Error Log", {"reference_doctype": SETTINGS, "reference_name": company or self.company}
 		)
 
+	def break_creditor_identifier(self) -> None:
+		"""A field of the settings that no longer validates, set past the validation and restored after the test,
+		since the database keeps it for the tests that follow."""
+		kept = frappe.db.get_value(SETTINGS, self.company, "creditor_identifier")
+		frappe.db.set_value(
+			SETTINGS, self.company, "creditor_identifier", WRONG_CREDITOR_ID, update_modified=False
+		)
+		self.addCleanup(
+			frappe.db.set_value, SETTINGS, self.company, "creditor_identifier", kept, update_modified=False
+		)
+
 	def switched_on_days_ago(self, days: int) -> None:
 		moment = add_to_date(now_datetime(), days=-days)
 		frappe.db.set_value(
@@ -126,9 +137,7 @@ class BaseRatesTest(IntegrationTestCase):
 
 	def test_migrate_adds_the_rates_although_another_field_of_the_settings_does_not_validate(self):
 		self.table(UNTIL_JULY_2026)
-		frappe.db.set_value(
-			SETTINGS, self.company, "creditor_identifier", WRONG_CREDITOR_ID, update_modified=False
-		)
+		self.break_creditor_identifier()
 		with self.assertRaises(frappe.ValidationError):
 			frappe.get_doc(SETTINGS, self.company).save(ignore_permissions=True)
 		base_rates.add_published()
@@ -197,9 +206,7 @@ class BaseRatesTest(IntegrationTestCase):
 	def test_fetch_now_appends_the_new_half_year_records_the_check_and_moves_modified(self):
 		"""modified moves, so that a form opened before reports the change instead of saving its older table."""
 		self.table(UNTIL_JULY_2026, base_rate_auto_update=1, base_rate_last_check=None)
-		frappe.db.set_value(
-			SETTINGS, self.company, "creditor_identifier", WRONG_CREDITOR_ID, update_modified=False
-		)
+		self.break_creditor_identifier()
 		frappe.db.set_value(
 			SETTINGS, self.company, "modified", add_to_date(now_datetime(), days=-1), update_modified=False
 		)
