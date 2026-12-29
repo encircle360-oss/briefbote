@@ -280,10 +280,12 @@ class SetupTest(IntegrationTestCase):
 		documents.run()
 
 	def test_the_company_of_the_proof_lacks_nothing(self):
-		"""Nothing but the fifth line of its footer in English, which the test below names."""
+		"""Nothing but the fifth line of its footer in English, which the test below names, and, on a site without
+		ERP-Germany and Steuerbote, the app that gives the small-business status."""
 		foot = checks.FOOT_TOO_LONG.format("Register and Management", "5", "English")
+		expected = (foot, checks.NO_SMALL_BUSINESS_PROVIDER)
 		self.assertEqual(
-			[finding for finding in setup.check(documents.COMPANY) if finding["message"] != foot], []
+			[finding for finding in setup.check(documents.COMPANY) if finding["message"] not in expected], []
 		)
 
 	def test_the_site_of_the_proof_has_no_default_that_refuses_documents_of_its_doctype(self):
@@ -337,7 +339,7 @@ class SetupTest(IntegrationTestCase):
 			levels = {
 				finding["message"]: finding["level"]
 				for finding in setup.check(documents.COMPANY)
-				if finding["message"] != foot
+				if finding["message"] not in (foot, checks.NO_SMALL_BUSINESS_PROVIDER)
 			}
 			with print_language("de"):
 				letter = printing.briefbote_letter(self.invoice_of(documents.COMPANY))

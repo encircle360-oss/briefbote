@@ -107,22 +107,105 @@ CENT = Decimal("0.01")
 # account, its own with the rate and the others with 0.
 GERMAN_ACCOUNTS = {19: "1776 - Umsatzsteuer 19 %", 7: "1771 - Umsatzsteuer 7 %"}
 
-# The fields by which the apps that classify a tax template give Briefbote the tax case, with their names: Steuerbote's
-# case of a sales and purchase tax template with the VAT category and the key of the notice that follow from it, and
-# erpnext_germany's reason of an exemption, which it fetches from the template onto the Sales Invoice. The proof prints
-# as on a site with both apps.
-PROVIDER_FIELDS = (
-	*(
-		(doctype, fieldname, label)
-		for doctype in ("Sales Taxes and Charges Template", "Purchase Taxes and Charges Template")
-		for fieldname, label in (
-			("steuerbote_tax_case", "Tax Case"),
-			("steuerbote_vat_category", "E-Invoice VAT Category"),
-			("steuerbote_tax_notice", "Legal Notice"),
-		)
-	),
-	("Sales Invoice", "tax_exemption_reason", "Tax Exemption Reason"),
+# The fields by which the apps that classify a tax template give Briefbote the tax case, as the owning apps define
+# them: Steuerbote's case of a sales and purchase tax template with the VAT category, the key of the notice and, on the
+# purchase template, the reason of an exemption (steuerbote/fixtures/custom_field.json), and erpnext_germany's reason
+# of an exemption on the sales template, which it fetches onto the Sales Invoice (erpnext_germany/custom_fields.py).
+# make_provider_fields adds the fields of an app that is not installed, so that the proof prints as on a site with
+# both; remove_provider_fields takes them away before the real app is installed, whose install would otherwise keep
+# a field of the same name.
+STEUERBOTE_SALES_CASES = (
+	"Taxable in Germany",
+	"Zero Rate (§ 12 (3) UStG)",
+	"Small Business (§ 19 UStG)",
+	"Reverse Charge in Germany (§ 13b UStG)",
+	"Intra-Community Supply",
+	"Export",
+	"Service to a Business in Another Member State",
+	"Service to a Business Outside the EU",
+	"Supply to Consumers in Another Member State (OSS)",
+	"Tax Exempt with Input Tax Deduction",
+	"Tax Exempt without Input Tax Deduction",
+	"Not Taxable",
 )
+STEUERBOTE_PURCHASE_CASES = (
+	"Taxable in Germany",
+	"Reverse Charge in Germany (§ 13b UStG)",
+	"Intra-Community Acquisition",
+	"Reverse Charge, Service from Another Member State",
+	"Reverse Charge, Other Supply from Abroad",
+	"Import from Outside the EU",
+	"Supplier Is a Small Business",
+	"Tax Exempt",
+	"Not Taxable",
+)
+
+
+def _steuerbote_fields(doctype: str, cases: tuple[str, ...]) -> list[dict]:
+	fields = [
+		{
+			"fieldname": "steuerbote_tax_case",
+			"label": "Tax Case",
+			"fieldtype": "Select",
+			"options": "\n" + "\n".join(cases),
+		},
+		{
+			"fieldname": "steuerbote_vat_category",
+			"label": "E-Invoice VAT Category",
+			"fieldtype": "Data",
+			"read_only": 1,
+		},
+		{
+			"fieldname": "steuerbote_vat_exemption_code",
+			"label": "E-Invoice Exemption Code",
+			"fieldtype": "Data",
+			"read_only": 1,
+		},
+		{"fieldname": "steuerbote_tax_notice", "label": "Legal Notice", "fieldtype": "Data", "read_only": 1},
+	]
+	if doctype == "Purchase Taxes and Charges Template":
+		fields.append(
+			{
+				"fieldname": "steuerbote_tax_exemption_reason",
+				"label": "Reason for the Exemption",
+				"fieldtype": "Small Text",
+			}
+		)
+	return fields
+
+
+PROVIDER_FIELDS = {
+	"steuerbote": {
+		"Sales Taxes and Charges Template": _steuerbote_fields(
+			"Sales Taxes and Charges Template", STEUERBOTE_SALES_CASES
+		),
+		"Purchase Taxes and Charges Template": _steuerbote_fields(
+			"Purchase Taxes and Charges Template", STEUERBOTE_PURCHASE_CASES
+		),
+	},
+	"erpnext_germany": {
+		"Sales Taxes and Charges Template": [
+			{
+				"fieldname": "tax_exemption_reason",
+				"label": "Tax Exemption Reason",
+				"fieldtype": "Small Text",
+				"insert_after": "tax_category",
+				"translatable": 0,
+			}
+		],
+		"Sales Invoice": [
+			{
+				"fieldname": "tax_exemption_reason",
+				"label": "Tax Exemption Reason",
+				"fieldtype": "Small Text",
+				"fetch_from": "taxes_and_charges.tax_exemption_reason",
+				"depends_on": "tax_exemption_reason",
+				"insert_after": "taxes_and_charges",
+				"translatable": 0,
+			}
+		],
+	},
+}
 
 
 @dataclass(frozen=True)
@@ -744,6 +827,7 @@ def run() -> None:
 		make_invoice(invoice)
 	link_timesheets()
 	make_purchase_templates()
+	classify_templates()
 	for key, supplier in SUPPLIERS.items():
 		make_supplier(key, supplier)
 	for invoice in self_billing_invoices():
@@ -846,11 +930,61 @@ def make_logo() -> None:
 
 
 def make_provider_fields() -> None:
-	for doctype, fieldname, label in PROVIDER_FIELDS:
-		if not frappe.db.exists("Custom Field", {"dt": doctype, "fieldname": fieldname}):
-			fieldtype = "Small Text" if fieldname == "tax_exemption_reason" else "Data"
-			create_custom_field(
-				doctype, {"fieldname": fieldname, "label": label, "fieldtype": fieldtype, "read_only": 1}
+	"""The fields of PROVIDER_FIELDS of every app that is not installed, each as its app defines it."""
+	installed = frappe.get_installed_apps()
+	for app, doctypes in PROVIDER_FIELDS.items():
+		if app in installed:
+			continue
+		for doctype, fields in doctypes.items():
+			for definition in fields:
+				if not frappe.db.exists(
+					"Custom Field", {"dt": doctype, "fieldname": definition["fieldname"]}
+				):
+					create_custom_field(doctype, definition)
+
+
+def remove_provider_fields() -> None:
+	"""Remove the fields make_provider_fields added, of every app that is not installed; a field of an installed app
+	is its own and stays."""
+	installed = frappe.get_installed_apps()
+	for app, doctypes in PROVIDER_FIELDS.items():
+		if app in installed:
+			continue
+		for doctype, fields in doctypes.items():
+			for definition in fields:
+				name = frappe.db.get_value(
+					"Custom Field", {"dt": doctype, "fieldname": definition["fieldname"]}
+				)
+				if name:
+					frappe.delete_doc("Custom Field", name, ignore_permissions=True, force=True)
+		for doctype in doctypes:
+			frappe.clear_cache(doctype=doctype)
+
+
+def classify_templates() -> None:
+	"""Steuerbote's case of every template of the proof and erpnext_germany's reason of an exemption, on the template
+	and on the invoice that fetched it, written again on every run, so that they also land on the fields of an app
+	installed after the first run."""
+	for abbr, templates in ((ABBR, TEMPLATES), (LONG_ABBR, TEMPLATES), (SMALL_ABBR, SMALL_TEMPLATES)):
+		for title, (value, _rate, reason) in templates.items():
+			frappe.db.set_value(
+				"Sales Taxes and Charges Template",
+				f"{title} - {abbr}",
+				{**classified(value), "tax_exemption_reason": reason},
+				update_modified=False,
+			)
+	for title, (value, _rate) in PURCHASE_TEMPLATES.items():
+		frappe.db.set_value(
+			"Purchase Taxes and Charges Template",
+			f"{title} - {ABBR}",
+			classified(value),
+			update_modified=False,
+		)
+	for invoice in invoices():
+		reason = ALL_TEMPLATES[invoice.template][2] if invoice.template else ""
+		if reason:
+			frappe.db.set_value(
+				"Sales Invoice", invoice.name, "tax_exemption_reason", reason, update_modified=False
 			)
 
 
@@ -869,13 +1003,12 @@ def make_templates() -> None:
 		(LONG_COMPANY, LONG_ABBR, TEMPLATES),
 		(SMALL_COMPANY, SMALL_ABBR, SMALL_TEMPLATES),
 	):
-		for title, (value, _rate, _reason) in templates.items():
+		for title in templates:
 			insert(
 				"Sales Taxes and Charges Template",
 				name=f"{title} - {abbr}",
 				title=title,
 				company=company,
-				**classified(value),
 			)
 
 
@@ -1296,13 +1429,12 @@ def make_german_taxes(invoice: Invoice, abbr: str, net_by_rate: dict[int, Decima
 
 
 def make_purchase_templates() -> None:
-	for title, (value, _rate) in PURCHASE_TEMPLATES.items():
+	for title in PURCHASE_TEMPLATES:
 		insert(
 			"Purchase Taxes and Charges Template",
 			name=f"{title} - {ABBR}",
 			title=title,
 			company=COMPANY,
-			**classified(value),
 		)
 
 

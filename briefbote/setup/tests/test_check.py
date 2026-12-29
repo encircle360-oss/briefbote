@@ -68,9 +68,25 @@ class CheckTest(TestCase):
 		)
 
 	def test_without_steuerbote_the_check_names_the_app_that_classifies_the_templates(self):
-		company = replace(COMPLETE, classified=False, unmapped_sales=("Lieferung in Drittland - BSP",))
+		company = replace(
+			COMPLETE, classification=check.APP_MISSING, unmapped_sales=("Lieferung in Drittland - BSP",)
+		)
 		self.assertEqual(check.findings(company), [Finding(check.WARNING, check.NO_CLASSIFICATION, ())])
 		self.assertIn("Steuerbote", check.NO_CLASSIFICATION)
+
+	def test_steuerbote_without_its_fields_is_an_error_of_its_own(self):
+		company = replace(COMPLETE, classification=check.FIELDS_MISSING)
+		self.assertEqual(
+			check.findings(company), [Finding(check.ERROR, check.CLASSIFICATION_FIELDS_MISSING, ())]
+		)
+		self.assertIn("bench migrate", check.CLASSIFICATION_FIELDS_MISSING)
+
+	def test_without_an_app_for_the_small_business_status_the_check_reports_an_error(self):
+		company = replace(COMPLETE, small_business_provider=False)
+		self.assertEqual(check.findings(company), [Finding(check.ERROR, check.NO_SMALL_BUSINESS_PROVIDER, ())])
+		for app in ("ERP-Germany", "Steuerbote"):
+			with self.subTest(app=app):
+				self.assertIn(app, check.NO_SMALL_BUSINESS_PROVIDER)
 
 	def test_a_template_without_case_names_steuerbote(self):
 		for text in (check.UNMAPPED_SALES, check.UNMAPPED_PURCHASE):

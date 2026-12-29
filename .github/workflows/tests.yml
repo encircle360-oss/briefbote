@@ -94,19 +94,25 @@ jobs:
         # erpnext_germany brings the Business Letter, which the print format Geschäftsbrief prints; eu_einvoice writes
         # the e-invoice into which Briefbote writes a SEPA direct debit. The bench gets both at the release tags the
         # image of a site ships, checked against the commits of the tags; the site installs them only after every
-        # check of the site without them. drafthorse, the library of eu_einvoice, is in the bench from here on.
+        # check of the site without them. drafthorse, the library of eu_einvoice, is in the bench from here on. Steuerbote
+        # classifies the tax templates; the bench gets it at the commit whose fields the proof of the tax cases reads.
         env:
           CI: 'Yes'
           ERPNEXT_GERMANY_TAG: v16.7.0
           ERPNEXT_GERMANY_COMMIT: cab04effdba0b766638956a6c2d938bbee8d11b4
           EU_EINVOICE_TAG: v16.5.0
           EU_EINVOICE_COMMIT: aca0087695ba06f8a5f4dc3318e6fd161149bded
+          STEUERBOTE_BRANCH: steuerfaelle-der-steuervorlagen
+          STEUERBOTE_COMMIT: ff0a05c92d769bb836a3f0d437482ef5f83a695a
         run: |
           bench get-app erpnext --branch version-16
           bench get-app erpnext_germany https://github.com/alyf-de/erpnext_germany --branch "$ERPNEXT_GERMANY_TAG"
           test "$(git -C apps/erpnext_germany rev-parse HEAD)" = "$ERPNEXT_GERMANY_COMMIT"
           bench get-app eu_einvoice https://github.com/alyf-de/eu_einvoice --branch "$EU_EINVOICE_TAG"
           test "$(git -C apps/eu_einvoice rev-parse HEAD)" = "$EU_EINVOICE_COMMIT"
+          bench get-app steuerbote https://github.com/encircle360-oss/steuerbote --branch "$STEUERBOTE_BRANCH"
+          git -C apps/steuerbote fetch --quiet --depth 1 origin "$STEUERBOTE_COMMIT"
+          git -C apps/steuerbote checkout --quiet "$STEUERBOTE_COMMIT"
           bench get-app briefbote "$GITHUB_WORKSPACE"
           bench setup requirements --dev
           bench new-site --db-root-password root --admin-password admin test_site
@@ -200,6 +206,7 @@ jobs:
         # workspace; a migration keeps them. Then the tests of the site that need the Business Letter.
         working-directory: /home/runner/frappe-bench
         run: |
+          bench --site test_site execute briefbote.tests.print_documents.remove_provider_fields
           bench --site test_site install-app erpnext_germany
           bench --site test_site execute briefbote.tests.optional_parts.check --kwargs "{'expected': True}"
           bench --site test_site migrate
@@ -223,6 +230,20 @@ jobs:
         working-directory: /home/runner/frappe-bench
         run: |
           bench --site test_site execute briefbote.tests.print_examples.run --kwargs "{'directory': '$RUNNER_TEMP/beispiele', 'names': ['geschaeftsbrief']}"
+
+      - name: Install Steuerbote and prove the tax cases on the fields of their apps
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        # The tests and the proof above read the fields of Steuerbote and erpnext_germany as print_documents.py adds
+        # them; here both apps are installed and bring their own fields. The tests of the tax cases run again,
+        # including the small-business status from Steuerbote, and the invoices print with both generators.
+        working-directory: /home/runner/frappe-bench
+        run: |
+          bench --site test_site execute briefbote.tests.print_documents.remove_provider_fields
+          bench --site test_site install-app steuerbote
+          bench --site test_site execute briefbote.tests.print_documents.run
+          bench --site test_site run-tests --module briefbote.tests.test_tax_cases
+          bench --site test_site execute briefbote.tests.print_proof.run --kwargs "{'directory': '$RUNNER_TEMP/printouts/steuerfaelle'}"
 
       - name: Uninstall erpnext_germany and check the site without it
         if: ${{ !cancelled() }}
