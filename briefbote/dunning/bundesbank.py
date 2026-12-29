@@ -21,7 +21,7 @@ from briefbote.dunning.interest import BaseRate
 
 SOURCE = "https://www.bundesbank.de/de/bundesbank/organisation/agb-und-regelungen/basiszinssatz-607820"
 
-# The page lists every half-year since July 2002; a handful of rows or fewer is a changed page, not the table.
+# The page lists every half-year since July 2002; fewer rows than this are a changed page, not the table.
 MIN_ROWS = 5
 # The retrieval runs daily; a week without success means it fails, not that a run was missed.
 OVERDUE_AFTER = timedelta(days=7)
