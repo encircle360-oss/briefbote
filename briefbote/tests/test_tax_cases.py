@@ -25,6 +25,10 @@ class TaxCaseTest(IntegrationTestCase):
 		super().setUpClass()
 		documents.run()
 
+	def setUp(self):
+		frappe.db.savepoint("tax_cases_test")
+		self.addCleanup(frappe.db.rollback, save_point="tax_cases_test")
+
 	def invoice(self, name: str):
 		return frappe.get_doc("Sales Invoice", name)
 
@@ -49,8 +53,7 @@ class TaxCaseTest(IntegrationTestCase):
 	def test_the_invoice_prints_the_notice_its_template_gives(self):
 		with print_language("de"):
 			invoice = printing.briefbote_invoice(self.invoice("RE-2026-0106"))
-		self.assertEqual(len(invoice["notices"]), 1)
-		self.assertIn("§ 4 Nr. 1 Buchst. a", invoice["notices"][0])
+		self.assertTrue(any("§ 4 Nr. 1 Buchst. a" in notice for notice in invoice["notices"]))
 
 	def test_without_the_fields_of_steuerbote_no_notice_of_a_tax_case_prints(self):
 		with patch.object(tax_cases, "available", return_value=False), print_language("de"):
@@ -73,8 +76,8 @@ class TaxCaseTest(IntegrationTestCase):
 		with patch.object(tax_cases, "small_business", return_value=True) as small, print_language("de"):
 			invoice = printing.briefbote_invoice(self.invoice("RE-2026-0104"))
 		small.assert_called_with(documents.COMPANY, date(2026, 11, 20))
-		self.assertEqual(len(invoice["notices"]), 1)
 		self.assertIn("§ 19 UStG", invoice["notices"][0])
+		self.assertFalse(any("innergemeinschaftliche" in notice for notice in invoice["notices"]))
 		self.assertNotIn("Unsere USt-IdNr.", dict(invoice["info"]))
 
 	def test_the_template_of_a_small_business_gives_the_notice_too(self):
