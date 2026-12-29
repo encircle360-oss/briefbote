@@ -34,9 +34,10 @@ class BaseRatesTest(IntegrationTestCase):
 		cls.company = documents.LONG_COMPANY
 
 	def table(self, rows, **fields) -> None:
+		"""The table of the company with these rows, the retrieval off and never run unless the fields say otherwise."""
 		settings = frappe.get_doc(SETTINGS, self.company)
 		settings.set("base_rates", [{"valid_from": row.valid_from, "rate": row.rate} for row in rows])
-		settings.update(fields)
+		settings.update({"base_rate_auto_update": 0, "base_rate_last_check": None, **fields})
 		settings.save(ignore_permissions=True)
 
 	def stored(self) -> list[tuple[date, Decimal]]:
