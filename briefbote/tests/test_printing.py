@@ -201,16 +201,24 @@ class PrintingTest(IntegrationTestCase):
 					amount = frappe.format(base, {"fieldtype": "Currency", "options": "currency"}, doc)
 					self.assertIn(f"Umsatzsteuer {rate} % auf {amount}", labels)
 
-	def test_a_draft_and_a_cancelled_invoice_carry_their_mark_and_ask_for_no_payment(self):
+	def test_a_draft_invoice_carries_its_mark_and_the_payment_notice_and_a_cancelled_invoice_no_payment(self):
+		"""A draft prints the payment notice the submitted invoice will carry, so that it can be checked before
+		submitting; its mark keeps it from passing for the invoice."""
 		from frappe.model.docstatus import DocStatus
 
-		for docstatus, mark, label in ((0, "ENTWURF", "Entwurf"), (2, "STORNIERT", "Storniert")):
+		with print_language("de"):
+			submitted = printing.briefbote_invoice(self.invoice("RE-2026-0101"))["payment"]
+		self.assertTrue(submitted[0].startswith("Bitte überweisen Sie"))
+		for docstatus, mark, label, payment in (
+			(0, "ENTWURF", "Entwurf", submitted),
+			(2, "STORNIERT", "Storniert", []),
+		):
 			doc = self.invoice("RE-2026-0101")
 			doc.docstatus = DocStatus(docstatus)
 			with self.subTest(docstatus=docstatus), print_language("de"):
 				letter = printing.briefbote_letter(doc)
 				self.assertEqual((letter["mark"], letter["status_label"]), (mark, label))
-				self.assertEqual(printing.briefbote_invoice(doc)["payment"], [])
+				self.assertEqual(printing.briefbote_invoice(doc)["payment"], payment)
 		with print_language("de"):
 			letter = printing.briefbote_letter(self.invoice("RE-2026-0101"))
 		self.assertEqual((letter["mark"], letter["status_label"]), ("", ""))

@@ -32,8 +32,15 @@ class PaymentRequestTest(IntegrationTestCase):
 		self.assertIn("Konto", invoice["payment"][0])
 		self.assertNotIn(NO_BANK, invoice["findings"])
 
-	def test_a_paid_or_draft_invoice_needs_no_account(self):
-		doc = frappe.get_doc("Sales Invoice", "KB-2026-0001")
-		doc.docstatus = 0
+	def test_a_draft_names_the_missing_account_and_a_paid_or_cancelled_invoice_needs_none(self):
+		"""A draft is checked before it is submitted; a missing account shows on it, under its mark."""
+		draft = frappe.get_doc("Sales Invoice", "KB-2026-0001")
+		draft.docstatus = 0
+		paid = frappe.get_doc("Sales Invoice", "KB-2026-0001")
+		paid.outstanding_amount = 0
+		cancelled = frappe.get_doc("Sales Invoice", "KB-2026-0001")
+		cancelled.docstatus = 2
 		with print_language("de"):
-			self.assertNotIn(NO_BANK, printing.briefbote_invoice(doc)["findings"])
+			self.assertIn(NO_BANK, printing.briefbote_invoice(draft)["findings"])
+			self.assertNotIn(NO_BANK, printing.briefbote_invoice(paid)["findings"])
+			self.assertNotIn(NO_BANK, printing.briefbote_invoice(cancelled)["findings"])

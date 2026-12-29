@@ -503,14 +503,14 @@ CASES = (
 		print_format="Gutschrift",
 		incomplete=True,
 	),
-	# Drafts and cancelled documents: the mark on every page, also on the pages of a Leistungsnachweis, and no
-	# request for payment.
+	# Drafts and cancelled documents: the mark on every page, also on the pages of a Leistungsnachweis. A draft
+	# invoice asks for payment as the submitted invoice will, so that it can be checked before submitting; a
+	# cancelled invoice and a draft Gutschrift do not.
 	Case(
 		"RE-2026-0102",
 		(2, 8),
 		"Gesamtbetrag",
-		("Rechnung RE-2026-0102",),
-		("Bitte überweisen Sie",),
+		("Rechnung RE-2026-0102", "Bitte überweisen Sie"),
 		variant="entwurf",
 		docstatus=0,
 	),
@@ -527,8 +527,7 @@ CASES = (
 		"RE-2026-0114",
 		(3, 8),
 		"Summe der Stunden",
-		("Gesamtbetrag",),
-		("Bitte überweisen Sie",),
+		("Gesamtbetrag", "Bitte überweisen Sie"),
 		section="Leistungsnachweis zur Rechnung RE-2026-0114 vom 20.11.2026",
 		section_after="Gesamtbetrag",
 		table_head="Datum Person Tätigkeit Projekt und Aufgabe Stunden",
@@ -562,8 +561,7 @@ CASES = (
 		"RE-2026-0101",
 		(1, 1),
 		"Total Amount",
-		("Invoice RE-2026-0101",),
-		("Please transfer",),
+		("Invoice RE-2026-0101", "Please transfer"),
 		language="en",
 		particulars=ENGLISH_PARTICULARS,
 		variant="entwurf",

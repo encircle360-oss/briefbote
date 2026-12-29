@@ -4,6 +4,7 @@ schedule of an invoice as ERPNext 16 copies it (get_payment_terms in erpnext/con
 
 import frappe
 from erpnext.controllers.accounts_controller import get_payment_terms
+from frappe.model.docstatus import DocStatus
 from frappe.tests import IntegrationTestCase
 from frappe.translate import print_language
 
@@ -103,6 +104,11 @@ class DirectDebitCase(IntegrationTestCase):
 		with print_language("de"):
 			return printing.briefbote_invoice(doc)
 
+	def in_state(self, doc, docstatus: int):
+		"""The invoice printed as a draft (0) or as cancelled (2)."""
+		doc.docstatus = DocStatus(docstatus)
+		return doc
+
 
 class DirectDebitPrintingTest(DirectDebitCase):
 	def test_erpnext_copies_the_mode_of_payment_of_each_term_into_the_payment_schedule(self):
@@ -192,6 +198,17 @@ class DirectDebitPrintingTest(DirectDebitCase):
 		self.assertTrue(printed["payment"][0].startswith("Den Betrag von"))
 		with print_language("de"):
 			self.assertIn(printing.t(completeness.NO_BANK), printed["findings"])
+
+	def test_without_a_bank_account_a_draft_names_the_missing_account_and_a_cancelled_invoice_not(self):
+		self.set_setting(DEBIT, documents.LONG_COMPANY)
+		submitted = self.printed(self.invoice("Muster gemischt", "HB-2026-0001"))
+		draft = self.printed(self.in_state(self.invoice("Muster gemischt", "HB-2026-0001"), 0))
+		cancelled = self.printed(self.in_state(self.invoice("Muster gemischt", "HB-2026-0001"), 2))
+		self.assertEqual(draft["payment"], submitted["payment"])
+		self.assertEqual(cancelled["payment"], [])
+		with print_language("de"):
+			self.assertIn(printing.t(completeness.NO_BANK), draft["findings"])
+			self.assertNotIn(printing.t(completeness.NO_BANK), cancelled["findings"])
 
 	def test_a_debited_final_invoice_announces_the_remainder_after_the_advances(self):
 		"""The customer owes 11.804,80 €, as the final invoice asks for it by transfer
@@ -303,6 +320,34 @@ class MandatePrintingTest(DirectDebitCase):
 		printed = self.printed(self.invoice("Muster Lastschrift"))
 		self.assertIn("per SEPA-Lastschrift von Ihrem Konto ein.", printed["payment"][0])
 		self.assertEqual(self.findings(printed), [completeness.NO_MANDATE])
+
+	def test_a_draft_announces_the_debit_under_its_mandate_as_the_invoice_will(self):
+		mandate = mandates.mandate(bank_account=self.account).insert()
+		submitted = self.printed(self.naming("Muster Lastschrift", mandate))
+		draft = self.printed(self.in_state(self.naming("Muster Lastschrift", mandate), 0))
+		self.assertEqual(draft["payment"], submitted["payment"])
+		self.assertIn("mittels SEPA-Basislastschrift zum Mandat MDT-2026-0001,", draft["payment"][0])
+		self.assertEqual(self.findings(draft), [])
+
+	def test_a_draft_that_names_no_mandate_announces_the_debit_and_names_what_is_missing(self):
+		"""A cancelled invoice announces no debit and so needs no mandate."""
+		mandates.mandate(bank_account=self.account).insert()
+		mandates.mandate("MDT-2026-0002").insert()
+		draft = self.printed(self.in_state(self.invoice("Muster Lastschrift"), 0))
+		cancelled = self.printed(self.in_state(self.invoice("Muster Lastschrift"), 2))
+		self.assertIn("per SEPA-Lastschrift von Ihrem Konto ein.", draft["payment"][0])
+		self.assertEqual(self.findings(draft), [completeness.NO_MANDATE])
+		self.assertEqual((cancelled["payment"], self.findings(cancelled)), ([], []))
+
+	def test_a_draft_without_the_identifier_announces_the_debit_and_names_what_is_missing(self):
+		"""A cancelled invoice announces no debit and so needs no identifier."""
+		mandate = mandates.mandate(bank_account=self.account).insert()
+		self.set_setting(None, field=IDENTIFIER_SETTING)
+		draft = self.printed(self.in_state(self.naming("Muster Lastschrift", mandate), 0))
+		cancelled = self.printed(self.in_state(self.naming("Muster Lastschrift", mandate), 2))
+		self.assertIn("per SEPA-Lastschrift von Ihrem Konto ein.", draft["payment"][0])
+		self.assertEqual(self.findings(draft), [completeness.NO_CREDITOR_IDENTIFIER])
+		self.assertEqual((cancelled["payment"], self.findings(cancelled)), ([], []))
 
 	def test_an_invoice_that_debits_nothing_needs_neither(self):
 		self.set_setting(None, field=IDENTIFIER_SETTING)
