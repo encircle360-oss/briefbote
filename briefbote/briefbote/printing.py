@@ -403,8 +403,7 @@ def briefbote_invoice(doc) -> dict:
 	notices = [
 		t(text).format(*values) for text, values in document.notices(kind, tax_case, small_business, reason)
 	]
-	consumer = frappe.get_cached_value("Customer", doc.customer, "customer_type") == "Individual"
-	if kind is document.Kind.INVOICE and consumer:
+	if tells_consumer_default(doc, kind, config):
 		notices.append(t(document.CONSUMER_DEFAULT))
 	settlement = _settlement(doc, settled) if final else None
 	return {
@@ -881,6 +880,15 @@ def _payment(doc, kind: document.Kind, config, due: str | None = None) -> list[s
 				discount = t("{0} cash discount").format(row.get_formatted("discount", doc))
 			lines.append(t("{0} for payment by {1}.").format(discount, _date(row.discount_date)))
 	return lines
+
+
+def tells_consumer_default(doc, kind: document.Kind, config) -> bool:
+	"""Whether a Sales Invoice points its customer to the default of § 286 Abs. 3 BGB (document.tells_default): a
+	customer of type Individual with an instalment to transfer himself. The print format Rechnung prints the notice by
+	this, and the Mahnung counts the 30 days against a consumer by this (briefbote/briefbote/dunning.py), so that the
+	letter never assumes a notice the invoice did not carry."""
+	consumer = frappe.get_cached_value("Customer", doc.customer, "customer_type") == "Individual"
+	return document.tells_default(kind, consumer, payment_notice.asks_transfer(_instalments(doc, config)))
 
 
 def _purchase_case(doc, config) -> tuple[self_billing.PurchaseCase, str]:

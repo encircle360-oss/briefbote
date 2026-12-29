@@ -10,8 +10,15 @@ from decimal import Decimal
 import frappe
 from frappe.utils import cint, flt, formatdate, getdate
 
-from briefbote.briefbote.printing import company_particulars, document_status, settings, t
+from briefbote.briefbote.printing import (
+	company_particulars,
+	document_status,
+	settings,
+	t,
+	tells_consumer_default,
+)
 from briefbote.dunning import interest, letter
+from briefbote.invoice import document
 from briefbote.layout import letter as letters
 from briefbote.layout import status
 
@@ -42,10 +49,23 @@ def _levels(config) -> list[letter.Level]:
 	]
 
 
-def _notice_on_invoices() -> bool:
-	"""Whether the invoices told a consumer of § 286 Abs. 3 BGB: the print format Rechnung prints that notice to every
-	consumer, so it counts where it is the default print format of the Sales Invoice."""
+def _printed_by_rechnung() -> bool:
+	"""Whether the invoices were printed with the print format Rechnung: where it is the default print format of the
+	Sales Invoice."""
 	return frappe.get_meta("Sales Invoice").default_print_format == "Rechnung"
+
+
+def _notice(invoice: str, printed_by_rechnung: bool) -> bool:
+	"""Whether the invoice told a consumer of § 286 Abs. 3 BGB: printed with the print format Rechnung, and carrying
+	the notice by the rule that format prints it by (tells_consumer_default), which an invoice collected entirely by
+	SEPA direct debit does not. An invoice that no longer exists counts as printed with the notice wherever Rechnung
+	is the default print format."""
+	if not printed_by_rechnung:
+		return False
+	if not frappe.db.exists("Sales Invoice", invoice):
+		return True
+	doc = frappe.get_doc("Sales Invoice", invoice)
+	return tells_consumer_default(doc, document.Kind.INVOICE, settings(doc.company))
 
 
 def _reminders(doc, invoice: str) -> list[date]:
@@ -78,7 +98,7 @@ def briefbote_dunning(doc) -> dict:
 	config = settings(doc.company)
 	posted = getdate(doc.posting_date)
 	consumer = frappe.get_cached_value("Customer", doc.customer, "customer_type") == "Individual"
-	notice = _notice_on_invoices()
+	printed_by_rechnung = _printed_by_rechnung()
 	rates = _rates(config)
 	number = max((cint(row.dunning_level) for row in doc.overdue_payments), default=1)
 	found = letter.level(number, _levels(config))
@@ -99,7 +119,7 @@ def briefbote_dunning(doc) -> dict:
 			due=getdate(row.due_date),
 			issued=issued,
 			consumer=consumer,
-			notice=notice,
+			notice=consumer and _notice(row.sales_invoice, printed_by_rechnung),
 			reminders=_reminders(doc, row.sales_invoice),
 		)
 		in_default += bool(start and start <= posted)
