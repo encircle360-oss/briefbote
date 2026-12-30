@@ -142,7 +142,7 @@ Die Ausdrucke setzen Inter (Version 4.1), Regular und SemiBold, unter der SIL Op
 
 ## Einstellungen
 
-Je Unternehmen ein Satz „Einstellungen Geschäftspost“ (`Business Document Settings`) mit der Tabelle `Business Document Bank Account`, siehe [Einrichtung](einrichtung.md). SEPA-Mandate, das Feld `sepa_mandate` der Ausgangsrechnung, die Gläubiger-Identifikationsnummer und die Zahlungsweisen für Lastschrift führt Forderungsbote, siehe [Einrichtung](einrichtung.md#sepa-lastschrift). Briefbote nutzt den Briefkopf von Frappe nicht; warum, steht dort. Basiszinssätze, Mahnstufen und Zahlungsfristen führt ebenfalls Forderungsbote, siehe [Mahnung](mahnung.md). Briefbote ruft nichts aus dem Netz ab.
+Je Unternehmen ein Satz „Einstellungen Geschäftspost“ (`Business Document Settings`) mit der Tabelle `Business Document Bank Account`, siehe [Einrichtung](einrichtung.md). SEPA-Mandate, das Feld `sepa_mandate` der Ausgangsrechnung, die Gläubiger-Identifikationsnummer und die Zahlungsweisen für Lastschrift führt Forderungsbote, siehe [Einrichtung](einrichtung.md#sepa-lastschrift). Briefbote nutzt den Briefkopf von Frappe nicht; warum, steht dort. Basiszinssätze, Mahnstufen und Zahlungsfristen führt ebenfalls Forderungsbote, siehe [Mahnung](mahnung.md). Briefbote selbst legt an der Ausgangsrechnung das nur lesbare Feld `briefbote_consumer_notice` an, in dem es beim Buchen speichert, ob der Ausdruck einen Verbraucher auf den Verzug hingewiesen hat ([Mahnung](mahnung.md#der-hinweis-an-verbraucher)). Briefbote ruft nichts aus dem Netz ab.
 
 ## Platz im Desk
 
