@@ -110,7 +110,7 @@ jobs:
           ERPNEXT_GERMANY_TAG: v16.7.0
           ERPNEXT_GERMANY_COMMIT: cab04effdba0b766638956a6c2d938bbee8d11b4
           STEUERBOTE_BRANCH: main
-          STEUERBOTE_COMMIT: 401742fc05c81ce8915d3cdff7a8811d2b6137de
+          STEUERBOTE_COMMIT: 3144ea31d7ff7cf9022f22e2f7383563c7c0666e
           FORDERUNGSBOTE_BRANCH: main
           FORDERUNGSBOTE_COMMIT: 0915e826a1dc6a270b439be244aca97747a5204d
         run: |
@@ -281,8 +281,9 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 20
         # The tests and the proof above read the fields of Steuerbote and erpnext_germany as print_documents.py adds
-        # them; here both apps are installed and bring their own fields. The tests of the tax cases run again,
-        # including the small-business status from Steuerbote, and the invoices print with both generators. Steuerbote
+        # them; here both apps are installed and bring their own fields. Steuerbote requires ERP-Germany, which the
+        # site has since the step above; the small-business status comes from ERP-Germany alone. The tests of the tax
+        # cases run again, and the invoices print with both generators. Steuerbote
         # leaves the site again, so that the browser tests below find the desk as without it.
         working-directory: /home/runner/frappe-bench
         run: |
