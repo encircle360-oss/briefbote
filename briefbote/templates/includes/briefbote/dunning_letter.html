@@ -17,17 +17,6 @@
 		<col style="width: 12mm;">
 	</colgroup>
 {%- endmacro -%}
-{%- macro period_columns() -%}
-	<colgroup>
-		<col style="width: 29mm;">
-		<col style="width: 22mm;">
-		<col style="width: 22mm;">
-		<col style="width: 12mm;">
-		<col>
-		<col style="width: 23mm;">
-		<col style="width: 25mm;">
-	</colgroup>
-{%- endmacro -%}
 {%- macro open_invoice(row) -%}
 	<tr>
 		<td class="bb-dunning-invoice">{{ row.invoice | e }}</td>
@@ -39,19 +28,22 @@
 		<td class="bb-dunning-days">{{ row.days }}</td>
 	</tr>
 {%- endmacro -%}
+{#- A period in the grid of the open invoices: its interest under their open amounts, its days under theirs. #}
 {%- macro period(row) -%}
 	<tr>
 		<td class="bb-dunning-invoice">{{ row.invoice | e }}</td>
 		{%- if row.carried %}
-		<td class="bb-label" colspan="5">{{ row.carried | e }}</td>
+		<td class="bb-label" colspan="4">{{ row.carried | e }}</td>
+		<td class="bb-dunning-money">{{ row.amount }}</td>
+		<td class="bb-blank"></td>
 		{%- else %}
 		<td class="bb-dunning-date">{{ row.from }}</td>
 		<td class="bb-dunning-date">{{ row.to }}</td>
-		<td class="bb-dunning-days">{{ row.days }}</td>
 		<td class="bb-dunning-money">{{ row.outstanding }}</td>
 		<td class="bb-dunning-money">{{ row.rate }}</td>
-		{%- endif %}
 		<td class="bb-dunning-money">{{ row.amount }}</td>
+		<td class="bb-dunning-days">{{ row.days }}</td>
+		{%- endif %}
 	</tr>
 {%- endmacro -%}
 {%- macro notes() -%}
@@ -115,16 +107,16 @@
 	{%- if dunning.periods %}
 	<div class="bb-dunning-periods-title">{{ _("Calculation of the default interest", context="Briefbote") }}</div>
 	<table class="bb-positions bb-dunning-periods">
-		{{ period_columns() }}
+		{{ columns() }}
 		<thead>
 			<tr>
 				<th class="bb-dunning-invoice">{{ _("Invoice", context="Briefbote") }}</th>
 				<th class="bb-dunning-date">{{ _("From", context="Briefbote") }}</th>
 				<th class="bb-dunning-date">{{ _("To", context="Briefbote") }}</th>
-				<th class="bb-dunning-days">{{ _("Days", context="Briefbote") }}</th>
 				<th class="bb-dunning-money">{{ _("Owed", context="Briefbote") }}</th>
 				<th class="bb-dunning-money">{{ _("Rate", context="Briefbote") }}</th>
 				<th class="bb-dunning-money">{{ _("Interest", context="Briefbote") }}</th>
+				<th class="bb-dunning-days">{{ _("Days", context="Briefbote") }}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -135,7 +127,7 @@
 	</table>
 	<div class="bb-keep">
 		<table class="bb-positions bb-dunning-periods">
-			{{ period_columns() }}
+			{{ columns() }}
 			<tbody>
 				{%- for row in dunning.periods[-1:] %}
 				{{ period(row) }}
