@@ -145,6 +145,8 @@ def after(directory: str) -> None:
 			f"{name}: ERP-Germany's check refuses the Steuernummer" in entry for entry in logged
 		):
 			found.append(f"{name}: das Fehlerprotokoll nennt die abgelehnte Steuernummer {number} nicht.")
+	for name in saved["settings"]:
+		regular_taxpayer(name)
 	text = printout()
 	found += [
 		f"Der Fuß nennt „{particular}“ nicht mehr: {text}" for particular in FOOT if particular not in text
