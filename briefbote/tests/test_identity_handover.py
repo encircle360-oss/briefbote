@@ -92,6 +92,9 @@ class IdentityHandoverTest(IntegrationTestCase):
 			],
 		)
 		self.assertEqual(found["tax_numbers"], [(ELSTER_NUMBER, "All Taxes")])
+		if identity.marks_derived_days("officers"):
+			doc = frappe.get_doc("Company", documents.COMPANY)
+			self.assertTrue(all(row.first_day_derived for row in [*doc.officers, *doc.tax_registrations]))
 		self.assertEqual(len([note for note in notes if "valid from" in note]), 2)
 
 	def test_a_second_run_changes_nothing(self):

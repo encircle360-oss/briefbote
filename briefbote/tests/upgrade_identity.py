@@ -86,6 +86,7 @@ def company(name: str) -> dict:
 		"register": " ".join(part for part in (doc.get("register_type"), doc.get("register_number")) if part),
 		"register_court": doc.get("register_court") or "",
 		"officers": sorted((row.officer_name, row.role) for row in doc.get("officers") or ()),
+		"derived": all(row.get("first_day_derived") for row in doc.get("officers") or ()),
 		"tax_numbers": [row.number for row in doc.get("tax_registrations") or () if row.kind == "Tax Number"],
 	}
 
@@ -137,6 +138,8 @@ def after(directory: str) -> None:
 		)
 		if directors and held["officers"] != directors:
 			found.append(f"{name}: Geschäftsführung {held['officers']} statt {directors}.")
+		if directors and not held["derived"]:
+			found.append(f"{name}: die Geschäftsführung ist nicht als abgeleitet markiert.")
 		number = old.get("tax_number")
 		if number and held["tax_numbers"]:
 			found.append(
