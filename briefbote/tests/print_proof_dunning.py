@@ -153,7 +153,8 @@ CASES = (
 		(
 			"Mahnung MZ-2026-0010",
 			"Sehr geehrte Damen und Herren,",
-			"Trotz unserer Zahlungserinnerung",
+			"trotz unserer Zahlungserinnerung",
+			"mit den angegebenen Zinsen und Kosten bis zum 09.12.2026",
 			"bis zum 09.12.2026",
 			"Pauschale (§ 288 Abs. 5 BGB)",
 			PERIODS,
@@ -180,7 +181,7 @@ CASES = (
 		(
 			"Second Reminder MZ-2026-0012",
 			"Dear Sir or Madam,",
-			"by 09.12.2026",
+			"with the interest stated by 09.12.2026",
 			"base rate under section 247 of the German Civil Code plus 9 percentage points",
 			"Kind regards",
 		),

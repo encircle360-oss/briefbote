@@ -390,8 +390,8 @@ def load_preset() -> dict[tuple[int, str], str]:
 
 
 def preset_terms(notice: Notice, preset: dict[tuple[int, str], str]) -> Terms:
-	"""The terms of a Dunning of the preset: its letter text in the language of the Dunning rendered as ERPNext renders
-	it, with the salutation and title it carries, nothing added."""
+	"""The terms of a Dunning of the preset: its letter text in the language of the Dunning, with the salutation and
+	title it carries, nothing added, to be rendered as ERPNext renders it once the charges of the Dunning are known."""
 	name = preset[notice.preset]
 	level = frappe.get_attr("forderungsbote.api.dunning_level")(name)
 	text = frappe.get_all(
@@ -411,9 +411,10 @@ def preset_terms(notice: Notice, preset: dict[tuple[int, str], str]) -> Terms:
 		context["customer_kind"],
 		Decimal(str(level["interest_spread"] or 0)),
 		Decimal(0),
-		frappe.render_template(text.body_text, context),
-		frappe.render_template(text.closing_text or "", context),
+		text.body_text,
+		text.closing_text or "",
 		text.letter_title,
+		context,
 	)
 
 
@@ -473,6 +474,8 @@ class Terms:
 	body: str
 	closing: str
 	title: str | None
+	# The values a letter text of a preset is rendered with, besides the charges of the Dunning; none: rendered already.
+	context: dict | None = None
 
 
 def terms_of(notice: Notice) -> Terms:
@@ -551,6 +554,10 @@ def write_notice(notice: Notice, opened: dict[str, Open], terms: Terms | None = 
 			amount=row["amount"],
 		)
 	fee = Decimal(0) if notice.waived else notice.fee
+	body, closing = terms.body, terms.closing
+	if terms.context is not None:
+		values = {**terms.context, "dunning_fee": fee, "total_interest": interest_total}
+		body, closing = frappe.render_template(body, values), frappe.render_template(closing, values)
 	insert(
 		"Dunning",
 		name=notice.name,
@@ -574,8 +581,8 @@ def write_notice(notice: Notice, opened: dict[str, Open], terms: Terms | None = 
 		dunning_amount=interest_total + fee,
 		base_dunning_amount=interest_total + fee,
 		grand_total=outstanding + interest_total + fee,
-		body_text=terms.body,
-		closing_text=terms.closing,
+		body_text=body,
+		closing_text=closing,
 		letter_title=terms.title,
 		payment_deadline=deadline if terms.number else None,
 		customer_kind=terms.kind if terms.number else None,
