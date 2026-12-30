@@ -67,7 +67,7 @@ jinja = {
 # (briefbote/briefbote/optional): they follow the DocTypes of the site after installing and migrating, when another
 # app is installed and before one is uninstalled.
 after_install = "briefbote.briefbote.optional.sync"
-after_migrate = ["briefbote.briefbote.optional.sync"]
+after_migrate = ["briefbote.briefbote.optional.sync", "briefbote.briefbote.identity_handover.execute"]
 after_app_install = ["briefbote.briefbote.optional.app_installed"]
 before_app_uninstall = ["briefbote.briefbote.optional.app_uninstalling"]
 

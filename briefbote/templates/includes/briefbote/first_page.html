@@ -6,8 +6,9 @@
 	in the way of the printout (page_marks in briefbote/layout/medium.py): elements fixed to the page for the
 	Chromium-based generator and the print of a browser, the running head for wkhtmltopdf, which it paints on every
 	page and from which they reach down into the page; neither takes part in the layout. The screen shows them on the
-	first page only, as does /printview until the browser prints it. The print format sets letter and information, a
-	list of label and value, before it includes the part.
+	first page only, as does /printview until the browser prints it. Where ERP-Germany does not keep the legal identity
+	of the company, a finding under the head says which particulars the footer lacks (briefbote/briefbote/identity.py).
+	The print format sets letter and information, a list of label and value, before it includes the part.
 -#}
 {%- macro marks(letter) %}
 	{%- for mark in letter.form.fold_marks %}
@@ -54,6 +55,11 @@
 	{{- marks(letter) }}
 	{%- endif %}
 </div>
+{%- if letter.identity_finding %}
+<div class="bb-findings">
+	<div class="bb-finding">{{ letter.identity_finding | e }}</div>
+</div>
+{%- endif %}
 {%- if letter.fold_marks and letter.page_marks == "running_head" %}
 <div id="header-html" class="visible-pdf">
 	<div class="bb-running-marks">

@@ -8,13 +8,12 @@ Briefbote reads these Custom Fields by their names and never imports Steuerbote;
 is UNCLASSIFIED and prints no notice of a tax case, and the check of the settings tells a site without Steuerbote
 from one whose Steuerbote lacks its fields. The wording of each notice stays Briefbote's (briefbote/invoice/document.py).
 
-Whether a company is a small business under § 19 UStG on a day is asked at the moment of printing, of the first app
-of SMALL_BUSINESS_PROVIDERS that is installed: ERP-Germany, which owns the tax regime of a company by period, then
-Steuerbote. The day is the last day of the service the document states, so that a reprint of an invoice from before
-a change of the status prints the notice of its own day. The answer is True, False or None, where the app knows no
-status for the day: such an invoice prints as a regular taxpayer's and carries a finding that names the day and the
-app to maintain the status in. An installed app without the function is no provider. Without a provider no company
-is one, and the check of the settings warns.
+Whether a company is a small business under § 19 UStG on a day is asked at the moment of printing of ERP-Germany,
+which owns the tax regime of a company by period (briefbote/briefbote/identity.py). The day is the last day of the
+service the document states, so that a reprint of an invoice from before a change of the status prints the notice of
+its own day. The answer is True, False or None, where ERP-Germany knows no tax regime for the day, or is not installed,
+too old or not set up: such an invoice prints as a regular taxpayer's and carries a finding that names the day and
+where to maintain the status, and the check of the settings warns.
 """
 
 from datetime import date
@@ -23,6 +22,7 @@ import frappe
 from frappe import _
 from frappe.utils import getdate
 
+from briefbote.briefbote import identity
 from briefbote.invoice.document import UNCLASSIFIED, TaxCase
 from briefbote.setup import check as checks
 
@@ -33,15 +33,8 @@ PURCHASE_REASON_FIELD = "steuerbote_tax_exemption_reason"
 SALES_TEMPLATE = "Sales Taxes and Charges Template"
 PURCHASE_TEMPLATE = "Purchase Taxes and Charges Template"
 CLASSIFYING_APP = "steuerbote"
-# The apps that give the small-business status, the owner first, each with its function by name and its name.
-SMALL_BUSINESS_PROVIDERS = (
-	("erp_germany", "erp_germany.identity.is_small_business"),
-	("steuerbote", "steuerbote.steuerbote.tax_cases.is_small_business"),
-)
-PROVIDER_NAMES = {
-	"erp_germany.identity.is_small_business": "ERP-Germany",
-	"steuerbote.steuerbote.tax_cases.is_small_business": "Steuerbote",
-}
+# Where a user maintains the small-business status, as a finding names it.
+PROVIDER_NAME = "ERP-Germany"
 NO_DAY = "The small-business status of {0} needs the day of the service."
 
 
@@ -89,38 +82,18 @@ def unclassified(doctype: str, templates: list[str]) -> tuple[str, ...]:
 
 
 def small_business_provider() -> str | None:
-	"""The function of the first installed app that has it and gives the small-business status; None without one."""
-	installed = frappe.get_installed_apps()
-	return next(
-		(function for app, function in SMALL_BUSINESS_PROVIDERS if app in installed and _resolves(function)),
-		None,
-	)
+	"""The app that gives the small-business status where it keeps the identity Briefbote reads; None otherwise."""
+	return identity.APP if identity.installed() else None
 
 
-def provider_name(function: str) -> str:
-	return PROVIDER_NAMES.get(function, function)
+def provider_name(_provider: str = "") -> str:
+	return PROVIDER_NAME
 
 
 def small_business(company: str, day: date | str | None) -> bool | None:
-	"""Whether the company is a small business under § 19 UStG on the day, as the app that gives the status says: True,
-	False, or None where it knows no status for the day; False without such an app. A missing day is refused, never
-	taken as today."""
+	"""Whether the company is a small business under § 19 UStG on the day, as ERP-Germany says: True, False, or None
+	where it knows no status for the day or does not keep the identity. A missing day is refused, never taken as
+	today."""
 	if not day:
 		frappe.throw(_(NO_DAY).format(company))
-	function = small_business_provider()
-	if function is None:
-		return False
-	return _ask(function, company, getdate(day))
-
-
-def _resolves(function: str) -> bool:
-	try:
-		frappe.get_attr(function)
-	except AttributeError, ImportError:
-		return False
-	return True
-
-
-def _ask(function: str, company: str, day: date) -> bool | None:
-	status = frappe.get_attr(function)(company, day)
-	return None if status is None else bool(status)
+	return identity.small_business(company, getdate(day))

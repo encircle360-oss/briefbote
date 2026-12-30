@@ -10,7 +10,7 @@ must state by their legal form, which the check cannot know; a note, something t
 
 from dataclasses import dataclass
 
-from briefbote.setup import owner
+from briefbote.setup import identity_source, owner
 
 ERROR = "error"
 WARNING = "warning"
@@ -20,10 +20,13 @@ NO_SETTINGS = (
 	"{0} has no Business Document Settings; its printouts use the defaults and lack its particulars."
 )
 NO_ADDRESS = "The company has no address for the return address and the footer."
-NO_TAX_ID = "The company has neither a VAT ID nor a tax number, one of which every invoice must state."
-NO_REGISTERED_OFFICE = "The registered office is missing."
-NO_REGISTER = "Register court and register number are missing."
-NO_MANAGEMENT = "Neither managing directors nor an executive board are named."
+NO_TAX_ID = "The company has neither a VAT ID nor a tax number valid today, one of which every invoice must state; maintain it on the tab Legal and Tax of the company."
+NO_REGISTERED_OFFICE = "The registered office is missing on the tab Legal and Tax of the company."
+NO_REGISTER = "Register court and register number are missing on the tab Legal and Tax of the company."
+NO_MANAGEMENT = "No managing director, executive board or personally liable partner is in office today on the tab Legal and Tax of the company."
+IDENTITY_ABSENT = "ERP-Germany, which keeps the legal and tax identity of the company, is not installed: printouts lack the registered office, the management and the Steuernummer and carry a finding, and every invoice carries the finding that the small-business status is unknown. Install ERP-Germany and maintain the tab Legal and Tax of the company."
+IDENTITY_TOO_OLD = "The installed ERP-Germany does not keep the legal and tax identity yet (it does not describe interface 1 of it): printouts lack the registered office, the management and the Steuernummer and carry a finding, and every invoice carries the finding that the small-business status is unknown. Update ERP-Germany."
+IDENTITY_NOT_SET_UP = "ERP-Germany has not set up the legal and tax identity on the company yet: printouts lack the registered office, the management and the Steuernummer and carry a finding. Run bench migrate."
 NO_BANK = "No bank account is chosen; invoices and dunning letters cannot say where to pay and print a finding instead of the request."
 NO_LOGO = "No logo is chosen; the letterhead shows the name of the company."
 LOGO_UNREADABLE = "The logo cannot be read or has no size of its own; upload it as PNG, JPEG or SVG with a viewBox or width and height."
@@ -39,7 +42,6 @@ UNMAPPED_SALES = "The sales tax template {0} has no tax case in Steuerbote; its 
 UNMAPPED_PURCHASE = "The purchase tax template {0} has no tax case in Steuerbote; its Gutschriften print the tax they book and no notice of a tax case."
 NO_CLASSIFICATION = "Steuerbote, which gives the tax templates their tax case, is not installed: invoices and Gutschriften print the tax they book and no notice of a tax case."
 CLASSIFICATION_FIELDS_MISSING = "Steuerbote is installed, but the tax templates lack its fields steuerbote_tax_case, steuerbote_vat_category and steuerbote_tax_notice, so no document prints the notice of its tax case; run bench migrate."
-NO_SMALL_BUSINESS_PROVIDER = "No app gives the small-business status of the company (Section 19 UStG), neither ERP-Germany nor Steuerbote: documents print as a regular taxpayer's, with the tax they book and without the notice of a small business, until an app provides the status."
 SMALL_BUSINESS_UNKNOWN = "The small-business status of the company is unknown for today, {0}: maintain it in {1}. Until then every invoice, quotation, order confirmation, proforma invoice and delivery note with prices of such a day prints as a regular taxpayer's and carries a finding."
 RECEIVABLES_TOO_OLD = "Forderungsbote is installed but too old for Briefbote: it does not describe interface 1 with the functions Briefbote reads. Update Forderungsbote; until then every invoice prints as without it."
 NO_RECEIVABLES = "Forderungsbote, which keeps the SEPA mandates, the creditor identifier and the modes of payment collected by SEPA direct debit and computes the charges of a Dunning by its level, is not installed: every invoice asks for a transfer, none announces a SEPA direct debit, and a dunning letter that carries interest or a fee prints a finding instead of the claim."
@@ -67,7 +69,9 @@ TEXTS = (
 	UNMAPPED_PURCHASE,
 	NO_CLASSIFICATION,
 	CLASSIFICATION_FIELDS_MISSING,
-	NO_SMALL_BUSINESS_PROVIDER,
+	IDENTITY_ABSENT,
+	IDENTITY_TOO_OLD,
+	IDENTITY_NOT_SET_UP,
 	SMALL_BUSINESS_UNKNOWN,
 	NO_RECEIVABLES,
 	RECEIVABLES_TOO_OLD,
@@ -76,6 +80,12 @@ TEXTS = (
 	ADVANCE_INVOICES,
 )
 
+
+IDENTITY_FINDINGS = {
+	identity_source.ABSENT: IDENTITY_ABSENT,
+	identity_source.TOO_OLD: IDENTITY_TOO_OLD,
+	identity_source.NOT_SET_UP: IDENTITY_NOT_SET_UP,
+}
 
 # Whether the tax templates carry the classification of Steuerbote, or why not.
 AVAILABLE = "available"
@@ -99,7 +109,8 @@ class Company:
 	unmapped_sales: tuple[str, ...] = ()
 	unmapped_purchase: tuple[str, ...] = ()
 	classification: str = AVAILABLE
-	small_business_provider: bool = True
+	# Whether ERP-Germany keeps the legal and tax identity Briefbote reads (briefbote/setup/identity_source.py).
+	identity: str = identity_source.READY
 	# The day and the app of a small-business status that is unknown for today; empty where it is known.
 	small_business_unknown: tuple[str, ...] = ()
 	logo_readable: bool = True
@@ -129,7 +140,9 @@ def findings(company: Company) -> list[Finding]:
 		found.append(Finding(ERROR, NO_ADDRESS, ()))
 	if not (company.vat_id or company.tax_number):
 		found.append(Finding(ERROR, NO_TAX_ID, ()))
-	if company.blank_paper:
+	if company.identity != identity_source.READY:
+		found.append(Finding(ERROR, IDENTITY_FINDINGS[company.identity], ()))
+	elif company.blank_paper:
 		if not company.registered_office:
 			found.append(Finding(WARNING, NO_REGISTERED_OFFICE, ()))
 		if not company.register:
@@ -146,8 +159,6 @@ def findings(company: Company) -> list[Finding]:
 		found.append(Finding(WARNING, RETURN_ADDRESS_TOO_LONG, ()))
 	if company.blank_paper:
 		found += [Finding(WARNING, FOOT_TOO_LONG, overflow) for overflow in company.foot_overflows]
-	if not company.small_business_provider:
-		found.append(Finding(WARNING, NO_SMALL_BUSINESS_PROVIDER, ()))
 	if company.small_business_unknown:
 		found.append(Finding(WARNING, SMALL_BUSINESS_UNKNOWN, company.small_business_unknown))
 	if company.classification == APP_MISSING:

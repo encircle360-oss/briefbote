@@ -9,7 +9,7 @@ from frappe.contacts.doctype.address.address import get_default_address
 from frappe.translate import print_language
 from frappe.utils import cint, formatdate, getdate, nowdate
 
-from briefbote.briefbote import printing, receivables, tax_cases
+from briefbote.briefbote import identity, printing, receivables, tax_cases
 from briefbote.layout import letter
 from briefbote.setup import check as checks
 
@@ -54,19 +54,20 @@ def _company(company: str) -> checks.Company:
 	if not frappe.db.exists(SETTINGS, company):
 		return checks.Company(name=company, has_settings=False)
 	config = frappe.get_doc(SETTINGS, company)
-	tax_id = frappe.db.get_value("Company", company, "tax_id")
-	particulars = printing.company_particulars(company, config)
+	particulars = printing.company_particulars(company, config, getdate(nowdate()))
 	return checks.Company(
 		name=company,
 		has_settings=True,
 		blank_paper=config.stationery == printing.BLANK_PAPER,
 		logo=bool(config.logo),
 		address=bool(config.company_address or get_default_address("Company", company)),
-		registered_office=bool(config.registered_office),
+		registered_office=bool(particulars.registered_office),
 		register=bool(particulars.register_court and particulars.register_number),
-		management=bool(particulars.managing_directors or particulars.executive_board),
-		vat_id=bool(tax_id),
-		tax_number=bool(config.tax_number),
+		management=bool(
+			particulars.managing_directors or particulars.executive_board or particulars.liable_partners
+		),
+		vat_id=bool(particulars.vat_id),
+		tax_number=bool(particulars.tax_number),
 		bank_accounts=len(config.bank_accounts),
 		logo_readable=not config.logo or bool(printing.logo_proportions(config.logo, company)),
 		return_address_fits=not config.print_return_address or letter.return_address(particulars).fits,
@@ -74,7 +75,7 @@ def _company(company: str) -> checks.Company:
 		advance_invoices=bool(cint(frappe.db.get_single_value("Selling Settings", "enable_proforma_invoice")))
 		and bool(frappe.db.exists("Print Format", {"name": printing.ADVANCE_FORMAT, "disabled": 0})),
 		classification=tax_cases.classification_state(),
-		small_business_provider=tax_cases.small_business_provider() is not None,
+		identity=identity.state(),
 		small_business_unknown=_small_business_unknown(company),
 		unmapped_sales=_unclassified(tax_cases.SALES_TEMPLATE, company),
 		unmapped_purchase=_unclassified(tax_cases.PURCHASE_TEMPLATE, company),

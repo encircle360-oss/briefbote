@@ -1,0 +1,81 @@
+"""What the printouts read of ERP-Germany, the app of the family that keeps the legal and tax identity of a company:
+the particulars a business letter and an invoice must name (registered office, register, management, liable partners,
+chair of the supervisory board, USt-IdNr. and Steuernummer), each as it was valid on the day of the document, and
+whether the company was a small business under § 19 UStG on a day.
+
+ERP-Germany is never imported: it is looked up at call time where it is installed and describes interface 1 of its
+identity with the functions Briefbote calls (briefbote/setup/identity_source.py), through the functions its page
+Schnittstellen (docs/schnittstellen.md of ERP-Germany) lists. Where it is not, or is too old, or has not set up its
+fields yet, Briefbote prints what ERPNext itself keeps (name, address, contact, the USt-IdNr. of the field tax_id and
+the register of the fields register_type, register_number and register_court where they exist) and a finding that
+names what the document lacks and why; it never prints a shorter footer without saying so.
+"""
+
+from datetime import date
+
+import frappe
+
+from briefbote.setup import identity_source as source
+
+APP = source.APP
+ABSENT = (
+	"ERP-Germany, which keeps the legal and tax identity of the company, is not installed, so this document lacks the "
+	"registered office, the management and the Steuernummer it must name. Install ERP-Germany and maintain the tab "
+	"Legal and Tax of the company."
+)
+TOO_OLD = (
+	"The installed ERP-Germany does not keep the legal and tax identity of the company yet, so this document lacks the "
+	"registered office, the management and the Steuernummer it must name. Update ERP-Germany and maintain the tab "
+	"Legal and Tax of the company."
+)
+NOT_SET_UP = (
+	"ERP-Germany has not set up the legal and tax identity on the company yet, so this document lacks the registered "
+	"office, the management and the Steuernummer it must name. Run bench migrate."
+)
+FINDINGS = {source.ABSENT: ABSENT, source.TOO_OLD: TOO_OLD, source.NOT_SET_UP: NOT_SET_UP}
+
+
+def state() -> str:
+	"""absent, too old, not set up or ready (briefbote/setup/identity_source.py), asked once per request."""
+	if frappe.flags.briefbote_identity is None:
+		present = APP in frappe.get_installed_apps()
+		description = None
+		if present:
+			try:
+				description = frappe.get_attr(f"{APP}.identity.describe")()
+			except AttributeError, ImportError:
+				description = None
+		frappe.flags.briefbote_identity = source.state(present, description)
+	return frappe.flags.briefbote_identity
+
+
+def installed() -> bool:
+	"""Whether ERP-Germany keeps the identity Briefbote reads."""
+	return state() == source.READY
+
+
+def finding() -> str:
+	"""Why the printouts lack particulars of the identity, in English for translation; empty where ERP-Germany keeps it."""
+	return FINDINGS.get(state(), "")
+
+
+def function(name: str):
+	"""A function of erp_germany.identity; only to be called where it is installed."""
+	return frappe.get_attr(f"{APP}.identity.{name}")
+
+
+def legal_block(company: str, day: date) -> dict | None:
+	"""The particulars of the company as they were valid on the day, in the language of the printout; None where
+	ERP-Germany does not keep them."""
+	if not company or not installed():
+		return None
+	return function("legal_block")(company, day, frappe.local.lang)
+
+
+def small_business(company: str, day: date) -> bool | None:
+	"""Whether the company was a small business on the day, as ERP-Germany says: True, False, or None where it knows
+	no tax regime for the day, or does not keep the identity."""
+	if not installed():
+		return None
+	status = function("is_small_business")(company, day)
+	return None if status is None else bool(status)

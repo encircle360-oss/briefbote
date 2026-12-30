@@ -33,7 +33,7 @@ Sie ist keine Rechnung: Sie rechnet über keine Leistung ab ([§ 14 Abs. 1 Satz 
 
 Eine Angabe ohne Wert fehlt ganz, kein Feld steht leer. Die USt-IdNrn. folgen der Regel der [Rechnung](rechnung.md#steuerfälle-und-hinweise): die des Kunden, wann immer sie bekannt ist, und daneben die eigene, wo der Steuerfall beide verlangt (§ 14a Abs. 1 Satz 3 und Abs. 3 Satz 2 UStG). Angebot, Auftragsbestätigung und Rechnung eines Kunden nennen so dieselben Nummern. „… vom …“ bricht im Informationsblock höchstens vor „vom“, nie zwischen „vom“ und dem Datum.
 
-Ob das Unternehmen am Tag des Belegs Kleinunternehmer ist (§ 19 UStG), fragt Briefbote wie bei der Rechnung ERP-Germany oder Steuerbote ([Einrichtung](einrichtung.md#steuerfälle-aus-steuerbote)). Kennt die App für den Tag keinen Status, druckt das Dokument wie das eines regelbesteuerten Unternehmens und trägt über den Positionen den Befund „Dieses Dokument ist unvollständig und darf so nicht versandt werden:“ mit dem Satz, dass der Status für diesen Tag fehlt und in welcher App er zu pflegen ist, wie die Rechnung.
+Ob das Unternehmen am Tag des Belegs Kleinunternehmer ist (§ 19 UStG), fragt Briefbote wie bei der Rechnung ERP-Germany ([Einrichtung](einrichtung.md#steuerfälle-aus-steuerbote)). Kennt ERP-Germany für den Tag keinen Status, druckt das Dokument wie das eines regelbesteuerten Unternehmens und trägt über den Positionen den Befund „Dieses Dokument ist unvollständig und darf so nicht versandt werden:“ mit dem Satz, dass der Status für diesen Tag fehlt und in ERP-Germany zu pflegen ist, wie die Rechnung.
 
 ## Liefertermin
 

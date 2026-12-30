@@ -50,6 +50,7 @@ class Company:
 	register_number: str = ""
 	managing_directors: tuple[str, ...] = ()
 	executive_board: tuple[str, ...] = ()
+	liable_partners: tuple[str, ...] = ()
 	supervisory_chair: str = ""
 	vat_id: str = ""
 	tax_number: str = ""
@@ -232,6 +233,7 @@ def _foot(company: Company, translate: Translate) -> list[tuple[str, list[str]]]
 			company.register_number,
 			directors,
 			company.executive_board,
+			company.liable_partners,
 			company.supervisory_chair,
 		)
 	)
@@ -253,6 +255,7 @@ def _foot(company: Company, translate: Translate) -> list[tuple[str, list[str]]]
 			column,
 		),
 		*_listed(translate("Executive Board:"), company.executive_board, column),
+		*(translate("Personally Liable Partner: {0}").format(partner) for partner in company.liable_partners),
 		translate("Chair of the Supervisory Board: {0}").format(company.supervisory_chair)
 		if company.supervisory_chair
 		else "",

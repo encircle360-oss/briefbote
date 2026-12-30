@@ -19,7 +19,7 @@ from frappe import _
 from frappe.contacts.doctype.address.address import get_default_address
 from frappe.utils import cint, flt, formatdate, getdate, strip_html
 
-from briefbote.briefbote import receivables, tax_cases
+from briefbote.briefbote import identity, receivables, tax_cases
 from briefbote.invoice import advances, completeness, document, payment_notice, self_billing, sepa, taxes
 from briefbote.layout import columns, din5008, letter, logo, medium, status, theme
 
@@ -83,21 +83,42 @@ def settings(company: str):
 	return frappe.new_doc(SETTINGS, company=company)
 
 
-def _lines(text: str | None) -> tuple[str, ...]:
-	return tuple(line.strip() for line in (text or "").splitlines() if line.strip())
-
-
 def _address(name: str | None):
 	return frappe.get_cached_doc("Address", name) if name else None
 
 
-def _register(company_doc, config) -> tuple[str, str]:
-	"""Register court and number from the settings, else from the fields erpnext_germany gives the Company."""
-	court = config.register_court or company_doc.get("register_court") or ""
-	number = config.register_number or " ".join(
+def _register(company_doc) -> tuple[str, str]:
+	"""Register court and number of the fields erpnext_germany or ERP-Germany give the Company, where they exist."""
+	court = company_doc.get("register_court") or ""
+	number = " ".join(
 		part for part in (company_doc.get("register_type"), company_doc.get("register_number")) if part
 	)
 	return court, number
+
+
+def document_day(doc) -> date:
+	"""The day of a document, on which its particulars count: its posting or transaction date, else the day it was
+	made."""
+	return getdate(doc.get("posting_date") or doc.get("transaction_date") or doc.get("date") or doc.creation)
+
+
+def _legal(company_doc, day: date | None) -> dict:
+	"""The legal particulars of the company on the day: from ERP-Germany, else only what ERPNext keeps itself."""
+	block = identity.legal_block(company_doc.name, day or getdate()) if company_doc.name else None
+	if block is not None:
+		return {
+			"registered_office": block.get("registered_office") or "",
+			"register_court": block.get("register_court") or "",
+			"register_number": block.get("register") or "",
+			"managing_directors": tuple(block.get("managing_directors") or ()),
+			"executive_board": tuple(block.get("executive_board") or ()),
+			"liable_partners": tuple(block.get("liable_partners") or ()),
+			"supervisory_chair": block.get("supervisory_board_chair") or "",
+			"vat_id": block.get("vat_id") or "",
+			"tax_number": block.get("tax_number") or "",
+		}
+	court, number = _register(company_doc)
+	return {"register_court": court, "register_number": number, "vat_id": company_doc.tax_id or ""}
 
 
 def _bank(row) -> letter.Bank:
@@ -110,13 +131,13 @@ def _bank(row) -> letter.Bank:
 	)
 
 
-def company_particulars(company: str, config) -> letter.Company:
-	"""The particulars of the company for letterhead and footer; none for a letter without a company."""
+def company_particulars(company: str, config, day: date | None = None) -> letter.Company:
+	"""The particulars of the company for letterhead and footer, the legal ones as they were valid on the day of the
+	document (today without one); none for a letter without a company."""
 	if not company:
 		return letter.Company(name="")
 	company_doc = frappe.get_cached_doc("Company", company)
 	address = _address(config.company_address or get_default_address("Company", company))
-	court, number = _register(company_doc, config)
 	return letter.Company(
 		name=company_doc.company_name,
 		street=address.address_line1 if address else "",
@@ -127,15 +148,8 @@ def company_particulars(company: str, config) -> letter.Company:
 		phone=company_doc.phone_no or "",
 		email=company_doc.email or "",
 		website=company_doc.website or "",
-		registered_office=config.registered_office or "",
-		register_court=court,
-		register_number=number,
-		managing_directors=_lines(config.managing_directors),
-		executive_board=_lines(config.executive_board),
-		supervisory_chair=config.supervisory_board_chair or "",
-		vat_id=company_doc.tax_id or "",
-		tax_number=config.tax_number or "",
 		banks=tuple(_bank(row) for row in config.bank_accounts),
+		**_legal(company_doc, day),
 	)
 
 
@@ -233,7 +247,7 @@ def briefbote_letter(doc, no_letterhead=0, lang: str | None = None) -> dict:
 	"""The frame of a business letter: form, paper, return address, recipient, logo and footer, in the language lang
 	where the document prints in a language of its own, else in the language of the print."""
 	config = settings(doc.company)
-	company = company_particulars(doc.company, config)
+	company = company_particulars(doc.company, config, document_day(doc))
 	form = din5008.form(config.letter_form)
 	own_paper = config.stationery == BLANK_PAPER and not pre_printed(no_letterhead)
 	address = recipient(doc, company.country, lang)
@@ -267,6 +281,7 @@ def briefbote_letter(doc, no_letterhead=0, lang: str | None = None) -> dict:
 		"font_stack": theme.font_stack(config.get("font")),
 		"fonts": font_faces() if theme.embeds(config.get("font")) else "",
 		"footer": footer,
+		"identity_finding": t(identity.finding()) if own_paper and doc.company and identity.finding() else "",
 		"punch_mark": din5008.PUNCH_MARK,
 		**status_marks(doc, lang),
 	}
@@ -373,7 +388,8 @@ def briefbote_invoice(doc) -> dict:
 	)
 	status = small_business(doc, dates[-1])
 	is_small_business = bool(status)
-	company_vat_id = frappe.get_cached_value("Company", doc.company, "tax_id") or ""
+	issuer = company_particulars(doc.company, config, document_day(doc))
+	company_vat_id = issuer.vat_id
 	both_ids = document.needs_both_vat_ids(tax_case, is_small_business)
 	settled = (
 		advances.settle(
@@ -410,7 +426,7 @@ def briefbote_invoice(doc) -> dict:
 		credit=kind is document.Kind.CREDIT,
 		small_amount=abs(flt(doc.grand_total)) <= completeness.SMALL_AMOUNT,
 		recipient_address=_complete_address(doc.get("customer_address")),
-		issuer_tax_id=bool(company_vat_id or config.tax_number),
+		issuer_tax_id=bool(issuer.vat_id or issuer.tax_number),
 		service_date=bool(dates),
 		needs_both_vat_ids=both_ids,
 		recipient_vat_id=bool(doc.get("tax_id")),
