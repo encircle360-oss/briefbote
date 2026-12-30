@@ -1,7 +1,8 @@
 """What a company lacks for its printouts, for the whitelisted check of the Einstellungen Geschäftspost
 (briefbote/briefbote/setup.py): the settings themselves, the particulars a business letter and an invoice must carry
 (§ 14 Abs. 4 Satz 1 Nr. 1 and 2 UStG, § 35a GmbHG and its siblings, docs/geschaeftsbrief.md), a bank account for the
-payment request, a logo, and the tax templates without the tax case Steuerbote gives them.
+payment request, a logo, the tax templates without the tax case Steuerbote gives them, and whether Forderungsbote is
+there for what only it keeps.
 
 An error makes printouts that lack a mandatory particular; a warning, printouts that lack what most companies need or
 must state by their legal form, which the check cannot know; a note, something to look at.
@@ -38,6 +39,7 @@ NO_CLASSIFICATION = "Steuerbote, which gives the tax templates their tax case, i
 CLASSIFICATION_FIELDS_MISSING = "Steuerbote is installed, but the tax templates lack its fields steuerbote_tax_case, steuerbote_vat_category and steuerbote_tax_notice, so no document prints the notice of its tax case; run bench migrate."
 NO_SMALL_BUSINESS_PROVIDER = "No app gives the small-business status of the company (Section 19 UStG), neither ERP-Germany nor Steuerbote: documents print as a regular taxpayer's, with the tax they book and without the notice of a small business, until an app provides the status."
 SMALL_BUSINESS_UNKNOWN = "The small-business status of the company is unknown for today, {0}: maintain it in {1}. Until then every invoice of such a day prints as a regular taxpayer's and carries a finding."
+NO_RECEIVABLES = "Forderungsbote, which keeps the SEPA mandates, the creditor identifier and the modes of payment collected by SEPA direct debit, is not installed: every invoice asks for a transfer and none announces a SEPA direct debit."
 # docs/anzahlungsrechnung.md: ERPNext 16 books the VAT of an advance twice, and the advance invoice is a PDF only.
 ADVANCE_INVOICES = (
 	"Proforma Invoices are switched on in the Selling Settings and the print format Anzahlungsrechnung is there. Read "
@@ -62,6 +64,7 @@ TEXTS = (
 	CLASSIFICATION_FIELDS_MISSING,
 	NO_SMALL_BUSINESS_PROVIDER,
 	SMALL_BUSINESS_UNKNOWN,
+	NO_RECEIVABLES,
 	ADVANCE_INVOICES,
 )
 
@@ -96,6 +99,8 @@ class Company:
 	# Each block of the footer that needs more than four lines: its name, its lines and the language of the printouts.
 	foot_overflows: tuple[tuple[str, str, str], ...] = ()
 	advance_invoices: bool = False
+	# Whether Forderungsbote is installed.
+	receivables: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,6 +146,8 @@ def findings(company: Company) -> list[Finding]:
 	else:
 		found += [Finding(WARNING, UNMAPPED_SALES, (name,)) for name in company.unmapped_sales]
 		found += [Finding(INFO, UNMAPPED_PURCHASE, (name,)) for name in company.unmapped_purchase]
+	if not company.receivables:
+		found.append(Finding(INFO, NO_RECEIVABLES, ()))
 	if company.advance_invoices:
 		found.append(Finding(INFO, ADVANCE_INVOICES, ()))
 	return found

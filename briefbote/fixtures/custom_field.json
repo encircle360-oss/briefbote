@@ -14,21 +14,5 @@
   "module": "Briefbote",
   "name": "Purchase Invoice-self_billing",
   "print_hide": 1
- },
- {
-  "allow_on_submit": 0,
-  "description": "The SEPA mandate the invoice is collected under when its payment terms carry the mode of payment for SEPA direct debit. A draft without one gets the only enabled mandate of the customer for the company, or the default of several.",
-  "doctype": "Custom Field",
-  "dt": "Sales Invoice",
-  "fieldname": "sepa_mandate",
-  "fieldtype": "Link",
-  "insert_after": "payment_terms_template",
-  "label": "SEPA Mandate",
-  "modified": "2026-12-28 18:00:00.000000",
-  "module": "Briefbote",
-  "name": "Sales Invoice-sepa_mandate",
-  "no_copy": 0,
-  "options": "SEPA Mandate",
-  "print_hide": 1
  }
 ]

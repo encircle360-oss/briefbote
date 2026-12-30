@@ -2,9 +2,9 @@
 for the instalments the company collects by SEPA direct debit, the announcement of the debit instead.
 
 ERPNext 16 gives each row of the payment schedule the mode of payment of its payment term (get_payment_term_details in
-erpnext/controllers/accounts_controller.py); the Einstellungen Geschäftspost name the mode of payment that means SEPA
-direct debit. The announcement is the pre-notification of the SEPA Core Direct Debit Scheme Rulebook (EPC016-06,
-version 2025, PT-04.02): it states the amount and the due date of each collection. Where the company has a creditor
+erpnext/controllers/accounts_controller.py); Forderungsbote declares which mode of payment is collected by SEPA direct
+debit (briefbote/briefbote/receivables.py). The announcement is the pre-notification of the SEPA Core Direct Debit
+Scheme Rulebook (EPC016-06, version 2025, PT-04.02): it states the amount and the due date of each collection. Where the company has a creditor
 identifier and the customer a mandate, it also names the scheme of the mandate, its reference, the creditor
 identifier and, masked, the debited account, as is customary. Every text stands here, in English, and in German in
 briefbote/translations/de.csv. docs/rechnung.md describes the notice.
@@ -101,11 +101,6 @@ class Mandate:
 
 # A text with the values it is filled with; a value may itself be a text to translate, such as the name of a scheme.
 type Line = tuple[str, tuple]
-
-
-def is_debited(mode_of_payment: str | None, direct_debit: str | None) -> bool:
-	"""Whether an instalment is collected by SEPA direct debit: its mode of payment is that of the settings."""
-	return bool(direct_debit) and mode_of_payment == direct_debit
 
 
 def asks_transfer(instalments: Sequence[Instalment]) -> bool:

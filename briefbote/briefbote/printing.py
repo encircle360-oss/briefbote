@@ -19,12 +19,11 @@ from frappe import _
 from frappe.contacts.doctype.address.address import get_default_address
 from frappe.utils import cint, flt, formatdate, getdate, strip_html
 
-from briefbote.briefbote import tax_cases
+from briefbote.briefbote import receivables, tax_cases
 from briefbote.invoice import advances, completeness, document, payment_notice, self_billing, sepa, taxes
 from briefbote.layout import columns, din5008, letter, logo, medium, status, theme
 
 SETTINGS = "Business Document Settings"
-MANDATE = "SEPA Mandate"
 # Whether a printed document may embed a private file attached to the document of this DocType and name.
 type Attachment = Callable[[str, str], bool]
 FONTS = Path(__file__).resolve().parents[1] / "public" / "fonts"
@@ -427,17 +426,17 @@ def briefbote_invoice(doc) -> dict:
 		exempt_without_reason=exempt_without_reason(tax_case, reason) and not is_small_business,
 		small_business_unknown=status is None,
 		bases_known=bases_known,
-		asks_payment=_asks_payment(doc, kind) and payment_notice.asks_transfer(_instalments(doc, config)),
+		asks_payment=_asks_payment(doc, kind) and payment_notice.asks_transfer(_instalments(doc)),
 		bank_account=bool(config.bank_accounts),
-		announces_debit=_asks_payment(doc, kind) and any(row.debited for row in _instalments(doc, config)),
-		creditor_identifier=bool(config.get("creditor_identifier")),
-		mandate=bool(sepa_mandate(doc.get("sepa_mandate"))),
+		announces_debit=_asks_payment(doc, kind) and any(row.debited for row in _instalments(doc)),
+		creditor_identifier=bool(receivables.creditor_identifier(doc.company)),
+		mandate=bool(receivables.mandate(doc.get("sepa_mandate"))),
 	)
 	notices = [
 		t(text).format(*values)
 		for text, values in document.notices(kind, tax_case, is_small_business, reason)
 	]
-	if tells_consumer_default(doc, kind, config):
+	if tells_consumer_default(doc, kind):
 		notices.append(t(document.CONSUMER_DEFAULT))
 	settlement = _settlement(doc, settled) if final else None
 	return {
@@ -841,11 +840,12 @@ def _schedule(doc) -> list:
 	return [row for row in doc.get("payment_schedule") or () if flt(row.payment_amount)]
 
 
-def _debited(row, config) -> bool:
-	return payment_notice.is_debited(row.get("mode_of_payment"), config.get("direct_debit_mode_of_payment"))
+def _debited(row) -> bool:
+	"""Whether Forderungsbote declares the mode of payment of the row collected by SEPA direct debit."""
+	return receivables.is_direct_debit(row.get("mode_of_payment"))
 
 
-def _instalments(doc, config, due: str | None = None) -> list[payment_notice.Instalment]:
+def _instalments(doc, due: str | None = None) -> list[payment_notice.Instalment]:
 	"""The instalments an invoice asks to be paid: one over the whole amount, or what remains after its advances
 	(due), where the payment schedule has at most one row; else each row of the schedule."""
 	schedule = _schedule(doc)
@@ -854,37 +854,22 @@ def _instalments(doc, config, due: str | None = None) -> list[payment_notice.Ins
 			payment_notice.Instalment(
 				due or doc.get_formatted("outstanding_amount" if flt(doc.total_advance) else "grand_total"),
 				_date(doc.due_date),
-				bool(schedule) and _debited(schedule[0], config),
+				bool(schedule) and _debited(schedule[0]),
 			)
 		]
 	return [
 		payment_notice.Instalment(
-			row.get_formatted("payment_amount", doc), _date(row.due_date), _debited(row, config)
+			row.get_formatted("payment_amount", doc), _date(row.due_date), _debited(row)
 		)
 		for row in schedule
 	]
 
 
-def sepa_mandate(name: str | None) -> frappe._dict | None:
-	"""The SEPA mandate an invoice names (field sepa_mandate), with the IBAN of its account. A submitted invoice prints
-	its mandate as it reads now, also once disabled, as it prints the other master data it links to."""
-	if not name:
-		return None
-	mandate = frappe.db.get_value(
-		MANDATE, name, ["mandate_reference", "scheme", "bank_account"], as_dict=True
-	)
-	if not mandate:
-		return None
-	account = mandate.bank_account and frappe.db.get_value("Bank Account", mandate.bank_account, "iban")
-	mandate.iban = account or ""
-	return mandate
-
-
-def _mandate(doc, config) -> payment_notice.Mandate | None:
+def _mandate(doc) -> payment_notice.Mandate | None:
 	"""The mandate an announced debit names, with the creditor identifier of the company; none where either is
 	missing, which is a finding instead (briefbote/invoice/completeness.py)."""
-	identifier = config.get("creditor_identifier")
-	mandate = sepa_mandate(doc.get("sepa_mandate")) if identifier else None
+	identifier = receivables.creditor_identifier(doc.company)
+	mandate = receivables.mandate(doc.get("sepa_mandate")) if identifier else None
 	if not mandate:
 		return None
 	return payment_notice.Mandate(
@@ -900,10 +885,10 @@ def _payment(doc, kind: document.Kind, config, due: str | None = None) -> list[s
 	if not _asks_payment(doc, kind):
 		return []
 	account = bool(config.bank_accounts)
-	instalments = _instalments(doc, config, due)
-	lines = payment_notice.render(payment_notice.lines(instalments, account, _mandate(doc, config)), t)
+	instalments = _instalments(doc, due)
+	lines = payment_notice.render(payment_notice.lines(instalments, account, _mandate(doc)), t)
 	for row in _schedule(doc):
-		if (account or _debited(row, config)) and flt(row.get("discount")) and row.get("discount_date"):
+		if (account or _debited(row)) and flt(row.get("discount")) and row.get("discount_date"):
 			if row.discount_type == "Percentage":
 				discount = t("{0} % cash discount").format(
 					frappe.format(row.discount, {"fieldtype": "Float", "precision": 2})
@@ -916,13 +901,13 @@ def _payment(doc, kind: document.Kind, config, due: str | None = None) -> list[s
 	return lines
 
 
-def tells_consumer_default(doc, kind: document.Kind, config) -> bool:
+def tells_consumer_default(doc, kind: document.Kind) -> bool:
 	"""Whether a Sales Invoice points its customer to the default of § 286 Abs. 3 BGB (document.tells_default): a
 	customer of type Individual with an instalment to transfer himself. The print format Rechnung prints the notice by
 	this, and the Mahnung counts the 30 days against a consumer by this (briefbote/briefbote/dunning.py), so that the
 	letter never assumes a notice the invoice did not carry."""
 	consumer = frappe.get_cached_value("Customer", doc.customer, "customer_type") == "Individual"
-	return document.tells_default(kind, consumer, payment_notice.asks_transfer(_instalments(doc, config)))
+	return document.tells_default(kind, consumer, payment_notice.asks_transfer(_instalments(doc)))
 
 
 def purchase_case(doc) -> document.TaxCase:

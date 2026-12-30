@@ -65,7 +65,7 @@ def _notice(invoice: str, printed_by_rechnung: bool) -> bool:
 	if not frappe.db.exists("Sales Invoice", invoice):
 		return True
 	doc = frappe.get_doc("Sales Invoice", invoice)
-	return tells_consumer_default(doc, document.Kind.INVOICE, settings(doc.company))
+	return tells_consumer_default(doc, document.Kind.INVOICE)
 
 
 def _reminders(doc, invoice: str) -> list[date]:
