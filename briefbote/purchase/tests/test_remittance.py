@@ -65,10 +65,10 @@ class BillNumberTest(TestCase):
 class AccountTest(TestCase):
 	def test_the_account_paid_from_is_printed_only_as_the_foot_shows_it(self):
 		"""The advice tells no more about the company's accounts than its foot already does."""
-		shown = ("DE02120300000000202051",)
+		shown = ("DE04123456780000000041",)
 		self.assertEqual(
-			remittance.own_account("DE02 1203 0000 0000 2020 51", shown), "DE02120300000000202051"
+			remittance.own_account("DE04 1234 5678 0000 0000 41", shown), "DE04123456780000000041"
 		)
 		self.assertEqual(remittance.own_account("DE00123456780000000000", shown), "")
 		self.assertEqual(remittance.own_account("", shown), "")
-		self.assertEqual(remittance.own_account("DE02120300000000202051", ()), "")
+		self.assertEqual(remittance.own_account("DE04123456780000000041", ()), "")

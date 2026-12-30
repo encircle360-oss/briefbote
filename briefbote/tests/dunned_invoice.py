@@ -16,7 +16,7 @@ INVOICE_DATE = date(2026, 6, 1)
 DUE_DATE = date(2026, 6, 15)
 AMOUNT = 1190
 BANK = "Mahnbank Beispiel"
-COMPANY_IBAN = "DE02120300000000202051"
+COMPANY_IBAN = "DE04123456780000000041"
 BANK_ACCOUNT_NAME = "Geschäftskonto Mahnbeispiel"
 PRICE_LIST = "Mahnbeispiel Verkauf"
 

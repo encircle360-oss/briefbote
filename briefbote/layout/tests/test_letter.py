@@ -37,7 +37,7 @@ COMPANY = Company(
 	managing_directors=("Erika Mustermann", "Max Mustermann"),
 	vat_id="DE000000000",
 	tax_number="12/345/67890",
-	banks=(Bank(name="Musterbank", iban="DE02120300000000202051", bic="BYLADEM1001"),),
+	banks=(Bank(name="Musterbank", iban="DE04123456780000000041", bic="BSPLDEM0001"),),
 )
 
 
@@ -123,8 +123,8 @@ class FootTest(TestCase):
 				],
 				[
 					"USt-IdNr.: DE000000000",
-					"Musterbank\u00a0·\u00a0BIC\u00a0BYLADEM1001",
-					"IBAN\u00a0DE02\u00a01203\u00a00000\u00a00000\u00a02020\u00a051",
+					"Musterbank\u00a0·\u00a0BIC\u00a0BSPLDEM0001",
+					"IBAN\u00a0DE04\u00a01234\u00a05678\u00a00000\u00a00000\u00a041",
 				],
 			],
 		)
@@ -154,7 +154,7 @@ class FootTest(TestCase):
 		self.assertEqual(register[:2], [court, number])
 		self.assertIn(f"{court},\u00a0HRB\u00a088888", letter.foot_blocks(AG, german)[1])
 		taxes = letter.foot_blocks(COMPANY, german)[3]
-		self.assertIn("Musterbank\u00a0·\u00a0BIC\u00a0BYLADEM1001", taxes)
+		self.assertIn("Musterbank\u00a0·\u00a0BIC\u00a0BSPLDEM0001", taxes)
 
 	def test_a_company_with_a_supervisory_board_keeps_its_seat_and_four_lines(self):
 		address, register, _taxes = letter.foot_blocks(AG, german)
@@ -200,8 +200,8 @@ class FootTest(TestCase):
 		self.assertEqual(
 			letter.foot_blocks(company, german)[1],
 			[
-				"Musterbank\u00a0·\u00a0BIC\u00a0BYLADEM1001",
-				"IBAN\u00a0DE02\u00a01203\u00a00000\u00a00000\u00a02020\u00a051",
+				"Musterbank\u00a0·\u00a0BIC\u00a0BSPLDEM0001",
+				"IBAN\u00a0DE04\u00a01234\u00a05678\u00a00000\u00a00000\u00a041",
 			],
 		)
 
@@ -232,10 +232,10 @@ class FootTest(TestCase):
 		self.assertIn(long.name, letter.foot_blocks(full, german)[-1])
 
 	def test_a_bank_without_name_or_bic_prints_what_it_has(self):
-		company = Company(name="Beispiel GmbH", banks=(Bank(iban="DE02 1203 0000 0000 2020 51"),))
+		company = Company(name="Beispiel GmbH", banks=(Bank(iban="DE04 1234 5678 0000 0000 41"),))
 		self.assertEqual(
 			letter.foot_blocks(company, german)[1],
-			["IBAN\u00a0DE02\u00a01203\u00a00000\u00a00000\u00a02020\u00a051"],
+			["IBAN\u00a0DE04\u00a01234\u00a05678\u00a00000\u00a00000\u00a041"],
 		)
 
 	def test_leaves_out_empty_blocks(self):
@@ -264,8 +264,8 @@ AG = Company(
 
 class IbanTest(TestCase):
 	def test_groups_an_iban_by_four(self):
-		self.assertEqual(letter.iban("de02120300000000202051"), "DE02 1203 0000 0000 2020 51")
-		self.assertEqual(letter.iban(" DE02 1203 0000 0000 2020 51 "), "DE02 1203 0000 0000 2020 51")
+		self.assertEqual(letter.iban("de04123456780000000041"), "DE04 1234 5678 0000 0000 41")
+		self.assertEqual(letter.iban(" DE04 1234 5678 0000 0000 41 "), "DE04 1234 5678 0000 0000 41")
 		self.assertEqual(letter.iban(""), "")
 
 
