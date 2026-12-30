@@ -28,6 +28,9 @@ TODAY = date(2026, 11, 25)
 CENT = Decimal("0.01")
 SERIES = "Basiszinssatz § 247 BGB"
 INCOME_ACCOUNT = f"Mahnerträge - {ABBR}"
+LONG_NUMBER = "BSP-AUSLAND-RE-2026-000123"
+# An invoice number without a hyphen, longer than the usual column, which the column makes room for.
+PLAIN_NUMBER = "RE2026AUS00001234"
 DEADLINE = "{deadline}"
 # The deadline in a Dunning Letter Text, as Forderungsbote documents it for the letter text of a level.
 TEMPLATE_DEADLINE = "{{ frappe.utils.formatdate(payment_deadline) }}"
@@ -170,6 +173,14 @@ def invoices() -> list[Open]:
 			Decimal("1680.00"),
 			"en",
 		),
+		# An invoice whose number is longer than its column, as numbers with a prefix of the company, a series and the
+		# year make it.
+		Open(
+			LONG_NUMBER, "inland", date(2026, 9, 1), date(2026, 9, 15), Decimal("1190.00"), Decimal("1190.00")
+		),
+		Open(
+			PLAIN_NUMBER, "inland", date(2026, 9, 1), date(2026, 9, 15), Decimal("714.00"), Decimal("714.00")
+		),
 		# The invoices of the Dunnings of the German preset as it comes.
 		Open(
 			"RE-2026-0206",
@@ -308,6 +319,21 @@ def notices() -> list[Notice]:
 			defaults={"RE-2026-0209": date(2026, 10, 16)},
 			language="en",
 			preset=(2, "Consumer"),
+		),
+		# A reminder of an invoice whose number needs more room than its column.
+		Notice("MZ-2026-0014", "inland", date(2026, 11, 10), "reminder", [LONG_NUMBER, "RE-2026-0203"]),
+		# A number without a hyphen on its own, and among forty invoices at the break to the second page.
+		Notice("MZ-2026-0016", "inland", date(2026, 11, 10), "reminder", [PLAIN_NUMBER]),
+		Notice(
+			"MZ-2026-0015",
+			"inland",
+			date(2026, 11, 10),
+			"reminder",
+			[
+				*(f"RE-2026-{300 + index:04d}" for index in range(1, 16)),
+				PLAIN_NUMBER,
+				*(f"RE-2026-{300 + index:04d}" for index in range(16, 41)),
+			],
 		),
 		# A company without a bank account: the letter cannot say where to pay.
 		Notice("MZ-2026-0008", "privat", TODAY, "small_reminder", ["KB-2026-0201"], company=SMALL_COMPANY),

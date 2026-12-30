@@ -48,10 +48,15 @@ BOTTOM_MARGIN = {"chrome": round(FOOTER_ZONE - FOOT_HEIGHT, 3)}
 BREAKS = re.compile(r"<br\s*/?>|</p>|</div>|</li>", re.IGNORECASE)
 
 
-def t(text: str) -> str:
-	"""A text of a printout in the language of the document, a date never torn from the „vom“ or „of“ before it
-	(briefbote/layout/letter.py)."""
-	return letter.dates_together(_(text, context=CONTEXT))
+def t(text: str, lang: str | None = None) -> str:
+	"""A text of a printout in the language of the document, the language of the print without one, a date never torn
+	from the „vom“ or „of“ before it (briefbote/layout/letter.py)."""
+	return letter.dates_together(_(text, lang=lang, context=CONTEXT))
+
+
+def translator(lang: str | None):
+	"""t for one language, for the parts of a printout that print in the language of their document."""
+	return lambda text: t(text, lang)
 
 
 @cache
@@ -200,7 +205,7 @@ def _logo(url: str | None, height: float, company: str) -> dict:
 	}
 
 
-def recipient(doc, home_country: str) -> list[str]:
+def recipient(doc, home_country: str, lang: str | None = None) -> list[str]:
 	"""The address of the recipient of a document of a customer or a supplier."""
 	party_name = doc.get("customer_name") or doc.get("supplier_name") or doc.get("party_name") or ""
 	address = _address(doc.get("customer_address") or doc.get("supplier_address"))
@@ -214,7 +219,7 @@ def recipient(doc, home_country: str) -> list[str]:
 		city=(address.city or "") if address else "",
 		country=(address.country or "") if address else "",
 	)
-	return letter.address_lines(party, home_country, t)
+	return letter.address_lines(party, home_country, translator(lang))
 
 
 def pre_printed(no_letterhead) -> bool:
@@ -224,14 +229,15 @@ def pre_printed(no_letterhead) -> bool:
 	return bool(cint(no_letterhead)) and bool(frappe.db.exists("Letter Head", {"disabled": 0}))
 
 
-def briefbote_letter(doc, no_letterhead=0) -> dict:
-	"""The frame of a business letter: form, paper, return address, recipient, logo and footer."""
+def briefbote_letter(doc, no_letterhead=0, lang: str | None = None) -> dict:
+	"""The frame of a business letter: form, paper, return address, recipient, logo and footer, in the language lang
+	where the document prints in a language of its own, else in the language of the print."""
 	config = settings(doc.company)
 	company = company_particulars(doc.company, config)
 	form = din5008.form(config.letter_form)
 	own_paper = config.stationery == BLANK_PAPER and not pre_printed(no_letterhead)
-	address = recipient(doc, company.country)
-	footer = letter.foot_blocks(company, t) if own_paper else []
+	address = recipient(doc, company.country, lang)
+	footer = letter.foot_blocks(company, translator(lang)) if own_paper else []
 	height = theme.logo_height(flt(config.get("logo_height")), form.letterhead_height, TOP_MARGIN)
 	returned = letter.return_address(company) if cint(config.print_return_address) else None
 	generator = frappe.form_dict.get("pdf_generator") or ""
@@ -262,7 +268,7 @@ def briefbote_letter(doc, no_letterhead=0) -> dict:
 		"fonts": font_faces() if theme.embeds(config.get("font")) else "",
 		"footer": footer,
 		"punch_mark": din5008.PUNCH_MARK,
-		**status_marks(doc),
+		**status_marks(doc, lang),
 	}
 
 
@@ -271,14 +277,14 @@ def document_status(doc) -> status.Status | None:
 	return status.of(bool(doc.meta.is_submittable), int(doc.docstatus or 0))
 
 
-def status_marks(doc) -> dict:
+def status_marks(doc, lang: str | None = None) -> dict:
 	"""What the frame of a letter prints for the state of the document: its mark across the page and in the page
 	line, empty for a valid document."""
 	found = document_status(doc)
 	return {
 		"status": found.name if found else "",
-		"mark": t(found.mark) if found else "",
-		"status_label": t(found.label) if found else "",
+		"mark": t(found.mark, lang) if found else "",
+		"status_label": t(found.label, lang) if found else "",
 	}
 
 

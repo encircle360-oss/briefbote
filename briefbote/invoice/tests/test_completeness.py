@@ -118,6 +118,7 @@ class BankTest(TestCase):
 		self.assertEqual(completeness.missing(Facts(asks_payment=True, bank_account=True)), [])
 		self.assertEqual(completeness.missing(Facts(asks_payment=False, bank_account=False)), [])
 		self.assertIn(completeness.NO_BANK, completeness.TEXTS)
+		self.assertNotIn("Einstellungen", completeness.NO_BANK)
 
 
 class DirectDebitTest(TestCase):

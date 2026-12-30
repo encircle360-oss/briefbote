@@ -47,6 +47,7 @@ jinja = {
 		"briefbote.briefbote.sales.briefbote_delivery_letter",
 		"briefbote.briefbote.sales.briefbote_delivery_note",
 		"briefbote.briefbote.dunning.briefbote_dunning",
+		"briefbote.briefbote.dunning.briefbote_dunning_language",
 		"briefbote.briefbote.receipt.briefbote_payment",
 		"briefbote.briefbote.receipt.briefbote_payment_letter",
 		"briefbote.briefbote.receipt.briefbote_remittance",

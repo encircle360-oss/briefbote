@@ -17,7 +17,7 @@ WARNING = "warning"
 INFO = "info"
 
 NO_SETTINGS = (
-	"{0} has no Einstellungen Geschäftspost; its printouts use the defaults and lack its particulars."
+	"{0} has no Business Document Settings; its printouts use the defaults and lack its particulars."
 )
 NO_ADDRESS = "The company has no address for the return address and the footer."
 NO_TAX_ID = "The company has neither a VAT ID nor a tax number, one of which every invoice must state."

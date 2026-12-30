@@ -6,7 +6,8 @@
 	briefbote/briefbote/dunning.py). A draft, a cancelled Dunning or one with a finding asks for no payment.
 	docs/mahnung.md names the legal basis.
 -#}
-{%- set letter = briefbote_letter(doc, no_letterhead) -%}
+{%- set language = briefbote_dunning_language(doc) -%}
+{%- set letter = briefbote_letter(doc, no_letterhead, language) -%}
 {%- set dunning = briefbote_dunning(doc) -%}
 {%- set information = dunning.info -%}
 {%- set running_title = dunning.title ~ " " ~ doc.name -%}

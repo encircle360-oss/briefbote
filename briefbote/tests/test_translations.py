@@ -23,8 +23,9 @@ ANNEX = APP / "briefbote" / "annex.py"
 TEMPLATES = [*(APP / "templates").rglob("*.html"), *(APP / "briefbote" / "print_format").rglob("*.html")]
 DOCTYPES = (APP / "briefbote" / "doctype").glob("*/*.json")
 CONTEXT = "Briefbote"
-PRINTING_TEXT = re.compile(r'\bt\(\s*"((?:[^"\\]|\\.)+)"')
-TEMPLATE_TEXT = re.compile(r'_\("((?:[^"\\]|\\.)+)", context="Briefbote"\)')
+PRINTING_TEXT = re.compile(r'\bt[r]?\(\s*"((?:[^"\\]|\\.)+)"')
+# A text of a template, in the language of the print or, with lang, in that of its document.
+TEMPLATE_TEXT = re.compile(r'_\("((?:[^"\\]|\\.)+)",(?: lang=(?:\w+|\([^)]*\)),)? context="Briefbote"\)')
 FOOTER_TEXTS = (
 	"Phone {0}",
 	"Registered Office: {0}",
