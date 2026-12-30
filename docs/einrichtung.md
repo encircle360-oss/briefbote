@@ -96,7 +96,7 @@ Ob ein Unternehmen Kleinunternehmer ist (§ 19 UStG), fragt Briefbote beim Druck
 
 ### Prüfen, was fehlt
 
-`check` sagt, was einem Unternehmen für seine Ausdrucke fehlt: Einstellungen, Anschrift, USt-IdNr. oder Steuernummer (Fehler), Sitz, Registergericht und -nummer, Geschäftsführung, Bankkonto, Angaben, die in einem Block des Fußes mehr als vier Zeilen brauchen, Verkaufsvorlagen ohne Steuerfall in Steuerbote oder, ohne Steuerbote, dass die Einordnung fehlt, der Basiszinssatz des laufenden Halbjahrs und ein eingeschalteter Abruf des Basiszinssatzes, der seit einer Woche nicht gelungen ist (Warnung), Logo, Einkaufsvorlagen ohne Steuerfall und, ohne Forderungsbote, dass keine Rechnung eine SEPA-Lastschrift ankündigt (Hinweis). Eine leere Liste heißt: nichts fehlt.
+`check` sagt, was einem Unternehmen für seine Ausdrucke fehlt: Einstellungen, Anschrift, USt-IdNr. oder Steuernummer (Fehler), Sitz, Registergericht und -nummer, Geschäftsführung, Bankkonto, Angaben, die in einem Block des Fußes mehr als vier Zeilen brauchen, Verkaufsvorlagen ohne Steuerfall in Steuerbote oder, ohne Steuerbote, dass die Einordnung fehlt, Mahnstufen ohne Mahntext und Mahnarten ohne Stufe von Forderungsbote (Warnung), Logo, Einkaufsvorlagen ohne Steuerfall und, ohne Forderungsbote, dass keine Rechnung eine SEPA-Lastschrift ankündigt und keine Mahnung etwas fordert (Hinweis). Eine leere Liste heißt: nichts fehlt.
 
 Im Formular der Einstellungen Geschäftspost führt die Schaltfläche „Einstellungen prüfen“ dieselbe Prüfung aus und zeigt ihre Befunde in einem Dialog.
 
@@ -136,16 +136,16 @@ Der PDF-Generator ist der der Druckeinstellungen von Frappe; die Formate von Bri
 - **Sprache:** das Feld `language` der Ausgangsrechnung.
 - **Steuerfall:** die Felder `steuerbote_vat_category` und `steuerbote_tax_notice` der Vorlage für Verkaufssteuern (`taxes_and_charges`), die Steuerbote setzt; **Kleinunternehmer** am Tag der Rechnung: `steuerbote.steuerbote.tax_cases.is_small_business`, zur Laufzeit aufgerufen, wo Steuerbote installiert ist.
 - **Grund einer Steuerbefreiung:** das Feld `tax_exemption_reason`, das erpnext_germany aus der Vorlage für Verkaufssteuern in die Ausgangsrechnung holt.
-- **Verbraucher:** Kunde mit `customer_type` „Individual“.
+- **Verbraucher:** Kunde mit der Markierung „Verbraucher“ (`consumer`) von Forderungsbote, ohne Forderungsbote ein Kunde mit `customer_type` „Individual“.
 - **SEPA-Lastschrift:** `mode_of_payment` jeder Zeile des Zahlungsplans (`payment_schedule`), mit `forderungsbote.api.is_sepa_direct_debit` gefragt, das Mandat aus `sepa_mandate` und die Gläubiger-Identifikationsnummer aus `sepa_creditor_identifier` des Unternehmens, alle von Forderungsbote, siehe [Rechnung](rechnung.md#sepa-lastschrift).
 
 ## Mahnungen
 
-Das Druckformat [Mahnung](mahnung.md) druckt Mahnungen (Dunning) von ERPNext. Empfohlen ist diese Einrichtung:
+Das Druckformat [Mahnung](mahnung.md) druckt Mahnungen (Dunning) von ERPNext, wie [Forderungsbote](https://github.com/encircle360-oss/forderungsbote) sie nach seinen Mahnstufen erstellt und berechnet. Empfohlen ist diese Einrichtung:
 
-1. **Mahnarten ohne Zinsen und Gebühr:** In jeder Mahnart (Dunning Type) Zinssatz (Rate of Interest) und Mahngebühr (Dunning Fee) auf 0. Dann bucht ERPNext keine Zinsen ab der Fälligkeit, die über die Verzugszinsen des § 288 BGB hinausgehen könnten, und jede Mahnung erinnert nur an die offenen Rechnungen. Briefbote druckt die Stufen trotzdem als „Zahlungserinnerung“, „Mahnung“, „2. Mahnung“ und „Letzte Mahnung“.
-2. **Basiszinssätze:** Die Tabelle „Basiszinssätze“ der Einstellungen Geschäftspost bringt die bis zum 29.12.2026 veröffentlichten Sätze mit; jede Aktualisierung ergänzt die mitgebrachten Sätze, die einer Tabelle fehlen. Zum 1. Januar und 1. Juli den neuen Satz der Bundesbank eintragen oder „Basiszinssatz automatisch von der Deutschen Bundesbank abrufen“ einschalten (ausgeschaltet, bis man es einschaltet; was dabei geschieht, steht unter [Mahnung](mahnung.md#automatischer-abruf-von-der-deutschen-bundesbank)); `check` warnt, wenn der Satz des laufenden Halbjahrs fehlt.
-3. **Texte und Fristen:** Wer andere Titel, Texte oder Zahlungsfristen will, trägt sie je Stufe in die Tabelle „Mahnstufen“ ein; `{deadline}` im Text steht für den Tag, bis zu dem zu zahlen ist.
+1. **Forderungsbote:** installieren; ohne Forderungsbote fordert keine Mahnung etwas.
+2. **Mahnstufen:** In Forderungsbote „Load German Levels“ in der Liste der Mahnarten (Dunning Type) für jedes Unternehmen; das legt Zahlungserinnerung, 1. und 2. Mahnung für Unternehmen und Verbraucher mit Tagen, Zinsen, Pauschale und Mahntexten an. Titel, Mahntext (Dunning Letter Text, mit Anrede und Zahlungsfrist) und Tage einer Stufe ändert man an ihrer Mahnart; die Mahnung druckt sie, wie sie sind. Die Prüfung der Einstellungen warnt vor einer Stufe ohne Mahntext und einer Mahnart ohne Stufe, weil deren Mahnungen nichts fordern.
+3. **Basiszinssatz:** führt Forderungsbote als Reihe mit jedem veröffentlichten Satz und ruft ihn auf Wunsch von der Deutschen Bundesbank ab; Briefbote hat dafür nichts einzurichten.
 4. **Standard-Druckformat:** „Mahnung“ als Default Print Format der Mahnung (Dunning), wie oben für die Rechnung beschrieben. Für den Payment Entry gibt es keinen Standard aus Briefbote: „Zahlungsbestätigung“ und „Quittung“ bestätigen nur einen gebuchten Zahlungseingang eines Kunden, „Zahlungsavis“ meldet nur einen gebuchten Zahlungsausgang an einen Lieferanten. Als Standard druckte jede andere Zahlung statt ihres Inhalts nur den Befund „Dieses Dokument bestätigt nichts:“ bzw. „Dieses Dokument meldet keine Zahlung:“. Man wählt das Format im Druckdialog der Zahlung, siehe [Zahlungsbestätigung](zahlungsbestaetigung.md#drucken).
 
-Wer Verzugszinsen oder die Pauschale von 40 Euro gegenüber Unternehmen fordern will, bucht sie in einer Mahnung, deren Rechnungen schon in Verzug sind, und höchstens in der Höhe, die die Seite [Mahnung](mahnung.md#verzugszinsen) beschreibt; Briefbote druckt sonst einen Befund statt der Forderung.
+Verzugszinsen und Pauschale rechnet Forderungsbote nach der Stufe; die Mahnung druckt sie mit ihren Zeiträumen, siehe [Mahnung](mahnung.md#was-gedruckt-wird).

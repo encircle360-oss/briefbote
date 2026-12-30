@@ -903,10 +903,10 @@ def _payment(doc, kind: document.Kind, config, due: str | None = None) -> list[s
 
 def tells_consumer_default(doc, kind: document.Kind) -> bool:
 	"""Whether a Sales Invoice points its customer to the default of § 286 Abs. 3 BGB (document.tells_default): a
-	customer of type Individual with an instalment to transfer himself. The print format Rechnung prints the notice by
-	this, and the Mahnung counts the 30 days against a consumer by this (briefbote/briefbote/dunning.py), so that the
-	letter never assumes a notice the invoice did not carry."""
-	consumer = frappe.get_cached_value("Customer", doc.customer, "customer_type") == "Individual"
+	consumer (briefbote/briefbote/receivables.py) with an instalment to transfer himself. The print format Rechnung
+	prints the notice by this, and Briefbote answers Forderungsbote by this whether the 30 days count against a
+	consumer (briefbote/briefbote/dunning.py), so that no Dunning assumes a notice the invoice did not carry."""
+	consumer = receivables.consumer(doc.customer)
 	return document.tells_default(kind, consumer, payment_notice.asks_transfer(_instalments(doc)))
 
 

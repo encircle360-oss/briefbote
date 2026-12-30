@@ -1,8 +1,8 @@
 """What a company lacks for its printouts, for the whitelisted check of the Einstellungen Geschäftspost
 (briefbote/briefbote/setup.py): the settings themselves, the particulars a business letter and an invoice must carry
 (§ 14 Abs. 4 Satz 1 Nr. 1 and 2 UStG, § 35a GmbHG and its siblings, docs/geschaeftsbrief.md), a bank account for the
-payment request, a logo, the tax templates without the tax case Steuerbote gives them, and whether Forderungsbote is
-there for what only it keeps.
+payment request, a logo, the tax templates without the tax case Steuerbote gives them, whether Forderungsbote is there
+for what only it keeps, and the Dunning Types whose letters claim nothing.
 
 An error makes printouts that lack a mandatory particular; a warning, printouts that lack what most companies need or
 must state by their legal form, which the check cannot know; a note, something to look at.
@@ -42,7 +42,11 @@ CLASSIFICATION_FIELDS_MISSING = "Steuerbote is installed, but the tax templates 
 NO_SMALL_BUSINESS_PROVIDER = "No app gives the small-business status of the company (Section 19 UStG), neither ERP-Germany nor Steuerbote: documents print as a regular taxpayer's, with the tax they book and without the notice of a small business, until an app provides the status."
 SMALL_BUSINESS_UNKNOWN = "The small-business status of the company is unknown for today, {0}: maintain it in {1}. Until then every invoice of such a day prints as a regular taxpayer's and carries a finding."
 RECEIVABLES_TOO_OLD = "Forderungsbote is installed but too old for Briefbote: it does not describe interface 1 with the functions Briefbote reads. Update Forderungsbote; until then every invoice prints as without it."
-NO_RECEIVABLES = "Forderungsbote, which keeps the SEPA mandates, the creditor identifier and the modes of payment collected by SEPA direct debit, is not installed: every invoice asks for a transfer and none announces a SEPA direct debit."
+NO_RECEIVABLES = "Forderungsbote, which keeps the SEPA mandates, the creditor identifier and the modes of payment collected by SEPA direct debit and computes the charges of a Dunning by its level, is not installed: every invoice asks for a transfer, none announces a SEPA direct debit, and dunning letters claim nothing."
+LEVEL_WITHOUT_TEXT = "The level {0} has no Dunning Letter Text, so its dunning letters print a finding instead of the request to pay."
+TYPE_WITHOUT_LEVEL = (
+	"The Dunning Type {0} is no level of Forderungsbote, so its dunning letters claim nothing."
+)
 # docs/anzahlungsrechnung.md: ERPNext 16 books the VAT of an advance twice, and the advance invoice is a PDF only.
 ADVANCE_INVOICES = (
 	"Proforma Invoices are switched on in the Selling Settings and the print format Anzahlungsrechnung is there. Read "
@@ -69,6 +73,8 @@ TEXTS = (
 	SMALL_BUSINESS_UNKNOWN,
 	NO_RECEIVABLES,
 	RECEIVABLES_TOO_OLD,
+	LEVEL_WITHOUT_TEXT,
+	TYPE_WITHOUT_LEVEL,
 	ADVANCE_INVOICES,
 )
 
@@ -103,8 +109,11 @@ class Company:
 	# Each block of the footer that needs more than four lines: its name, its lines and the language of the printouts.
 	foot_overflows: tuple[tuple[str, str, str], ...] = ()
 	advance_invoices: bool = False
-	# Whether Forderungsbote is installed and speaks the interface Briefbote reads (briefbote/setup/owner.py).
+	# Whether Forderungsbote is installed and speaks the interface Briefbote reads (briefbote/setup/owner.py), and
+	# the Dunning Types of the company whose letters claim nothing.
 	receivables: str = owner.READY
+	levels_without_text: tuple[str, ...] = ()
+	types_without_level: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,6 +163,8 @@ def findings(company: Company) -> list[Finding]:
 		found.append(Finding(INFO, NO_RECEIVABLES, ()))
 	elif company.receivables == owner.TOO_OLD:
 		found.append(Finding(ERROR, RECEIVABLES_TOO_OLD, ()))
+	found += [Finding(WARNING, LEVEL_WITHOUT_TEXT, (name,)) for name in company.levels_without_text]
+	found += [Finding(WARNING, TYPE_WITHOUT_LEVEL, (name,)) for name in company.types_without_level]
 	if company.advance_invoices:
 		found.append(Finding(INFO, ADVANCE_INVOICES, ()))
 	return found

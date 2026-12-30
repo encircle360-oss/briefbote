@@ -1,8 +1,10 @@
 {#-
-	The body of a Zahlungserinnerung or Mahnung: subject, the findings that stand instead of a claim (findings.html), the text of the
-	level, the table of open invoices with its head on every page, the last invoice kept with the totals, then the
-	bank details and the day up to which payments are taken into account. The print format sets dunning
-	(briefbote_dunning) before it includes the part.
+	The body of a Zahlungserinnerung or Mahnung: subject, the findings that stand instead of a claim (findings.html), the
+	letter text Forderungsbote rendered into the Dunning, the table of open invoices with its head on every page, the
+	last invoice kept with the totals, the periods of the interest with their head on every page, then the bank
+	details, the day up to which payments are taken into account and the closing text. The closing stays with the last
+	row before it, so that no page holds only the closing. The print format sets dunning (briefbote_dunning) before it
+	includes the part.
 -#}
 {%- macro columns() -%}
 	<colgroup>
@@ -13,6 +15,17 @@
 		<col style="width: 23mm;">
 		<col style="width: 25mm;">
 		<col style="width: 12mm;">
+	</colgroup>
+{%- endmacro -%}
+{%- macro period_columns() -%}
+	<colgroup>
+		<col style="width: 29mm;">
+		<col style="width: 22mm;">
+		<col style="width: 22mm;">
+		<col style="width: 12mm;">
+		<col>
+		<col style="width: 23mm;">
+		<col style="width: 25mm;">
 	</colgroup>
 {%- endmacro -%}
 {%- macro open_invoice(row) -%}
@@ -26,11 +39,37 @@
 		<td class="bb-dunning-days">{{ row.days }}</td>
 	</tr>
 {%- endmacro -%}
+{%- macro period(row) -%}
+	<tr>
+		<td class="bb-dunning-invoice">{{ row.invoice | e }}</td>
+		{%- if row.carried %}
+		<td class="bb-label" colspan="5">{{ row.carried | e }}</td>
+		{%- else %}
+		<td class="bb-dunning-date">{{ row.from }}</td>
+		<td class="bb-dunning-date">{{ row.to }}</td>
+		<td class="bb-dunning-days">{{ row.days }}</td>
+		<td class="bb-dunning-money">{{ row.outstanding }}</td>
+		<td class="bb-dunning-money">{{ row.rate }}</td>
+		{%- endif %}
+		<td class="bb-dunning-money">{{ row.amount }}</td>
+	</tr>
+{%- endmacro -%}
+{%- macro notes() -%}
+		<div class="bb-notes">
+			{%- if dunning.bank %}
+			<p>{{ dunning.bank | e }}</p>
+			{%- endif %}
+			<p>{{ dunning.closing | e }}</p>
+		</div>
+		{%- if dunning.closing_text %}
+		<div class="bb-letter bb-dunning-closing">{{ dunning.closing_text }}</div>
+		{%- endif %}
+{%- endmacro -%}
 	<div class="bb-subject">{{ dunning.subject | e }}</div>
 	{%- set invoice = dunning %}
 	{% include "briefbote/templates/includes/briefbote/findings.html" %}
 	{%- if dunning.text %}
-	<p class="bb-dunning-text">{{ dunning.text | e }}</p>
+	<div class="bb-letter bb-dunning-text">{{ dunning.text }}</div>
 	{%- endif %}
 	<table class="bb-positions">
 		{{ columns() }}
@@ -69,11 +108,43 @@
 				{%- endfor %}
 			</tbody>
 		</table>
-		{#- The closing stays with the totals, so that no page holds only the closing. #}
-		<div class="bb-notes">
-			{%- if dunning.bank %}
-			<p>{{ dunning.bank | e }}</p>
-			{%- endif %}
-			<p>{{ dunning.closing | e }}</p>
-		</div>
+		{%- if not dunning.periods %}
+		{{ notes() }}
+		{%- endif %}
 	</div>
+	{%- if dunning.periods %}
+	<div class="bb-dunning-periods-title">{{ _("Calculation of the default interest", context="Briefbote") }}</div>
+	<table class="bb-positions bb-dunning-periods">
+		{{ period_columns() }}
+		<thead>
+			<tr>
+				<th class="bb-dunning-invoice">{{ _("Invoice", context="Briefbote") }}</th>
+				<th class="bb-dunning-date">{{ _("From", context="Briefbote") }}</th>
+				<th class="bb-dunning-date">{{ _("To", context="Briefbote") }}</th>
+				<th class="bb-dunning-days">{{ _("Days", context="Briefbote") }}</th>
+				<th class="bb-dunning-money">{{ _("Owed", context="Briefbote") }}</th>
+				<th class="bb-dunning-money">{{ _("Rate", context="Briefbote") }}</th>
+				<th class="bb-dunning-money">{{ _("Interest", context="Briefbote") }}</th>
+			</tr>
+		</thead>
+		<tbody>
+			{%- for row in dunning.periods[:-1] %}
+			{{ period(row) }}
+			{%- endfor %}
+		</tbody>
+	</table>
+	<div class="bb-keep">
+		<table class="bb-positions bb-dunning-periods">
+			{{ period_columns() }}
+			<tbody>
+				{%- for row in dunning.periods[-1:] %}
+				{{ period(row) }}
+				{%- endfor %}
+			</tbody>
+		</table>
+		{%- if dunning.basis %}
+		<p class="bb-dunning-basis">{{ dunning.basis | e }}</p>
+		{%- endif %}
+		{{ notes() }}
+	</div>
+	{%- endif %}
