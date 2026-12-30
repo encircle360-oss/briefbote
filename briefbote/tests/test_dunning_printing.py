@@ -134,7 +134,7 @@ class DunningPrintingTest(IntegrationTestCase):
 	def test_a_dunning_type_that_is_no_level_claims_nothing(self):
 		found = self.letter("MZ-2026-0005")
 		self.assertEqual(found["title"], "Mahnung mit Zinssatz")
-		self.assertEqual(found["findings"], [german(letter.NOT_A_LEVEL, "Mahnung mit Zinssatz - BSP")])
+		self.assertEqual(found["findings"], [german(letter.NOT_A_LEVEL, "Mahnung mit Zinssatz")])
 		self.assertEqual(self.labels(found), ["Offene Rechnungen"])
 		self.assertEqual((found["text"], found["bank"], found["periods"]), ("", "", []))
 		self.assertNotIn("Zahlungsfrist", dict(found["info"]))
