@@ -535,6 +535,7 @@ def briefbote_proforma(doc) -> dict:
 	return _measured(
 		{
 			"kind": "proforma",
+			**_findings(doc),
 			"title": title,
 			"number": number[0] if number else doc.name,
 			"subject": f"{title} {number[0] if number else doc.name}",
