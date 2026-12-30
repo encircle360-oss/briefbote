@@ -27,7 +27,11 @@ SERIES = "Basiszinssatz § 247 BGB"
 DEADLINE = "{deadline}"
 # The deadline in a Dunning Letter Text, as Forderungsbote documents it for the letter text of a level.
 TEMPLATE_DEADLINE = "{{ frappe.utils.formatdate(payment_deadline) }}"
-SALUTATION = {"de": "<p>Sehr geehrte Damen und Herren,</p>", "en": "<p>Dear Sir or Madam,</p>"}
+# A blank line of the editor after the salutation and before the closing, as DIN 5008 sets them apart.
+SALUTATION = {
+	"de": "<p>Sehr geehrte Damen und Herren,</p><p><br></p>",
+	"en": "<p>Dear Sir or Madam,</p><p><br></p>",
+}
 CLOSING = {"de": "<p>Mit freundlichen Grüßen</p>", "en": "<p>Kind regards</p>"}
 TEXTS = {
 	1: {
