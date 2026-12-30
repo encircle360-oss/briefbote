@@ -15,13 +15,13 @@ from briefbote.briefbote import receivables
 from briefbote.briefbote.printing import (
 	company_particulars,
 	document_status,
+	invoice_kind,
 	settings,
 	t,
 	tells_consumer_default,
 )
 from briefbote.correspondence import body
 from briefbote.dunning import letter
-from briefbote.invoice import document
 from briefbote.layout import letter as letters
 from briefbote.layout import status
 
@@ -30,6 +30,8 @@ FINDINGS_TITLE = "This letter claims nothing until the following is resolved:"
 # The title of a Dunning without a Dunning Type.
 UNTITLED = "Reminder"
 CURRENCY = {"fieldtype": "Currency", "options": "currency"}
+# Whether the printout of a submitted Sales Invoice carried the notice of § 286 Abs. 3 BGB (fixtures/custom_field.json).
+NOTICE_FIELD = "briefbote_consumer_notice"
 PERCENT = {"fieldtype": "Float", "precision": 2}
 
 
@@ -73,7 +75,7 @@ def _is_level(dunning_type: str | None) -> bool:
 	"""Whether the Dunning Type is a level of Forderungsbote: it has a level number."""
 	return bool(
 		dunning_type
-		and frappe.get_meta("Dunning Type").has_field("dunning_level")
+		and receivables.installed()
 		and cint(frappe.db.get_value("Dunning Type", dunning_type, "dunning_level"))
 	)
 
@@ -125,6 +127,7 @@ def briefbote_dunning(doc) -> dict:
 			bank=bool(config.bank_accounts),
 			text=bool(_text(doc.get("body_text"))),
 			interest_problem=(doc.get("interest_problem") or "").strip(),
+			charges=bool(flt(doc.total_interest) or flt(doc.dunning_fee)),
 		)
 	)
 	invoices = {
@@ -205,13 +208,22 @@ def printed_by_rechnung() -> bool:
 	return frappe.get_meta("Sales Invoice").default_print_format == "Rechnung"
 
 
+def tells_on_paper(doc) -> bool:
+	"""Whether the printout of the invoice carries the notice of § 286 Abs. 3 BGB: printed with Rechnung, the default
+	print format of the Sales Invoice, by the rule that format prints the notice by (tells_consumer_default)."""
+	return printed_by_rechnung() and tells_consumer_default(doc, invoice_kind(doc))
+
+
+def store_consumer_notice(doc, method: str | None = None) -> None:
+	"""On submitting a Sales Invoice: store whether its printout carries the notice, so that the answer to
+	Forderungsbote stays what the invoice told, whatever changes later."""
+	doc.set(NOTICE_FIELD, int(tells_on_paper(doc)))
+
+
 def consumer_default_notice(sales_invoice: str) -> bool:
-	"""Whether the invoice pointed its consumer to default 30 days after due date and receipt: printed with the
-	print format Rechnung, where it is the default print format of the Sales Invoice, and carrying the notice by the
-	rule that format prints it by (tells_consumer_default), which an invoice collected entirely by SEPA direct debit
-	does not. Forderungsbote asks this through its hook forderungsbote_consumer_default_notice."""
-	if not printed_by_rechnung():
+	"""Whether the invoice pointed its consumer to default 30 days after due date and receipt, as stored when it was
+	submitted (store_consumer_notice); an invoice without a stored answer told nothing. Forderungsbote asks this through
+	its hook forderungsbote_consumer_default_notice."""
+	if not sales_invoice:
 		return False
-	if not sales_invoice or not frappe.db.exists("Sales Invoice", sales_invoice):
-		return False
-	return tells_consumer_default(frappe.get_doc("Sales Invoice", sales_invoice), document.Kind.INVOICE)
+	return bool(frappe.db.get_value("Sales Invoice", sales_invoice, NOTICE_FIELD))

@@ -77,9 +77,14 @@ page_js = {"print": "public/js/print_view.js"}
 # A Sales Invoice whose timesheets hold other hours than its positions in the unit of time bill gets a warning on saving
 # (briefbote/briefbote/annex.py); it is saved nonetheless. So is a Business Letter without a subject
 # (briefbote/briefbote/correspondence.py): DIN 5008 makes a subject usual, not required. The event does nothing on a
-# site without the DocType. The SEPA mandate of an invoice and the debit in its e-invoice are Forderungsbote's.
+# site without the DocType. The SEPA mandate of an invoice and the debit in its e-invoice are Forderungsbote's. On
+# submitting, a Sales Invoice stores whether its printout points a consumer to default after 30 days, which Briefbote
+# answers Forderungsbote (briefbote/briefbote/dunning.py).
 doc_events = {
-	"Sales Invoice": {"validate": ["briefbote.briefbote.annex.warn_on_mismatch"]},
+	"Sales Invoice": {
+		"validate": ["briefbote.briefbote.annex.warn_on_mismatch"],
+		"before_submit": "briefbote.briefbote.dunning.store_consumer_notice",
+	},
 	"Business Letter": {"validate": "briefbote.briefbote.correspondence.warn_without_subject"},
 }
 

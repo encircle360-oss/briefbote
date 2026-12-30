@@ -101,7 +101,7 @@ def _small_business_unknown(company: str) -> tuple[str, ...]:
 def _dunning_types(company: str) -> dict:
 	"""The Dunning Types of the company whose letters claim nothing: a level of Forderungsbote without a Dunning
 	Letter Text, and a Dunning Type that is no level (briefbote/dunning/letter.py)."""
-	if not receivables.installed() or not frappe.get_meta("Dunning Type").has_field("dunning_level"):
+	if not receivables.installed():
 		return {}
 	types = frappe.get_all(
 		"Dunning Type", filters={"company": company}, fields=["name", "dunning_level"], order_by="name"

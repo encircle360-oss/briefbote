@@ -348,19 +348,8 @@ def exempt_without_reason(tax_case: document.TaxCase, reason: str) -> bool:
 def briefbote_invoice(doc) -> dict:
 	"""What the print format Rechnung prints besides the frame of the letter."""
 	config = settings(doc.company)
-	original = (
-		frappe.db.get_value(
-			"Sales Invoice", doc.return_against, ["posting_date", "grand_total"], as_dict=True
-		)
-		if doc.is_return and doc.return_against
-		else None
-	)
-	kind = document.kind_of(
-		bool(doc.is_return),
-		doc.return_against or "",
-		Decimal(str(flt(doc.grand_total))),
-		Decimal(str(flt(original.grand_total))) if original else None,
-	)
+	original = _original(doc)
+	kind = invoice_kind(doc, original)
 	tax_case, reason = tax_case_of(doc)
 	rates = position_rates(doc)
 	label, dates = document.service(
@@ -899,6 +888,26 @@ def _payment(doc, kind: document.Kind, config, due: str | None = None) -> list[s
 				discount = t("{0} cash discount").format(row.get_formatted("discount", doc))
 			lines.append(t("{0} for payment by {1}.").format(discount, _date(row.discount_date)))
 	return lines
+
+
+def _original(doc):
+	"""Day and total of the invoice a return corrects, where it names one."""
+	if not (doc.get("is_return") and doc.get("return_against")):
+		return None
+	return frappe.db.get_value(
+		"Sales Invoice", doc.return_against, ["posting_date", "grand_total"], as_dict=True
+	)
+
+
+def invoice_kind(doc, original=None) -> document.Kind:
+	"""Invoice, cancellation, correction or commercial credit (briefbote/invoice/document.py)."""
+	original = original or _original(doc)
+	return document.kind_of(
+		bool(doc.get("is_return")),
+		doc.get("return_against") or "",
+		Decimal(str(flt(doc.grand_total))),
+		Decimal(str(flt(original.grand_total))) if original else None,
+	)
 
 
 def tells_consumer_default(doc, kind: document.Kind) -> bool:

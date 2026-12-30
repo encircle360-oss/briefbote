@@ -78,6 +78,6 @@ def consumer(customer: str | None) -> bool:
 	it is installed; else a customer of type Individual."""
 	if not customer:
 		return False
-	if installed() and frappe.get_meta("Customer").has_field(CONSUMER_FIELD):
+	if installed():
 		return bool(frappe.get_cached_value("Customer", customer, CONSUMER_FIELD))
 	return frappe.get_cached_value("Customer", customer, "customer_type") == "Individual"

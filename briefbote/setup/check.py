@@ -42,11 +42,9 @@ CLASSIFICATION_FIELDS_MISSING = "Steuerbote is installed, but the tax templates 
 NO_SMALL_BUSINESS_PROVIDER = "No app gives the small-business status of the company (Section 19 UStG), neither ERP-Germany nor Steuerbote: documents print as a regular taxpayer's, with the tax they book and without the notice of a small business, until an app provides the status."
 SMALL_BUSINESS_UNKNOWN = "The small-business status of the company is unknown for today, {0}: maintain it in {1}. Until then every invoice of such a day prints as a regular taxpayer's and carries a finding."
 RECEIVABLES_TOO_OLD = "Forderungsbote is installed but too old for Briefbote: it does not describe interface 1 with the functions Briefbote reads. Update Forderungsbote; until then every invoice prints as without it."
-NO_RECEIVABLES = "Forderungsbote, which keeps the SEPA mandates, the creditor identifier and the modes of payment collected by SEPA direct debit and computes the charges of a Dunning by its level, is not installed: every invoice asks for a transfer, none announces a SEPA direct debit, and dunning letters claim nothing."
+NO_RECEIVABLES = "Forderungsbote, which keeps the SEPA mandates, the creditor identifier and the modes of payment collected by SEPA direct debit and computes the charges of a Dunning by its level, is not installed: every invoice asks for a transfer, none announces a SEPA direct debit, and a dunning letter that carries interest or a fee prints a finding instead of the claim."
 LEVEL_WITHOUT_TEXT = "The level {0} has no Dunning Letter Text, so its dunning letters print a finding instead of the request to pay."
-TYPE_WITHOUT_LEVEL = (
-	"The Dunning Type {0} is no level of Forderungsbote, so its dunning letters claim nothing."
-)
+TYPE_WITHOUT_LEVEL = "The Dunning Type {0} is no level of Forderungsbote: its dunning letters ask for payment, but one that carries interest or a fee prints a finding instead, since no rule of default computed them."
 # docs/anzahlungsrechnung.md: ERPNext 16 books the VAT of an advance twice, and the advance invoice is a PDF only.
 ADVANCE_INVOICES = (
 	"Proforma Invoices are switched on in the Selling Settings and the print format Anzahlungsrechnung is there. Read "
@@ -164,7 +162,7 @@ def findings(company: Company) -> list[Finding]:
 	elif company.receivables == owner.TOO_OLD:
 		found.append(Finding(ERROR, RECEIVABLES_TOO_OLD, ()))
 	found += [Finding(WARNING, LEVEL_WITHOUT_TEXT, (name,)) for name in company.levels_without_text]
-	found += [Finding(WARNING, TYPE_WITHOUT_LEVEL, (name,)) for name in company.types_without_level]
+	found += [Finding(INFO, TYPE_WITHOUT_LEVEL, (name,)) for name in company.types_without_level]
 	if company.advance_invoices:
 		found.append(Finding(INFO, ADVANCE_INVOICES, ()))
 	return found

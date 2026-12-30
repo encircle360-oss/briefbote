@@ -31,13 +31,16 @@ Eine Mahnung, deren Kosten Forderungsbote erlassen hat („Ohne Kosten“), trä
 
 Ein Entwurf oder eine stornierte Mahnung trägt auf jeder Seite die Markierung „ENTWURF“ oder „STORNIERT“ und druckt weder Text noch Bankverbindung noch Schluss.
 
+## Erinnerung ohne Zinsen und Gebühr
+
+Eine Mahnung, die weder Zinsen noch eine Gebühr trägt, braucht keine Regel des Verzugs: Sie druckt ihren Text, die offenen Rechnungen, die Bankverbindung und die Bitte um Zahlung, auch ohne Forderungsbote und auch, wenn ihre Mahnart keine Stufe von Forderungsbote ist. Eine Zahlungsfrist im Informationsblock steht nur, wo die Mahnung eine trägt, also bei einer Stufe von Forderungsbote; sonst steht die Frist, wo der Mahntext sie nennt.
+
 ## Befunde statt einer Forderung
 
 Kann das Schreiben nicht fordern, druckt es statt der Forderung einen rot umrahmten Befund unter „Dieses Schreiben fordert nichts, bis Folgendes geklärt ist:“, nur die offenen Rechnungen und ihre Summe, keinen Text, keine Zinsen, keine Pauschale und keine Bankverbindung. Eine solche Mahnung ist nicht zu versenden, sondern zu klären:
 
-- **Ohne Forderungsbote:** Keine Regel des Verzugs hat die Mahnung berechnet; die Prüfung der Einstellungen sagt es auch.
-- **Mahnart ohne Stufe:** Eine Mahnart ohne Stufennummer von Forderungsbote bleibt, wie ERPNext sie hat; ERPNext rechnet ihre Zinsen von der Fälligkeit an mit dem festen Zinssatz der Mahnart. Der Befund nennt die Mahnart, die Prüfung der Einstellungen warnt vor ihr.
-- **Zinsen nicht berechenbar:** Der Grund, den Forderungsbote an der Mahnung nennt (`interest_problem`), etwa ein fehlender Referenzzinssatz; Forderungsbote lässt eine solche Mahnung nicht buchen, ein Entwurf zeigt ihn.
+- **Kosten ohne Regel:** Die Mahnung trägt Zinsen oder eine Gebühr, aber Forderungsbote ist nicht installiert, oder ihre Mahnart ist keine Stufe von Forderungsbote; dann hat ERPNext die Zinsen von der Fälligkeit an mit dem festen Zinssatz der Mahnart gerechnet, keine Regel des Verzugs. Der Befund nennt die Mahnart; die Prüfung der Einstellungen nennt Mahnarten ohne Stufe als Hinweis.
+- **Zinsen nicht berechenbar:** Der Grund, den Forderungsbote an der Mahnung einer Stufe nennt (`interest_problem`), etwa ein fehlender Referenzzinssatz; Forderungsbote lässt eine solche Mahnung nicht buchen, ein Entwurf zeigt ihn.
 - **Kein Bankkonto:** „In den Einstellungen Geschäftspost ist kein Bankkonto gewählt …“; die Bitte um Überweisung könnte nicht sagen, wohin.
 - **Kein Text:** Die Mahnung trägt keinen Text, weil ihre Mahnart keinen Mahntext in ihrer Sprache hat; die Prüfung der Einstellungen warnt vor jeder Stufe ohne Mahntext.
 
@@ -45,18 +48,20 @@ Gebühr gegenüber einem Verbraucher, Pauschale vor dem Verzug, Kosten einer Zah
 
 ## Der Hinweis an Verbraucher
 
-Gegenüber einem Verbraucher zählen die 30 Tage des § 286 Abs. 3 Satz 1 BGB nur, wenn die Rechnung auf diese Folgen besonders hingewiesen hat. Ob sie das getan hat, weiß Briefbote: Das Druckformat [Rechnung](rechnung.md#steuerfälle-und-hinweise) druckt den Hinweis einem Verbraucher, wenn die Rechnung mindestens eine Rate hat, die er selbst überweist, und nie auf einer Rechnung, die ganz per SEPA-Lastschrift eingezogen wird. Forderungsbote fragt das über seinen Hook `forderungsbote_consumer_default_notice`; Briefbote antwortet mit `briefbote.briefbote.dunning.consumer_default_notice`: ja, wenn „Rechnung“ das Standard-Druckformat der Ausgangsrechnung ist und die Rechnung nach derselben Regel den Hinweis trägt, nach der das Druckformat ihn druckt. Verbraucher ist, wen Forderungsbote im Feld „Verbraucher“ des Kunden markiert; ohne Forderungsbote ein Kunde vom Typ „Individual“.
+Gegenüber einem Verbraucher zählen die 30 Tage des § 286 Abs. 3 Satz 1 BGB nur, wenn die Rechnung auf diese Folgen besonders hingewiesen hat. Ob sie das getan hat, weiß Briefbote: Das Druckformat [Rechnung](rechnung.md#steuerfälle-und-hinweise) druckt den Hinweis einem Verbraucher, wenn die Rechnung mindestens eine Rate hat, die er selbst überweist, und nie auf einer Rechnung, die ganz per SEPA-Lastschrift eingezogen wird. Beim Buchen speichert Briefbote an der Ausgangsrechnung im Feld „Verbraucher auf Verzug hingewiesen“ (`briefbote_consumer_notice`, nur lesbar), ob ihr Ausdruck den Hinweis trägt: ja, wenn „Rechnung“ das Standard-Druckformat ist, die Rechnung eine Rechnung ist (keine Korrektur, Storno- oder kaufmännische Gutschrift) und sie nach derselben Regel den Hinweis trägt, nach der das Druckformat ihn druckt. Verbraucher ist dabei, wen Forderungsbote im Feld „Verbraucher“ des Kunden markiert; ohne Forderungsbote ein Kunde vom Typ „Individual“.
+
+Forderungsbote fragt über seinen Hook `forderungsbote_consumer_default_notice`; Briefbote antwortet mit `briefbote.briefbote.dunning.consumer_default_notice` aus diesem Feld, nicht aus den Daten von heute: Ein später geändertes Standard-Druckformat, eine später gesetzte Markierung „Verbraucher“ oder eine später als Lastschrift markierte Zahlungsweise ändern nicht, was die Rechnung gesagt hat. Eine Rechnung ohne gespeicherte Antwort hat nichts gesagt. Für Rechnungen, die vor dieser Version gebucht wurden, füllt die Aktualisierung das Feld einmal nach der Regel, nach der sie gedruckt wurden (`briefbote.patches.store_consumer_notice_of_submitted_invoices`): Kunde vom Typ „Individual“, „Rechnung“ als Standard-Druckformat und mindestens eine Rate, deren Zahlungsweise nicht die Zahlungsweise für SEPA-Lastschrift der früheren Einstellungen Geschäftspost war.
 
 ## Von einer früheren Version
 
 Bis Version 0.4.1 führte Briefbote eigene Basiszinssätze mit Abruf von der Deutschen Bundesbank, rechnete Verzug und Verzugszinsen nach und hatte eine Tabelle „Mahnstufen“ mit Titel, Text und Zahlungsfrist je Stufe. Das alles gehört jetzt Forderungsbote:
 
-- **Basiszinssätze:** Forderungsbote führt den Basiszinssatz als Reihe mit jedem veröffentlichten Satz und ruft ihn auf Wunsch ab. Von Hand eingetragene Sätze der Einstellungen übernimmt es bei seiner Installation; war es schon installiert, übernimmt die Aktualisierung von Briefbote sie (`briefbote.patches.hand_base_rates_to_forderungsbote`): ein Satz zum 1. Januar oder 1. Juli, den die Reihe nicht hat, nie einer, den sie schon hat.
+- **Basiszinssätze:** Forderungsbote führt den Basiszinssatz als Reihe mit jedem veröffentlichten Satz und ruft ihn auf Wunsch ab. Von Hand eingetragene Sätze der Einstellungen übernimmt es bei seiner Installation; war es schon installiert, übernimmt die Aktualisierung von Briefbote sie nach dem Abgleich der Dateien (`briefbote.patches.hand_base_rates_to_forderungsbote`): ein Satz zum 1. Januar oder 1. Juli zwischen −5 % und 15 %, den die Reihe nicht hat, nie einer, den sie schon hat. Jeden ausgelassenen Satz (ein anderer Tag, außerhalb des Bereichs, oder verschiedene Sätze der Unternehmen für einen Tag) nennt sie in ihrer Ausgabe und im Fehlerprotokoll.
 - **Mahnstufen:** Stufen sind die Mahnarten von Forderungsbote. Zahlungsfrist und Text einer Stufe der Einstellungen übernimmt Forderungsbote, wenn ein Unternehmen seine deutschen Stufen lädt („Load German Levels“ in der Liste der Mahnarten). Frappe behält die Tabellen der entfallenen DocTypes, so dass das auch nach der Aktualisierung geht.
 
 ## Seiten
 
-Jede Seite nennt im Fuß „1. Mahnung MZ-2026-0002 · Seite 1 von 2“; der Kopf der Liste der Rechnungen und der Kopf der Zinszeiträume kehren auf jeder Seite wieder, die letzte Rechnung steht mit den Summen auf einer Seite, der letzte Zeitraum mit Bankverbindung und Schluss. Die Summen stehen im Raster der Tabelle: jeder Betrag unter der Spalte „Offen“, die er zusammenzählt.
+Jede Seite nennt im Fuß „1. Mahnung MZ-2026-0002 · Seite 1 von 2“; der Kopf der Liste der Rechnungen kehrt auf jeder Seite wieder, die letzte Rechnung steht mit den Summen auf einer Seite. Die Berechnung der Verzugszinsen steht mit ihrer Überschrift, dem Kopf ihrer Spalten, allen Zeiträumen, Bankverbindung und Schluss zusammen auf einer Seite; nur eine Liste, die länger als eine Seite ist, bricht, und dann kehrt der Kopf ihrer Spalten auf jeder Seite wieder. Die Summen und die Zinsen stehen im Raster der Tabelle: jeder Betrag unter der Spalte „Offen“, die Tage unter „Tage“.
 
 ## Offen für die fachliche Prüfung
 
@@ -78,4 +83,4 @@ Jede Seite nennt im Fuß „1. Mahnung MZ-2026-0002 · Seite 1 von 2“; der Kop
 - MZ-2026-0007: englisch in die USA;
 - MZ-2026-0008: „Freundliche Zahlungserinnerung“ eines Unternehmens ohne Bankkonto: Befund statt Forderung; ERPNext hält den Titel einer Mahnart über alle Unternehmen eindeutig.
 
-`briefbote/tests/test_dunning_printing.py` prüft, dass jede Mahnung genau die Zinsen, Pauschale, Zeiträume und Frist druckt, die sie trägt, die Befunde, und die Antwort an Forderungsbote zum Verbraucherhinweis. Der Job „Upgrade with Forderungsbote“ der CI ([Entwicklung](entwicklung.md#ci)) lässt Forderungsbote auf einer echten Rechnung eine Zahlungserinnerung und eine 1. Mahnung nach seinen deutschen Stufen erstellen und prüft, dass der Ausdruck deren Zinsen, Zeiträume, Pauschale und Frist zeigt.
+`briefbote/tests/test_dunning_printing.py` prüft, dass jede Mahnung genau die Zinsen, Pauschale, Zeiträume und Frist druckt, die sie trägt, die Befunde, und die Antwort an Forderungsbote zum Verbraucherhinweis. Der Job „Upgrade with Forderungsbote“ der CI ([Entwicklung](entwicklung.md#ci)) lässt Forderungsbote auf einer gebuchten Rechnung mit festen vergangenen Daten (`briefbote/tests/dunned_invoice.py`) eine Zahlungserinnerung und eine 1. Mahnung nach seinen deutschen Stufen erstellen und prüft, dass der Ausdruck deren Zinsen, Zeiträume, Pauschale und Frist zeigt.

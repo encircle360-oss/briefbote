@@ -1,9 +1,9 @@
 {#-
 	The body of a Zahlungserinnerung or Mahnung: subject, the findings that stand instead of a claim (findings.html), the
 	letter text Forderungsbote rendered into the Dunning, the table of open invoices with its head on every page, the
-	last invoice kept with the totals, the periods of the interest with their head on every page, then the bank
-	details, the day up to which payments are taken into account and the closing text. The closing stays with the last
-	row before it, so that no page holds only the closing. The print format sets dunning (briefbote_dunning) before it
+	last invoice kept with the totals, then the bank details, the day up to which payments are taken into account and the
+	closing text; where the Dunning claims interest, its calculation stands between the totals and the bank details and
+	keeps them with it. No page holds only the closing. The print format sets dunning (briefbote_dunning) before it
 	includes the part.
 -#}
 {%- macro columns() -%}
@@ -105,31 +105,25 @@
 		{%- endif %}
 	</div>
 	{%- if dunning.periods %}
-	<div class="bb-dunning-periods-title">{{ _("Calculation of the default interest", context="Briefbote") }}</div>
-	<table class="bb-positions bb-dunning-periods">
-		{{ columns() }}
-		<thead>
-			<tr>
-				<th class="bb-dunning-invoice">{{ _("Invoice", context="Briefbote") }}</th>
-				<th class="bb-dunning-date">{{ _("From", context="Briefbote") }}</th>
-				<th class="bb-dunning-date">{{ _("To", context="Briefbote") }}</th>
-				<th class="bb-dunning-money">{{ _("Owed", context="Briefbote") }}</th>
-				<th class="bb-dunning-money">{{ _("Rate", context="Briefbote") }}</th>
-				<th class="bb-dunning-money">{{ _("Interest", context="Briefbote") }}</th>
-				<th class="bb-dunning-days">{{ _("Days", context="Briefbote") }}</th>
-			</tr>
-		</thead>
-		<tbody>
-			{%- for row in dunning.periods[:-1] %}
-			{{ period(row) }}
-			{%- endfor %}
-		</tbody>
-	</table>
+	{#- The calculation stays whole on one page with its heading, its column heads, the bank details and the closing;
+		only a list longer than a page breaks, and then its column heads repeat on every page. #}
 	<div class="bb-keep">
+		<div class="bb-dunning-periods-title">{{ _("Calculation of the default interest", context="Briefbote") }}</div>
 		<table class="bb-positions bb-dunning-periods">
 			{{ columns() }}
+			<thead>
+				<tr>
+					<th class="bb-dunning-invoice">{{ _("Invoice", context="Briefbote") }}</th>
+					<th class="bb-dunning-date">{{ _("From", context="Briefbote") }}</th>
+					<th class="bb-dunning-date">{{ _("To", context="Briefbote") }}</th>
+					<th class="bb-dunning-money">{{ _("Owed", context="Briefbote") }}</th>
+					<th class="bb-dunning-money">{{ _("Rate", context="Briefbote") }}</th>
+					<th class="bb-dunning-money">{{ _("Interest", context="Briefbote") }}</th>
+					<th class="bb-dunning-days">{{ _("Days", context="Briefbote") }}</th>
+				</tr>
+			</thead>
 			<tbody>
-				{%- for row in dunning.periods[-1:] %}
+				{%- for row in dunning.periods %}
 				{{ period(row) }}
 				{%- endfor %}
 			</tbody>
