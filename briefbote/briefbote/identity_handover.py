@@ -120,9 +120,13 @@ def execute(step_aside: bool = False) -> None:
 		if not frappe.db.exists(COMPANY, row.name):
 			continue
 		notes += hand_over(row.name, row)
-		if identity.small_business(row.name, today) is None:
-			notes.append(NO_REGIME.format(row.name))
+		notes += regime_notes(row.name, today)
 	report(notes)
+
+
+def regime_notes(company: str, day) -> list[str]:
+	"""The note that ERP-Germany knows no tax regime of the company for the day, as every invoice will say."""
+	return [NO_REGIME.format(company)] if identity.small_business(company, day) is None else []
 
 
 def handed_over(company: str, particular: str) -> bool:
