@@ -10,11 +10,11 @@ receipt (§ 286 Abs. 3 Satz 1 BGB), through the hook forderungsbote_consumer_def
 """
 
 import frappe
-from frappe.translate import get_user_lang
 from frappe.utils import cint, flt, formatdate, getdate
 
 from briefbote.briefbote import receivables
 from briefbote.briefbote.printing import (
+	BODY_PT,
 	CONSUMER_NOTICE_FIELD,
 	company_particulars,
 	document_status,
@@ -22,11 +22,12 @@ from briefbote.briefbote.printing import (
 	settings,
 	t,
 	tells_consumer_default,
+	translator,
 )
 from briefbote.correspondence import body
 from briefbote.dunning import letter
 from briefbote.layout import letter as letters
-from briefbote.layout import status
+from briefbote.layout import metrics, status
 
 # The title of the findings, which stand instead of a claim (findings.html).
 FINDINGS_TITLE = "This letter claims nothing until the following is resolved:"
@@ -61,7 +62,7 @@ def _text(markup: str | None) -> str:
 	return "" if found.empty else found.html
 
 
-def _bank(config) -> str:
+def _bank(config, tr=t) -> str:
 	if not config.bank_accounts:
 		return ""
 	bank = company_particulars(config.company, config).banks[0]
@@ -70,7 +71,7 @@ def _bank(config) -> str:
 		f"IBAN {letters.iban(bank.iban)}" if bank.iban else "",
 		f"BIC {bank.bic}" if bank.bic else "",
 	]
-	return t("Bank details: {0}").format(" · ".join(part for part in parts if part))
+	return tr("Bank details: {0}").format(" · ".join(part for part in parts if part))
 
 
 def _is_level(dunning_type: str | None) -> bool:
@@ -82,7 +83,7 @@ def _is_level(dunning_type: str | None) -> bool:
 	)
 
 
-def _periods(doc) -> list[dict]:
+def _periods(doc, tr=t) -> list[dict]:
 	"""The interest periods of the Dunning as the letter lists them; a row that carries forward the unpaid charges
 	of an earlier Dunning names it instead of its days."""
 	rows = []
@@ -91,7 +92,7 @@ def _periods(doc) -> list[dict]:
 		rows.append(
 			{
 				"invoice": row.sales_invoice,
-				"carried": t("Unpaid interest and fee of {0} of {1}").format(
+				"carried": tr("Unpaid interest and fee of {0} of {1}").format(
 					carried, _date(frappe.db.get_value("Dunning", carried, "posting_date"))
 				)
 				if carried
@@ -116,11 +117,11 @@ def _series_title(doc) -> str:
 	return stored or receivables.reference_rate_title(doc.interest_series, doc.get("language"))
 
 
-def _basis(doc) -> str:
+def _basis(doc, tr=t) -> str:
 	"""The basis of the rates of the periods: the reference rate and the spread above it."""
 	if not doc.get("interest_series"):
 		return ""
-	return t("Rate per year: {0} plus {1} percentage points, for each day of the period.").format(
+	return tr("Rate per year: {0} plus {1} percentage points, for each day of the period.").format(
 		_series_title(doc), _number(doc.get("applied_spread"))
 	)
 
@@ -132,33 +133,23 @@ def _type_title(dunning_type: str | None) -> str:
 	return frappe.db.get_value("Dunning Type", dunning_type, "dunning_type") or ""
 
 
-def letter_title(doc) -> str:
+def letter_title(doc, tr=t) -> str:
 	"""The title the letter prints: the printed title Forderungsbote stores on the Dunning in its language, else the
 	title of its Dunning Type."""
-	return (doc.get("letter_title") or "").strip() or _type_title(doc.get("dunning_type")) or t(UNTITLED)
+	return (doc.get("letter_title") or "").strip() or _type_title(doc.get("dunning_type")) or tr(UNTITLED)
 
 
-def explicit_language() -> bool:
-	"""Whether the print was asked for in a language of its own: the language of the print view or of a call to print
-	(_lang, language), or a print language a caller set around it that is not the user's."""
-	form = frappe.local.form_dict or {}
-	if form.get("_lang") or form.get("language"):
-		return True
-	return frappe.local.lang != get_user_lang()
-
-
-def briefbote_dunning_language(doc) -> str:
-	"""The language the letter prints in, set for the rest of the print: the one asked for explicitly, else the language
-	of the Dunning, in which Forderungsbote renders its title, text, series title and closing, so that labels and text
-	never mix."""
-	if not explicit_language() and doc.get("language"):
-		frappe.local.lang = doc.language
-	return frappe.local.lang
+def briefbote_dunning_language(doc) -> str | None:
+	"""The language the letter prints in: always that of the Dunning, in which Forderungsbote renders its title, text,
+	series title and closing, so that labels and text never mix; the language of the print where the Dunning names
+	none. It changes nothing of the request, so the next document prints in its own language."""
+	return doc.get("language") or None
 
 
 def briefbote_dunning(doc) -> dict:
 	"""What the print format Mahnung prints of a Dunning besides the frame of the letter."""
 	config = settings(doc.company)
+	tr = translator(briefbote_dunning_language(doc))
 	posted = getdate(doc.posting_date)
 	level = _is_level(doc.get("dunning_type"))
 	found = letter.findings(
@@ -197,22 +188,26 @@ def briefbote_dunning(doc) -> dict:
 				"days": str(max((posted - getdate(row.due_date)).days, 0)),
 			}
 		)
+	column = letter.invoice_column(
+		[metrics.width(row.sales_invoice or "", BODY_PT) for row in doc.overdue_payments]
+		+ [metrics.width(row.sales_invoice or "", BODY_PT) for row in doc.get("interest_periods") or ()]
+	)
 	claims = not found
-	totals = [(t("Open invoices"), _money(doc, doc.total_outstanding), "sum")]
+	totals = [(tr("Open invoices"), _money(doc, doc.total_outstanding), "sum")]
 	if claims and flt(doc.total_interest):
 		totals.append(
 			(
-				t("Default interest (Section 288 BGB) up to {0}").format(_date(posted)),
+				tr("Default interest (Section 288 BGB) up to {0}").format(_date(posted)),
 				_money(doc, doc.total_interest),
 				"",
 			)
 		)
 	if claims and flt(doc.dunning_fee):
-		totals.append((t("Lump sum (Section 288(5) BGB)"), _money(doc, doc.dunning_fee), ""))
+		totals.append((tr("Lump sum (Section 288(5) BGB)"), _money(doc, doc.dunning_fee), ""))
 	if len(totals) > 1:
-		totals.append((t("Total Amount"), _money(doc, doc.grand_total), "total"))
+		totals.append((tr("Total Amount"), _money(doc, doc.grand_total), "total"))
 	asks = status.asks_for_payment(document_status(doc)) and claims
-	title = letter_title(doc)
+	title = letter_title(doc, tr)
 	deadline = doc.get("payment_deadline") if level else None
 	return {
 		"title": title,
@@ -220,23 +215,24 @@ def briefbote_dunning(doc) -> dict:
 		"info": [
 			(label, value)
 			for label, value in (
-				(t("Number"), doc.name),
-				(t("Date"), _date(posted)),
-				(t("Customer No."), doc.customer if doc.customer != doc.customer_name else ""),
-				(t("Payment Deadline"), _date(deadline)),
+				(tr("Number"), doc.name),
+				(tr("Date"), _date(posted)),
+				(tr("Customer No."), doc.customer if doc.customer != doc.customer_name else ""),
+				(tr("Payment Deadline"), _date(deadline)),
 			)
 			if value
 		],
-		"findings": [t(text).format(*values) for text, values in found],
-		"findings_title": t(FINDINGS_TITLE),
+		"findings": [tr(text).format(*values) for text, values in found],
+		"findings_title": tr(FINDINGS_TITLE),
 		"rows": rows,
+		"invoice_width": float(column),
 		"totals": totals,
-		"periods": _periods(doc) if claims and len(totals) > 1 else [],
-		"basis": _basis(doc) if claims else "",
+		"periods": _periods(doc, tr) if claims and len(totals) > 1 else [],
+		"basis": _basis(doc, tr) if claims else "",
 		"text": _text(doc.get("body_text")) if asks else "",
 		"closing_text": _text(doc.get("closing_text")) if asks else "",
-		"bank": _bank(config) if asks else "",
-		"closing": t("Payments received by {0} are taken into account.").format(_date(posted)),
+		"bank": _bank(config, tr) if asks else "",
+		"closing": tr("Payments received by {0} are taken into account.").format(_date(posted)),
 	}
 
 

@@ -7,7 +7,7 @@
 	docs/mahnung.md names the legal basis.
 -#}
 {%- set language = briefbote_dunning_language(doc) -%}
-{%- set letter = briefbote_letter(doc, no_letterhead) -%}
+{%- set letter = briefbote_letter(doc, no_letterhead, language) -%}
 {%- set dunning = briefbote_dunning(doc) -%}
 {%- set information = dunning.info -%}
 {%- set running_title = dunning.title ~ " " ~ doc.name -%}

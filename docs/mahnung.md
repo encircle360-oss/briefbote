@@ -33,7 +33,7 @@ Ein Entwurf oder eine stornierte Mahnung trägt auf jeder Seite die Markierung �
 
 ## Sprache
 
-Eine Mahnung druckt in einer Sprache. Titel, Text, Titel des Referenzzinssatzes und Schluss rendert Forderungsbote in der Sprache der Mahnung (Feld „Sprache“); Briefbote druckt die Beschriftungen in derselben Sprache. Nur wenn beim Drucken ausdrücklich eine Sprache gewählt ist, gilt diese: die Sprache der Druckansicht von Frappe (die dort mit der Sprache der Mahnung vorbelegt ist), der Parameter `language` eines Aufrufs von `download_pdf` oder eine Drucksprache, die ein Programm um den Druck gesetzt hat und die nicht die des Benutzers ist. Die Sprache des Benutzers allein entscheidet nicht. Wer eine Mahnung in einer anderen Sprache versenden will, stellt die Sprache der Mahnung um, bevor Forderungsbote sie rendert.
+Eine Mahnung druckt in einer Sprache, immer in ihrer eigenen. Titel, Text, Titel des Referenzzinssatzes und Schluss rendert Forderungsbote in der Sprache der Mahnung (Feld „Sprache“); Briefbote druckt Beschriftungen, Informationsblock, Fuß und Seitenzeile in derselben Sprache, gleich in welcher Sprache der Benutzer arbeitet oder die Druckansicht steht. Briefbote übersetzt dafür jeden Text mit der Sprache der Mahnung und ändert die Sprache des Aufrufs nicht: Werden mehrere Mahnungen verschiedener Sprachen oder nach einer Mahnung andere Belege gedruckt, druckt jeder Beleg in seiner Sprache. Wer eine Mahnung in einer anderen Sprache versenden will, stellt die Sprache der Mahnung um, bevor Forderungsbote sie rendert. Eine Mahnung ohne Sprache druckt in der Sprache des Drucks.
 
 ## Erinnerung ohne Zinsen und Gebühr
 
@@ -45,7 +45,7 @@ Kann das Schreiben nicht fordern, druckt es statt der Forderung einen rot umrahm
 
 - **Kosten ohne Regel:** Die Mahnung trägt Zinsen oder eine Gebühr, aber Forderungsbote ist nicht installiert, oder ihre Mahnart ist keine Stufe von Forderungsbote; dann hat ERPNext die Zinsen von der Fälligkeit an mit dem festen Zinssatz der Mahnart gerechnet, keine Regel des Verzugs. Der Befund nennt die Mahnart; die Prüfung der Einstellungen nennt Mahnarten ohne Stufe als Hinweis.
 - **Zinsen nicht berechenbar:** Der Grund, den Forderungsbote an der Mahnung einer Stufe nennt (`interest_problem`), etwa ein fehlender Referenzzinssatz; Forderungsbote lässt eine solche Mahnung nicht buchen, ein Entwurf zeigt ihn.
-- **Kein Bankkonto für Kosten:** „In den Einstellungen Geschäftspost ist kein Bankkonto gewählt …“ (englisch „… in the Business Document Settings …“), wenn die Mahnung Zinsen oder eine Gebühr trägt: Diese Beträge stehen auf keiner Rechnung, und die Bitte um Überweisung könnte nicht sagen, wohin. Eine Erinnerung ohne Kosten bittet um Zahlung der Rechnungen, die ihr Konto selbst nennen; sie druckt Anrede, Text und Schluss, nur ohne Zeile „Bankverbindung“.
+- **Kein Bankkonto:** „In den Einstellungen Geschäftspost ist kein Bankkonto gewählt …“ (englisch „… in the Business Document Settings …“); die Bitte um Zahlung könnte nicht sagen, wohin. Das gilt auch für eine Erinnerung ohne Kosten, denn auch sie bittet um Zahlung, und nicht jede Rechnung nennt ein Konto, etwa eine, deren Lastschrift zurückkam.
 - **Kein Text:** Die Mahnung trägt keinen Text, weil ihre Mahnart keinen Mahntext in ihrer Sprache hat; die Prüfung der Einstellungen warnt vor jeder Stufe ohne Mahntext.
 
 Gebühr gegenüber einem Verbraucher, Pauschale vor dem Verzug, Kosten einer Zahlungserinnerung oder Zinsen über dem gesetzlichen Satz prüft Briefbote nicht mehr: Forderungsbote rechnet sie nach seinen Regeln gar nicht erst.
@@ -88,8 +88,9 @@ Jede Seite nennt im Fuß „Mahnung MZ-2026-0010 · Seite 1 von 2“; der Kopf d
 - MZ-2026-0007: englisch in die USA, mit dem englischen Titel „Reminder“;
 - MZ-2026-0009: Erinnerung einer Mahnart ohne Stufe, ohne Zinsen und Gebühr: bittet um Zahlung ohne Befund;
 - MZ-2026-0010 bis MZ-2026-0013: Mahnungen der deutschen Stufen von Forderungsbote, wie sie geladen werden, mit ihren Titeln und Mahntexten samt Anrede, nichts hinzugefügt: „Mahnung“ an ein Unternehmen mit Zinsen und Pauschale (das Beispiel oben), „Zahlungserinnerung“ an eine Privatperson mit „Guten Tag Erika Beispiel,“, „Second Reminder“ englisch an ein Unternehmen und „Reminder“ englisch an eine Privatperson, mit dem Titel des Basiszinssatzes in der Sprache des Briefs;
-- MZ-2026-0014: Zahlungserinnerung mit einer Rechnungsnummer, die länger als ihre Spalte ist; sie bricht in der Spalte um, am Bindestrich, und läuft nie in das Datum;
-- MZ-2026-0008: „Freundliche Zahlungserinnerung“ eines Unternehmens ohne Bankkonto, ohne Kosten: druckt ihren Text ohne Bankverbindung; die Mahnung hat keinen gedruckten Titel und druckt den Titel ihrer Mahnart.
+- MZ-2026-0014: Zahlungserinnerung mit einer Rechnungsnummer mit Bindestrichen, länger als die Spalte; die Spalte wird so breit, wie die Nummer braucht, höchstens 45 mm, sonst bricht die Nummer am Bindestrich um und läuft nie in das Datum;
+- MZ-2026-0016 und MZ-2026-0015: eine Nummer ohne Bindestrich (`RE2026AUSLAND0001234`), allein und unter 40 Rechnungen am Übergang zur zweiten Seite; die Spalte gibt ihr Platz, statt sie mitten in der Nummer zu brechen. Erst eine Nummer, die breiter als 45 mm ist, bricht im Wort;
+- MZ-2026-0008: „Freundliche Zahlungserinnerung“ eines Unternehmens ohne Bankkonto: Befund statt Forderung; die Mahnung hat keinen gedruckten Titel und druckt den Titel ihrer Mahnart.
 
 Die Mahnarten des Nachweises heißen anders als die Titel, die ihre Mahnungen drucken („Stufe 2 Unternehmen“ druckt „1. Mahnung“), so wie Forderungsbote eine Stufe mit dem Kürzel des Unternehmens benennt und den Titel aus dem Mahntext druckt.
 

@@ -17,14 +17,14 @@ WARNING = "warning"
 INFO = "info"
 
 NO_SETTINGS = (
-	"{0} has no Einstellungen Geschäftspost; its printouts use the defaults and lack its particulars."
+	"{0} has no Business Document Settings; its printouts use the defaults and lack its particulars."
 )
 NO_ADDRESS = "The company has no address for the return address and the footer."
 NO_TAX_ID = "The company has neither a VAT ID nor a tax number, one of which every invoice must state."
 NO_REGISTERED_OFFICE = "The registered office is missing."
 NO_REGISTER = "Register court and register number are missing."
 NO_MANAGEMENT = "Neither managing directors nor an executive board are named."
-NO_BANK = "No bank account is chosen; invoices and dunning letters with interest or a fee cannot say where to pay and print a finding instead of the request."
+NO_BANK = "No bank account is chosen; invoices and dunning letters cannot say where to pay and print a finding instead of the request."
 NO_LOGO = "No logo is chosen; the letterhead shows the name of the company."
 LOGO_UNREADABLE = "The logo cannot be read or has no size of its own; upload it as PNG, JPEG or SVG with a viewBox or width and height."
 RETURN_ADDRESS_TOO_LONG = (

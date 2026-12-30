@@ -8,7 +8,7 @@
 -#}
 {%- macro columns() -%}
 	<colgroup>
-		<col style="width: 29mm;">
+		<col style="width: {{ dunning.invoice_width }}mm;">
 		<col style="width: 22mm;">
 		<col style="width: 22mm;">
 		<col>
@@ -67,13 +67,13 @@
 		{{ columns() }}
 		<thead>
 			<tr>
-				<th class="bb-dunning-invoice">{{ _("Invoice", context="Briefbote") }}</th>
-				<th class="bb-dunning-date">{{ _("Date", context="Briefbote") }}</th>
-				<th class="bb-dunning-date">{{ _("Due Date", context="Briefbote") }}</th>
-				<th class="bb-dunning-money">{{ _("Amount", context="Briefbote") }}</th>
-				<th class="bb-dunning-money">{{ _("Paid", context="Briefbote") }}</th>
-				<th class="bb-dunning-money">{{ _("Open", context="Briefbote") }}</th>
-				<th class="bb-dunning-days">{{ _("Days", context="Briefbote") }}</th>
+				<th class="bb-dunning-invoice">{{ _("Invoice", lang=language, context="Briefbote") }}</th>
+				<th class="bb-dunning-date">{{ _("Date", lang=language, context="Briefbote") }}</th>
+				<th class="bb-dunning-date">{{ _("Due Date", lang=language, context="Briefbote") }}</th>
+				<th class="bb-dunning-money">{{ _("Amount", lang=language, context="Briefbote") }}</th>
+				<th class="bb-dunning-money">{{ _("Paid", lang=language, context="Briefbote") }}</th>
+				<th class="bb-dunning-money">{{ _("Open", lang=language, context="Briefbote") }}</th>
+				<th class="bb-dunning-days">{{ _("Days", lang=language, context="Briefbote") }}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -108,18 +108,18 @@
 	{#- The calculation stays whole on one page with its heading, its column heads, the bank details and the closing;
 		only a list longer than a page breaks, and then its column heads repeat on every page. #}
 	<div class="bb-keep">
-		<div class="bb-dunning-periods-title">{{ _("Calculation of the default interest", context="Briefbote") }}</div>
+		<div class="bb-dunning-periods-title">{{ _("Calculation of the default interest", lang=language, context="Briefbote") }}</div>
 		<table class="bb-positions bb-dunning-periods">
 			{{ columns() }}
 			<thead>
 				<tr>
-					<th class="bb-dunning-invoice">{{ _("Invoice", context="Briefbote") }}</th>
-					<th class="bb-dunning-date">{{ _("From", context="Briefbote") }}</th>
-					<th class="bb-dunning-date">{{ _("To", context="Briefbote") }}</th>
-					<th class="bb-dunning-money">{{ _("Owed", context="Briefbote") }}</th>
-					<th class="bb-dunning-money">{{ _("Rate", context="Briefbote") }}</th>
-					<th class="bb-dunning-money">{{ _("Interest", context="Briefbote") }}</th>
-					<th class="bb-dunning-days">{{ _("Days", context="Briefbote") }}</th>
+					<th class="bb-dunning-invoice">{{ _("Invoice", lang=language, context="Briefbote") }}</th>
+					<th class="bb-dunning-date">{{ _("From", lang=language, context="Briefbote") }}</th>
+					<th class="bb-dunning-date">{{ _("To", lang=language, context="Briefbote") }}</th>
+					<th class="bb-dunning-money">{{ _("Owed", lang=language, context="Briefbote") }}</th>
+					<th class="bb-dunning-money">{{ _("Rate", lang=language, context="Briefbote") }}</th>
+					<th class="bb-dunning-money">{{ _("Interest", lang=language, context="Briefbote") }}</th>
+					<th class="bb-dunning-days">{{ _("Days", lang=language, context="Briefbote") }}</th>
 				</tr>
 			</thead>
 			<tbody>
