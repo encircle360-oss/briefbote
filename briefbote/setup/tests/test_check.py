@@ -1,7 +1,7 @@
 from dataclasses import replace
 from unittest import TestCase
 
-from briefbote.setup import check, owner
+from briefbote.setup import check, identity_source, owner
 from briefbote.setup.check import Company, Finding
 
 COMPLETE = Company(
@@ -81,15 +81,19 @@ class CheckTest(TestCase):
 		)
 		self.assertIn("bench migrate", check.CLASSIFICATION_FIELDS_MISSING)
 
-	def test_without_an_app_for_the_small_business_status_the_check_warns(self):
-		"""A site with the print app alone may belong to a regular taxpayer."""
-		company = replace(COMPLETE, small_business_provider=False)
-		self.assertEqual(
-			check.findings(company), [Finding(check.WARNING, check.NO_SMALL_BUSINESS_PROVIDER, ())]
-		)
-		for words in ("ERP-Germany", "Steuerbote", "regular taxpayer"):
+	def test_without_erp_germany_the_check_names_the_missing_source_instead_of_each_particular(self):
+		"""Without the source of the identity the printouts lack its particulars, each with a finding."""
+		for state, text in (
+			(identity_source.ABSENT, check.IDENTITY_ABSENT),
+			(identity_source.TOO_OLD, check.IDENTITY_TOO_OLD),
+			(identity_source.NOT_SET_UP, check.IDENTITY_NOT_SET_UP),
+		):
+			with self.subTest(state=state):
+				company = replace(COMPLETE, identity=state, registered_office=False, management=False)
+				self.assertEqual(check.findings(company), [Finding(check.ERROR, text, ())])
+		for words in ("ERP-Germany", "registered office", "Steuernummer", "finding"):
 			with self.subTest(words=words):
-				self.assertIn(words, check.NO_SMALL_BUSINESS_PROVIDER)
+				self.assertIn(words, check.IDENTITY_ABSENT)
 
 	def test_an_unknown_small_business_status_of_today_is_a_warning(self):
 		company = replace(COMPLETE, small_business_unknown=("29.12.2026", "Steuerbote"))

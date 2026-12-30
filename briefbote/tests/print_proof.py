@@ -43,6 +43,24 @@ ENGLISH = ("Invoice", "Amount", "Page", "Quantity", "Description", "Reverse char
 # A last page holds at least this many lines of its body; a page with less is a bad break, such as a summary torn
 # from its block.
 LAST_PAGE_LINES = 6
+
+
+def officers(*names: str) -> list[dict]:
+	"""Rows of managing directors in office since 2020, as a case names them."""
+	return [
+		{
+			"name": f"briefbote-proof-case-officer-{index}",
+			"officer_name": name,
+			"officer_kind": "Natural Person",
+			"role": "Managing Director",
+			"from_date": documents.IDENTITY_FROM,
+			"parentfield": "officers",
+			"idx": index,
+		}
+		for index, name in enumerate(names, start=1)
+	]
+
+
 SUMMARY = (
 	"Zusammenfassung: Leistungsnachweis zur Rechnung RE-2026-0114 vom 20.11.2026",
 	"Stunden je Projekt",
@@ -486,7 +504,7 @@ CASES = (
 		(INCOMPLETE, "Die Steuernummer oder USt-IdNr. des Unternehmens fehlt"),
 		particulars=(),
 		variant="ohne-steuernummer",
-		settings={"tax_number": ""},
+		settings={"tax_registrations": []},
 		incomplete=True,
 	),
 	Case(
@@ -592,7 +610,7 @@ CASES = (
 		("Telefon +49 30 1234567", "Geschäftsführer: Erika Mustermann", "BSPLDEB0XXX"),
 		particulars=(),
 		variant="fuss-4",
-		settings={"managing_directors": "Erika Mustermann"},
+		settings={"officers": officers("Erika Mustermann")},
 	),
 	Case(
 		"RE-2026-0101",
@@ -620,22 +638,33 @@ CASES = (
 			(
 				2,
 				{
-					"company": {"phone_no": "", "email": "", "website": ""},
-					"registered_office": "",
-					"register_court": "",
-					"register_number": "",
-					"managing_directors": "",
+					"company": {
+						"phone_no": "",
+						"email": "",
+						"website": "",
+						"registered_office": "",
+						"register_court": "",
+						"register_type": "",
+						"register_number": "",
+					},
+					"officers": [],
 				},
 			),
 			(
 				1,
 				{
-					"company": {"phone_no": "", "email": "", "website": "", "tax_id": ""},
-					"registered_office": "",
-					"register_court": "",
-					"register_number": "",
-					"managing_directors": "",
-					"tax_number": "",
+					"company": {
+						"phone_no": "",
+						"email": "",
+						"website": "",
+						"tax_id": "",
+						"registered_office": "",
+						"register_court": "",
+						"register_type": "",
+						"register_number": "",
+					},
+					"officers": [],
+					"tax_registrations": [],
 				},
 			),
 		)
@@ -672,7 +701,7 @@ CASES = (
 		language="en",
 		particulars=tuple(text for text in ENGLISH_PARTICULARS if text != "Managing Directors:"),
 		variant="ein-geschaeftsfuehrer",
-		settings={"managing_directors": "Erika Mustermann"},
+		settings={"officers": officers("Erika Mustermann")},
 	),
 	Case(
 		"RE-2026-0104",
@@ -798,7 +827,9 @@ def proof_all(out: Path) -> None:
 @contextmanager
 def settings_of(company: str, values: dict) -> Iterator[None]:
 	"""The Einstellungen Geschäftspost of the company with the values of a case, for the time of its printouts: its
-	fields, under the key company fields of the Company, under the key bank_accounts the bank accounts it names."""
+	fields, under the key company fields of the Company, under the key bank_accounts the bank accounts it names, under
+	the key officers the managing directors of ERP-Germany it names, under the key tax_registrations its rows (empty:
+	none)."""
 	if not values:
 		yield
 		return
@@ -806,6 +837,12 @@ def settings_of(company: str, values: dict) -> Iterator[None]:
 	values = dict(values)
 	company_fields = values.pop("company", {})
 	banks = values.pop("bank_accounts", None)
+	tables = {
+		table: values.pop(key)
+		for key, table in (("officers", "Company Officer"), ("tax_registrations", "Company Tax Registration"))
+		if key in values
+	}
+	tables_before = {table: _rows(table, company) for table in tables}
 	before = frappe.db.get_value(doctype, company, list(values), as_dict=True) if values else {}
 	company_before = (
 		frappe.db.get_value("Company", company, list(company_fields), as_dict=True) if company_fields else {}
@@ -819,6 +856,8 @@ def settings_of(company: str, values: dict) -> Iterator[None]:
 		frappe.db.set_value("Company", company, company_fields)
 	if banks is not None:
 		_set_banks(company, banks)
+	for table, rows in tables.items():
+		_set_rows(table, company, rows)
 	frappe.clear_cache()
 	try:
 		yield
@@ -829,7 +868,23 @@ def settings_of(company: str, values: dict) -> Iterator[None]:
 			frappe.db.set_value("Company", company, company_before)
 		if banks is not None:
 			_set_banks(company, banks_before)
+		for table, rows in tables_before.items():
+			_set_rows(table, company, rows)
 		frappe.clear_cache()
+
+
+def _rows(table: str, company: str) -> list[dict]:
+	return frappe.get_all(
+		table, filters={"parent": company, "parenttype": "Company"}, fields=["*"], order_by="idx"
+	)
+
+
+def _set_rows(table: str, company: str, rows: list[dict]) -> None:
+	"""The rows of a child table of ERP-Germany on the Company, written as stored."""
+	frappe.db.delete(table, {"parent": company, "parenttype": "Company"})
+	for row in rows:
+		frappe.get_doc({**row, "doctype": table, "parent": company, "parenttype": "Company"}).db_insert()
+	frappe.clear_document_cache("Company", company)
 
 
 def _set_banks(company: str, accounts: list[str]) -> None:

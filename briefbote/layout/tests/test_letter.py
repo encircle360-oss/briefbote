@@ -10,6 +10,7 @@ GERMAN = {
 	"Registered Office: {0}": "Sitz: {0}",
 	"Chair of the Supervisory Board: {0}": "Vorsitz des Aufsichtsrats: {0}",
 	"Executive Board:": "Vorstand:",
+	"Personally Liable Partner: {0}": "Persönlich haftende Gesellschafterin: {0}",
 	"VAT ID: {0}": "USt-IdNr.: {0}",
 	"Tax Number: {0}": "Steuernummer: {0}",
 	"Phone {0}": "Telefon {0}",
@@ -155,6 +156,13 @@ class FootTest(TestCase):
 		self.assertIn(f"{court},\u00a0HRB\u00a088888", letter.foot_blocks(AG, german)[1])
 		taxes = letter.foot_blocks(COMPANY, german)[3]
 		self.assertIn("Musterbank\u00a0·\u00a0BIC\u00a0BSPLDEM0001", taxes)
+
+	def test_a_partnership_names_its_personally_liable_partner_in_register_and_management(self):
+		"""§§ 125a, 177a HGB: a GmbH & Co. KG names its liable partner with its seat, register and managers."""
+		partner = "Beispiel Verwaltungs GmbH, Sitz Musterstadt, Amtsgericht Musterstadt, HRB 1"
+		company = Company(name="Beispiel GmbH & Co. KG", register_number="HRA 1", liable_partners=(partner,))
+		block = letter.foot_blocks(company, german)[1]
+		self.assertEqual(block[-1], f"Persönlich haftende Gesellschafterin: {partner}")
 
 	def test_a_company_with_a_supervisory_board_keeps_its_seat_and_four_lines(self):
 		address, register, _taxes = letter.foot_blocks(AG, german)

@@ -829,6 +829,7 @@ def run() -> None:
 	link_timesheets()
 	make_purchase_templates()
 	classify_templates()
+	make_identities()
 	make_small_business_status()
 	for key, supplier in SUPPLIERS.items():
 		make_supplier(key, supplier)
@@ -1005,21 +1006,28 @@ def status_row(company: str, year: int) -> str:
 
 
 def make_small_business_status() -> None:
-	"""The year rows of Steuerbote's Einstellungen Jahresmeldungen with Kleinunternehmer, where Steuerbote is
-	installed, so that every invoice of the proof has a known status."""
-	if "steuerbote" not in frappe.get_installed_apps():
+	"""The tax regime of each company by year in ERP-Germany, Kleinunternehmer for the small company, where ERP-Germany
+	keeps it, so that every invoice of the proof has a known status."""
+	from briefbote.briefbote import identity
+
+	frappe.flags.briefbote_identity = None
+	if not identity.installed():
 		return
 	for company in ABBRS:
-		for year in STATUS_YEARS:
+		for index, year in enumerate(STATUS_YEARS, start=1):
 			insert(
-				"Annual Filing Year",
+				"Company Tax Regime",
 				name=status_row(company, year),
 				parent=company,
-				parenttype="Annual Filing Settings",
-				parentfield="years",
-				year=year,
-				kleinunternehmer=int(company == SMALL_COMPANY),
+				parenttype="Company",
+				parentfield="tax_regimes",
+				idx=index,
+				small_business=int(company == SMALL_COMPANY),
+				vat_taxation="Agreed Consideration",
+				from_date=date(year, 1, 1),
+				to_date=date(year, 12, 31),
 			)
+	frappe.clear_document_cache("Company")
 
 
 def classified(value: Classified) -> dict[str, str]:
@@ -1118,11 +1126,6 @@ def make_settings() -> None:
 				"letter_form": "B",
 				"stationery": "Blank paper",
 				"logo": LOGO,
-				"registered_office": "Musterstadt",
-				"register_court": "Amtsgericht Musterstadt",
-				"register_number": "HRB 99999",
-				"tax_number": "12/345/67890",
-				"managing_directors": "Erika Mustermann\nMax Mustermann",
 				"accent_color": "#0B6E99",
 				"logo_position": "Right",
 				"logo_height": 18,
@@ -1148,7 +1151,6 @@ def make_settings() -> None:
 				"company": SMALL_COMPANY,
 				"letter_form": "A",
 				"stationery": "Blank paper",
-				"tax_number": "98/765/43210",
 				"accent_color": "#7A3E9D",
 				"logo_position": "Left",
 				"font": "System sans-serif",
@@ -1162,14 +1164,94 @@ def make_settings() -> None:
 				"company": LONG_COMPANY,
 				"letter_form": "B",
 				"stationery": "Blank paper",
-				"tax_number": "22/333/44444",
-				"registered_office": "Musterstadt",
-				"register_court": "Amtsgericht Musterstadt",
-				"register_number": "HRA 99999",
-				"managing_directors": "Max Mustermann",
 			}
 		)
 		long.insert(ignore_permissions=True)
+
+
+@dataclass(frozen=True)
+class Identity:
+	"""The legal and tax identity of a company of the proof as ERP-Germany keeps it on the Company."""
+
+	fields: dict
+	officers: tuple[tuple[str, str], ...]
+	tax_number: str
+
+
+IDENTITY_FROM = date(2020, 1, 1)
+IDENTITIES = {
+	COMPANY: Identity(
+		{
+			"legal_form": "GmbH",
+			"registered_office": "Musterstadt",
+			"register_type": "HRB",
+			"register_number": "99999",
+			"register_court": "Amtsgericht Musterstadt",
+		},
+		(("Erika Mustermann", "Managing Director"), ("Max Mustermann", "Managing Director")),
+		"12/345/67890",
+	),
+	SMALL_COMPANY: Identity({"legal_form": "Einzelunternehmen"}, (), "98/765/43210"),
+	LONG_COMPANY: Identity(
+		{
+			"legal_form": "GmbH & Co. KG",
+			"registered_office": "Musterstadt",
+			"register_type": "HRA",
+			"register_number": "99999",
+			"register_court": "Amtsgericht Musterstadt",
+		},
+		(("Max Mustermann", "Managing Director"),),
+		"22/333/44444",
+	),
+}
+
+
+def officer_row(company: str, index: int) -> str:
+	return f"briefbote-proof-officer-{ABBRS[company]}-{index}"
+
+
+def tax_number_row(company: str) -> str:
+	return f"briefbote-proof-tax-number-{ABBRS[company]}"
+
+
+def make_identities() -> None:
+	"""Each company's legal and tax identity on the fields and child tables of ERP-Germany, valid since 2020, where
+	ERP-Germany keeps it; written as stored, so that a number in the form of a tax office's notice stands without its
+	Bundesland, as the footer prints it."""
+	from briefbote.briefbote import identity
+
+	frappe.flags.briefbote_identity = None
+	if not identity.installed():
+		return
+	for company, values in IDENTITIES.items():
+		frappe.db.set_value("Company", company, values.fields, update_modified=False)
+		for index, (name, role) in enumerate(values.officers, start=1):
+			insert(
+				"Company Officer",
+				name=officer_row(company, index),
+				parent=company,
+				parenttype="Company",
+				parentfield="officers",
+				idx=index,
+				officer_name=name,
+				officer_kind="Natural Person",
+				role=role,
+				representation="Sole Representation",
+				from_date=IDENTITY_FROM,
+			)
+		insert(
+			"Company Tax Registration",
+			name=tax_number_row(company),
+			parent=company,
+			parenttype="Company",
+			parentfield="tax_registrations",
+			idx=1,
+			kind="Tax Number",
+			scope="All Taxes",
+			number=values.tax_number,
+			valid_from=IDENTITY_FROM,
+		)
+	frappe.clear_document_cache("Company")
 
 
 def make_customer(key: str, customer: Customer) -> None:

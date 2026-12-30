@@ -1,7 +1,7 @@
 """An unknown small-business status on the documents of sales that print their prices and tax as the invoice will:
 the Angebot, the Auftragsbestätigung, the Proforma-Rechnung and a Lieferschein with prices print as a regular taxpayer's, as the invoice
 does, and carry the same finding under a heading of their own, never silently. A Lieferschein without prices prints
-nothing the status decides. The app that gives the status is Steuerbote here; it answers None for the day."""
+nothing the status decides. ERP-Germany gives the status here; it answers None for the day."""
 
 from unittest.mock import patch
 
@@ -15,7 +15,6 @@ from briefbote.tests import print_documents as documents
 from briefbote.tests import print_documents_sales as sales_documents
 from briefbote.tests.print_proof import FETCHED, LINK, SCRIPT
 
-STEUERBOTE = tax_cases.SMALL_BUSINESS_PROVIDERS[1][1]
 QUOTATION = "AN-2026-0001"
 ORDER = "AB-2026-0001"
 UNPRICED_NOTE = "LS-2026-0001"
@@ -31,10 +30,10 @@ class UnknownSmallBusinessTest(IntegrationTestCase):
 		sales_documents.run()
 
 	def status(self, answer: bool | None):
-		"""Steuerbote gives the status and answers as given for every day."""
+		"""ERP-Germany gives the status and answers as given for every day."""
 		for patcher in (
-			patch.object(tax_cases, "small_business_provider", return_value=STEUERBOTE),
-			patch.object(tax_cases, "_ask", return_value=answer),
+			patch.object(tax_cases, "small_business_provider", return_value=tax_cases.identity.APP),
+			patch.object(tax_cases.identity, "small_business", return_value=answer),
 		):
 			patcher.start()
 			self.addCleanup(patcher.stop)
@@ -54,7 +53,7 @@ class UnknownSmallBusinessTest(IntegrationTestCase):
 		with print_language("de"):
 			found = method(doc)
 			expected = printing.t(completeness.SMALL_BUSINESS_UNKNOWN).format(
-				printing._date(printing.status_day(doc)), "Steuerbote"
+				printing._date(printing.status_day(doc)), "ERP-Germany"
 			)
 		return found, expected
 

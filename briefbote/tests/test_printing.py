@@ -11,8 +11,9 @@ from frappe.desk.desktop import get_desktop_page
 from frappe.tests import IntegrationTestCase
 from frappe.translate import print_language
 
-from briefbote.briefbote import about, about_block, printing, setup
+from briefbote.briefbote import about, about_block, identity, printing, setup
 from briefbote.setup import check as checks
+from briefbote.setup import identity_source
 from briefbote.tests import print_documents as documents
 from briefbote.tests import users
 from briefbote.tests.print_proof import FETCHED, LINK, SCRIPT
@@ -273,6 +274,67 @@ class PrintingTest(IntegrationTestCase):
 			settings.save(ignore_permissions=True)
 
 
+class IdentityPrintingTest(IntegrationTestCase):
+	"""The legal particulars of the footer from ERP-Germany, as valid on the day of the document, and the finding that
+	stands where ERP-Germany does not keep them."""
+
+	SAVEPOINT = "briefbote_identity_printing_test"
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		documents.run()
+
+	def setUp(self):
+		frappe.db.savepoint(self.SAVEPOINT)
+		self.addCleanup(frappe.db.rollback, save_point=self.SAVEPOINT)
+		self.addCleanup(frappe.clear_document_cache, "Company", documents.COMPANY)
+		self.addCleanup(setattr, frappe.flags, "briefbote_identity", None)
+
+	def foot(self, doc) -> tuple[str, dict]:
+		with print_language("de"):
+			frame = printing.briefbote_letter(doc)
+		return " ".join(line for block in frame["footer"] for line in block).replace("\u00a0", " "), frame
+
+	def test_an_invoice_prints_the_management_in_office_on_its_day(self):
+		if not identity.installed():
+			self.skipTest("ERP-Germany does not keep the identity on this site")
+		frappe.db.set_value(
+			"Company Officer", documents.officer_row(documents.COMPANY, 2), "to_date", "2026-10-31"
+		)
+		frappe.clear_document_cache("Company", documents.COMPANY)
+		doc = frappe.get_doc("Sales Invoice", "RE-2026-0101")
+		foot, frame = self.foot(doc)
+		self.assertIn("Erika Mustermann", foot)
+		self.assertNotIn("Max Mustermann", foot)
+		self.assertEqual(frame["identity_finding"], "")
+		doc.posting_date = "2026-10-01"
+		earlier, _frame = self.foot(doc)
+		self.assertIn("Max Mustermann", earlier)
+
+	def test_without_erp_germany_the_footer_prints_what_erpnext_keeps_and_a_finding(self):
+		for state, words in (
+			(identity_source.ABSENT, "ist nicht installiert"),
+			(
+				identity_source.TOO_OLD,
+				"führt die rechtliche und steuerliche Identität des Unternehmens noch nicht",
+			),
+		):
+			with self.subTest(state=state), patch.object(identity, "state", return_value=state):
+				foot, frame = self.foot(frappe.get_doc("Sales Invoice", "RE-2026-0101"))
+				self.assertIn(words, frame["identity_finding"])
+				self.assertIn("USt-IdNr.: DE123456789", foot)
+				self.assertNotIn("Sitz:", foot)
+				self.assertNotIn("Geschäftsführer", foot)
+
+	def test_on_pre_printed_paper_the_letterhead_carries_the_particulars_and_no_finding_stands(self):
+		with patch.object(identity, "state", return_value=identity_source.ABSENT), print_language("de"):
+			frame = printing.briefbote_letter(
+				frappe.get_doc("Sales Invoice", "RE-2026-0101"), no_letterhead=1
+			)
+		self.assertEqual(frame["identity_finding"], "")
+
+
 class SetupTest(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
@@ -281,9 +343,9 @@ class SetupTest(IntegrationTestCase):
 
 	def test_the_company_of_the_proof_lacks_nothing(self):
 		"""Nothing but the fifth line of its footer in English, which the test below names, and, on a site without
-		ERP-Germany and Steuerbote, the app that gives the small-business status."""
+		ERP-Germany, the missing source of its identity."""
 		foot = checks.FOOT_TOO_LONG.format("Register and Management", "5", "English")
-		expected = (foot, checks.NO_SMALL_BUSINESS_PROVIDER)
+		expected = (foot, checks.IDENTITY_ABSENT, checks.IDENTITY_TOO_OLD, checks.IDENTITY_NOT_SET_UP)
 		self.assertEqual(
 			[finding for finding in setup.check(documents.COMPANY) if finding["message"] not in expected], []
 		)
@@ -306,9 +368,12 @@ class SetupTest(IntegrationTestCase):
 			messages = [finding["message"] for finding in setup.check(documents.SMALL_COMPANY)]
 		finally:
 			frappe.local.lang = "en"
-		self.assertIn("Registergericht und Registernummer fehlen.", messages)
 		self.assertIn(
-			"Kein Bankkonto gewählt; Rechnungen und Mahnungen können nicht sagen, wohin zu zahlen ist, und zeigen statt der Bitte um Zahlung einen Befund.",
+			"Registergericht und Registernummer fehlen am Reiter „Recht und Steuern“ des Unternehmens.",
+			messages,
+		)
+		self.assertIn(
+			"Kein Bankkonto gewählt; Rechnungen und Mahnungen mit Zinsen oder Gebühr können nicht sagen, wohin zu zahlen ist, und zeigen statt der Bitte um Zahlung einen Befund.",
 			messages,
 		)
 
