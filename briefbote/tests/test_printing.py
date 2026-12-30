@@ -357,6 +357,12 @@ class IdentityPrintingTest(IntegrationTestCase):
 				self.assertNotIn("Sitz:", foot)
 				self.assertNotIn("Geschäftsführer", foot)
 
+	def test_the_finding_takes_the_language_the_document_prints_in(self):
+		"""A Dunning prints in its own language, the finding on its first page too."""
+		with patch.object(identity, "state", return_value=identity_source.ABSENT), print_language("en"):
+			frame = printing.briefbote_letter(frappe.get_doc("Sales Invoice", "RE-2026-0101"), lang="de")
+		self.assertIn("ist nicht installiert", frame["identity_findings"][0])
+
 	def test_on_pre_printed_paper_the_letterhead_carries_the_particulars_and_no_finding_stands(self):
 		with patch.object(identity, "state", return_value=identity_source.ABSENT), print_language("de"):
 			frame = printing.briefbote_letter(
