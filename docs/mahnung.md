@@ -1,6 +1,6 @@
 # Zahlungserinnerung und Mahnung
 
-<a href="bilder/beispiele/mahnung.png"><img src="bilder/beispiele/mahnung.png" width="280" alt="1. Mahnung MZ-2026-0002 mit Zahlungsfrist, Text der Stufe, drei offenen Rechnungen mit Datum, Fälligkeit, Betrag, Bezahltem, Offenem und Tagen seit Fälligkeit, Verzugszinsen nach § 288 BGB, Pauschale und Gesamtbetrag, darunter die Berechnung der Verzugszinsen je Zeitraum und die Bankverbindung"></a>
+<a href="bilder/beispiele/mahnung.png"><img src="bilder/beispiele/mahnung.png" width="280" alt="1. Mahnung MZ-2026-0002 mit Zahlungsfrist, Text der Stufe, drei offenen Rechnungen mit Datum, Fälligkeit, Betrag, Bezahltem, Offenem und Tagen seit Fälligkeit, Verzugszinsen nach § 288 BGB, Pauschale und Gesamtbetrag; die Berechnung der Verzugszinsen je Zeitraum und die Bankverbindung stehen auf der zweiten Seite"></a>
 
 Beispiel aus den erfundenen Daten des Nachweises: [Mahnung als PDF](beispiele/mahnung.pdf).
 
