@@ -13,6 +13,9 @@ none of these but the consideration and the tax (§ 33 UStDV); that relief does 
 from dataclasses import dataclass
 
 HEADING = "This document is incomplete and must not be sent as an invoice:"
+# The heading of the findings of a document that is no invoice but prints its prices and tax as the invoice will: a
+# quotation, an order confirmation, a delivery note with prices.
+DOCUMENT_HEADING = "This document is incomplete and must not be sent like this:"
 RECIPIENT_ADDRESS = "The full address of the recipient is missing (Section 14(4) sentence 1 no. 1 UStG)."
 # A Gutschrift is addressed to the supplier, the leistender Unternehmer, whose invoice it is.
 SUPPLIER_ADDRESS = "The full address of the supplier is missing (Section 14(4) sentence 1 no. 1 UStG)."
@@ -48,6 +51,7 @@ NO_MANDATE = (
 NOT_SELF_BILLING = "This Purchase Invoice is not marked as self-billing; the print format Gutschrift prints only a document marked so."
 TEXTS = (
 	HEADING,
+	DOCUMENT_HEADING,
 	RECIPIENT_ADDRESS,
 	SUPPLIER_ADDRESS,
 	OWN_TAX_ID,
@@ -127,3 +131,10 @@ def missing(facts: Facts) -> list[str]:
 	if facts.announces_debit and not facts.mandate:
 		found.append(NO_MANDATE)
 	return found
+
+
+def missing_for_prices(small_business_unknown: bool) -> list[str]:
+	"""What a quotation, an order confirmation or a delivery note with prices lacks: it prints its prices and tax as
+	a regular taxpayer's invoice would where the small-business status of its day is unknown, so that says a finding,
+	as on the invoice."""
+	return [SMALL_BUSINESS_UNKNOWN] if small_business_unknown else []

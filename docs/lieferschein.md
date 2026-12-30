@@ -43,6 +43,8 @@ In den Einstellungen Geschäftspost, Abschnitt „Lieferschein“:
 | Preise auf Lieferscheinen drucken | aus | Einzelpreise, Beträge und Summen wie auf dem Angebot. Ein Lieferschein mit „Print Without Amount“ druckt auch dann keine. |
 | Empfangsbestätigung zum Unterschreiben drucken | an | „Ware erhalten:“ mit Linien für Datum, Unterschrift und Name. |
 
+Ein Lieferschein mit Preisen zeigt die Umsatzsteuer wie das Angebot. Kennt die App, die sagt, ob das Unternehmen Kleinunternehmer ist (§ 19 UStG), für den Tag des Lieferscheins keinen Status, druckt er wie der eines regelbesteuerten Unternehmens und trägt über den Positionen den Befund „Dieses Dokument ist unvollständig und darf so nicht versandt werden:“ mit dem Satz, dass der Status fehlt und wo er zu pflegen ist, wie die Rechnung. Ein Lieferschein ohne Preise druckt nichts, was vom Status abhängt, und trägt den Befund nicht.
+
 Ein Lieferschein, der noch nicht gebucht oder storniert ist, trägt die Markierung „ENTWURF“ oder „STORNIERT“ und druckt keine Empfangsbestätigung: Er bittet niemanden, einen Empfang zu bestätigen.
 
 Für ein Dienstleistungsunternehmen genügt oft der Leistungsnachweis zur Rechnung; der Lieferschein bleibt dafür schlicht.
