@@ -155,3 +155,17 @@ class MandateFindingTest(TestCase):
 	def test_the_creditor_identifier_is_missing_on_the_company_where_forderungsbote_keeps_it(self):
 		self.assertIn("on the company", completeness.NO_CREDITOR_IDENTIFIER)
 		self.assertNotIn("Einstellungen Geschäftspost", completeness.NO_CREDITOR_IDENTIFIER)
+
+
+class PricedDocumentTest(TestCase):
+	"""Quotation, order confirmation and a delivery note with prices print their tax as the invoice will."""
+
+	def test_an_unknown_small_business_status_is_their_finding(self):
+		self.assertEqual(completeness.missing_for_prices(True), [completeness.SMALL_BUSINESS_UNKNOWN])
+
+	def test_a_known_status_leaves_them_without_finding(self):
+		self.assertEqual(completeness.missing_for_prices(False), [])
+
+	def test_their_findings_are_not_headed_as_those_of_an_invoice(self):
+		self.assertNotIn("invoice", completeness.DOCUMENT_HEADING)
+		self.assertIn(completeness.DOCUMENT_HEADING, completeness.TEXTS)

@@ -133,6 +133,11 @@ class CheckTest(TestCase):
 			"a dunning letter that carries interest or a fee prints a finding", check.NO_RECEIVABLES
 		)
 
+	def test_the_unknown_status_names_every_document_that_carries_its_finding(self):
+		for words in ("invoice", "quotation", "order confirmation", "delivery note with prices"):
+			with self.subTest(words=words):
+				self.assertIn(words, check.SMALL_BUSINESS_UNKNOWN)
+
 	def test_a_template_without_case_names_steuerbote(self):
 		for text in (check.UNMAPPED_SALES, check.UNMAPPED_PURCHASE):
 			with self.subTest(text=text):
