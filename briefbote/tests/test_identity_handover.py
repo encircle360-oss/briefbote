@@ -3,6 +3,7 @@
 settings are made for the test as the earlier Briefbote had them; Frappe keeps them on a site that had them. The upgrade
 from the released Briefbote itself is proven by CI (briefbote/tests/upgrade_identity.py)."""
 
+from datetime import date
 from unittest import SkipTest
 from unittest.mock import patch
 
@@ -38,6 +39,7 @@ class IdentityHandoverTest(IntegrationTestCase):
 		frappe.db.savepoint(SAVEPOINT)
 		self.addCleanup(frappe.db.rollback, save_point=SAVEPOINT)
 		self.addCleanup(frappe.clear_document_cache, "Company", documents.COMPANY)
+		frappe.db.delete("DefaultValue", {"defkey": ("like", "briefbote_identity_handover::%")})
 
 	def empty(self, company: str = documents.COMPANY) -> None:
 		"""The company without the identity the hand-over fills."""
@@ -78,7 +80,7 @@ class IdentityHandoverTest(IntegrationTestCase):
 			managing_directors="Erika Mustermann\nMax Mustermann",
 		)
 		notes = handover.hand_over(documents.COMPANY, old)
-		first = str(handover.first_day(documents.COMPANY))
+		first = str(handover.first_day(documents.COMPANY)[0])
 		found = self.particulars()
 		self.assertEqual(found["registered_office"], "Musterstadt")
 		self.assertEqual(found["register"], ("HRB", "99999"))
@@ -165,3 +167,71 @@ class IdentityHandoverTest(IntegrationTestCase):
 		with patch.object(handover.frappe, "log_error") as log:
 			handover.report(["eins"])
 		log.assert_called_once()
+
+	def test_a_particular_deleted_in_erp_germany_does_not_come_back(self):
+		self.empty()
+		old = self.old(managing_directors="Erika Mustermann", tax_number=ELSTER_NUMBER)
+		handover.hand_over(documents.COMPANY, old)
+		self.empty()
+		self.assertEqual(handover.hand_over(documents.COMPANY, old), [])
+		found = self.particulars()
+		self.assertEqual((found["officers"], found["tax_numbers"]), ([], []))
+
+	def test_a_particular_changed_in_erp_germany_is_named_once(self):
+		old = self.old(registered_office="Anderstadt")
+		self.assertEqual(len(handover.hand_over(documents.COMPANY, old)), 1)
+		self.assertEqual(handover.hand_over(documents.COMPANY, old), [])
+
+	def test_the_first_day_is_the_date_of_establishment_else_the_year_of_the_earliest_document(self):
+		day, source = handover.first_day(documents.COMPANY)
+		self.assertEqual((day.month, day.day, source), (1, 1, handover.EARLIEST))
+		frappe.db.set_value("Company", documents.COMPANY, "date_of_establishment", "2019-03-15")
+		self.assertEqual(handover.first_day(documents.COMPANY), (date(2019, 3, 15), handover.ESTABLISHED))
+
+	def test_without_a_first_day_the_management_is_named_and_not_moved(self):
+		self.empty()
+		with patch.object(handover, "first_day", return_value=(None, "")):
+			notes = handover.hand_over(documents.COMPANY, self.old(managing_directors="Erika Mustermann"))
+		self.assertEqual(self.particulars()["officers"], [])
+		self.assertTrue(any("did not go over" in note for note in notes))
+		self.assertFalse(handover.handed_over(documents.COMPANY, "managing_directors"))
+
+	def test_the_patch_steps_aside_while_steuerbote_has_yet_to_move_its_own(self):
+		apps = [*frappe.get_installed_apps(), handover.STEUERBOTE]
+		with (
+			patch.object(handover.frappe, "get_installed_apps", return_value=apps),
+			patch.object(handover, "hand_over") as hand_over,
+		):
+			handover.execute(step_aside=True)
+			hand_over.assert_not_called()
+			frappe.get_doc({"doctype": "Patch Log", "patch": handover.STEUERBOTE_PATCH}).insert(
+				ignore_permissions=True
+			)
+			handover.execute(step_aside=True)
+		hand_over.assert_called()
+
+	def test_after_the_migrate_the_hand_over_takes_what_steuerbote_left_empty(self):
+		apps = [*frappe.get_installed_apps(), handover.STEUERBOTE]
+		with (
+			patch.object(handover.frappe, "get_installed_apps", return_value=apps),
+			patch.object(handover, "hand_over", return_value=[]) as hand_over,
+		):
+			handover.execute()
+		hand_over.assert_called()
+
+	def test_a_company_without_a_tax_regime_for_today_is_named(self):
+		with (
+			patch.object(handover, "hand_over", return_value=[]),
+			patch.object(handover.identity, "small_business", return_value=None),
+			patch.object(handover, "report") as report,
+		):
+			handover.execute()
+		self.assertTrue(any("knows no tax regime" in note for note in report.call_args.args[0]))
+
+	def test_a_steuernummer_left_behind_shows_in_the_check_with_its_value(self):
+		from briefbote.briefbote import setup
+
+		self.empty()
+		handover.hand_over(documents.COMPANY, self.old(tax_number="12/345/67890"))
+		messages = [row["message"] for row in setup.check(documents.COMPANY)]
+		self.assertTrue(any("12/345/67890" in message for message in messages), messages)

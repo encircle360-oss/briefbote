@@ -194,3 +194,11 @@ class LetterheadCheckTest(TestCase):
 	def test_a_return_address_that_does_not_fit_the_remarks_zone_is_a_warning(self):
 		found = check.findings(replace(COMPLETE, return_address_fits=False))
 		self.assertEqual(found, [Finding(check.WARNING, check.RETURN_ADDRESS_TOO_LONG, ())])
+
+	def test_a_steuernummer_left_in_the_earlier_settings_is_shown_with_its_value(self):
+		"""The rule against values holds for logs and the output of a migration, not for the check a user opens."""
+		company = replace(COMPLETE, left_tax_number="12/345/67890")
+		self.assertEqual(
+			check.findings(company), [Finding(check.WARNING, check.LEFT_TAX_NUMBER, ("12/345/67890",))]
+		)
+		self.assertIn("tab Legal and Tax", check.LEFT_TAX_NUMBER)

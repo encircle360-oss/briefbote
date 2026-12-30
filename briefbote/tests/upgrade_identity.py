@@ -11,8 +11,9 @@ companies with registered office, register, Steuernummer and managing directors,
 settings hold and what the footer of an invoice names. after checks the upgraded site: the particulars are in the
 fields of ERP-Germany, the management valid from the day of the first invoice, a Steuernummer in the form of a notice
 (which needs its Bundesland, unknown to the settings) named as refused by ERP-Germany's check instead of moved, the values of the settings
-still readable, the footer of the invoice naming the same particulars without a finding, and a second run of the
-hand-over changing nothing.
+still readable, the invoice carrying the finding of the unknown small-business status until the tax regime is recorded
+in ERP-Germany and then the same particulars as before without a finding, and a second run of the hand-over changing
+nothing.
 
 Only Frappe is imported at the top, so that before also runs with the released Briefbote."""
 
@@ -145,6 +146,9 @@ def after(directory: str) -> None:
 			f"{name}: ERP-Germany's check refuses the Steuernummer" in entry for entry in logged
 		):
 			found.append(f"{name}: das Fehlerprotokoll nennt die abgelehnte Steuernummer {number} nicht.")
+	unknown = printout()
+	if "Kleinunternehmer ist, ist nicht bekannt" not in unknown:
+		found.append(f"Vor der Besteuerung in ERP-Germany fehlt der Befund des Kleinunternehmers: {unknown}")
 	for name in saved["settings"]:
 		regular_taxpayer(name)
 	text = printout()

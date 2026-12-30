@@ -36,8 +36,8 @@ def problems(state: str) -> list[str]:
 		finding = printing.t(identity.FINDINGS[state])
 		unknown = printing.t(completeness.SMALL_BUSINESS_UNKNOWN).split("{")[0]
 	foot = " ".join(line for block in frame["footer"] for line in block).replace("\u00a0", " ")
-	if frame["identity_finding"] != finding:
-		found.append(f"Der Befund der ersten Seite ist „{frame['identity_finding']}“ statt „{finding}“.")
+	if frame["identity_findings"] != [finding]:
+		found.append(f"Der Befund der ersten Seite ist „{frame['identity_findings']}“ statt „{finding}“.")
 	for kept in (documents.COMPANY, "USt-IdNr.: DE123456789", "IBAN DE04"):
 		if kept not in foot:
 			found.append(f"Der Fuß nennt „{kept}“ nicht: {foot}")

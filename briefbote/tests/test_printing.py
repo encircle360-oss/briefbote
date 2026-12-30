@@ -307,10 +307,40 @@ class IdentityPrintingTest(IntegrationTestCase):
 		foot, frame = self.foot(doc)
 		self.assertIn("Erika Mustermann", foot)
 		self.assertNotIn("Max Mustermann", foot)
-		self.assertEqual(frame["identity_finding"], "")
+		self.assertEqual(frame["identity_findings"], [])
 		doc.posting_date = "2026-10-01"
 		earlier, _frame = self.foot(doc)
 		self.assertIn("Max Mustermann", earlier)
+
+	def test_a_document_before_every_term_of_office_names_the_missing_management(self):
+		"""The company has managing directors in ERP-Germany, but none was in office on the day of the document."""
+		if not identity.installed():
+			self.skipTest("ERP-Germany does not keep the identity on this site")
+		doc = frappe.get_doc("Sales Invoice", "RE-2026-0101")
+		doc.posting_date = "2019-06-01"
+		foot, frame = self.foot(doc)
+		self.assertNotIn("Geschäftsführer", foot)
+		self.assertEqual(len(frame["identity_findings"]), 1)
+		self.assertIn("01.06.2019", frame["identity_findings"][0])
+
+	def test_a_document_on_a_day_without_a_valid_number_names_it_once(self):
+		"""Neither VAT ID nor Steuernummer valid then: the first page names it, the invoice does not name it again."""
+		if not identity.installed():
+			self.skipTest("ERP-Germany does not keep the identity on this site")
+		frappe.db.set_value("Company", documents.COMPANY, "tax_id", "")
+		frappe.db.set_value(
+			"Company Tax Registration",
+			documents.tax_number_row(documents.COMPANY),
+			"valid_from",
+			"2027-01-01",
+		)
+		frappe.clear_document_cache("Company", documents.COMPANY)
+		doc = frappe.get_doc("Sales Invoice", "RE-2026-0101")
+		_foot, frame = self.foot(doc)
+		self.assertTrue(any("Steuernummer" in finding for finding in frame["identity_findings"]))
+		with print_language("de"):
+			invoice = printing.briefbote_invoice(doc)
+		self.assertFalse(any("Steuernummer oder USt-IdNr." in finding for finding in invoice["findings"]))
 
 	def test_without_erp_germany_the_footer_prints_what_erpnext_keeps_and_a_finding(self):
 		for state, words in (
@@ -322,7 +352,7 @@ class IdentityPrintingTest(IntegrationTestCase):
 		):
 			with self.subTest(state=state), patch.object(identity, "state", return_value=state):
 				foot, frame = self.foot(frappe.get_doc("Sales Invoice", "RE-2026-0101"))
-				self.assertIn(words, frame["identity_finding"])
+				self.assertIn(words, frame["identity_findings"][0])
 				self.assertIn("USt-IdNr.: DE123456789", foot)
 				self.assertNotIn("Sitz:", foot)
 				self.assertNotIn("Geschäftsführer", foot)
@@ -332,7 +362,7 @@ class IdentityPrintingTest(IntegrationTestCase):
 			frame = printing.briefbote_letter(
 				frappe.get_doc("Sales Invoice", "RE-2026-0101"), no_letterhead=1
 			)
-		self.assertEqual(frame["identity_finding"], "")
+		self.assertEqual(frame["identity_findings"], [])
 
 
 class SetupTest(IntegrationTestCase):
