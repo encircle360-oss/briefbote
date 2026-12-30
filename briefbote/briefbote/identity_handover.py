@@ -20,8 +20,8 @@ of ERP-Germany, a register court into a list of courts only where exactly one en
 ERP-Germany's own check (erp_germany.tax_ids.validate) finds nothing blocking without the Bundesland, which the settings
 never had. Management and Steuernummer need a first day of validity, which the settings never had either: the Company's
 date of establishment (date of incorporation as fallback), else 1 January of the year of the earliest dated document of
-the company that Briefbote prints; without either they do not go over and are named for a person to enter. The report
-names that derived day. A company that does not validate with the particulars is skipped and tried again by the next
+the company that Briefbote prints, else 1 January of the year the Company record was created, never the day of the
+migration. The report names that derived day. A company that does not validate with the particulars is skipped and tried again by the next
 migrate. The notes name the company and the particular, never a value; each goes into the output of the migration, and
 each note no earlier entry names into the Error Log.
 """
@@ -67,6 +67,7 @@ NO_FIRST_DAY = "{0}: the {1} of the Einstellungen Geschäftspost did not go over
 NO_REGIME = "{0}: ERP-Germany knows no tax regime of the company for today, so every invoice, quotation, order confirmation, proforma invoice and delivery note with prices carries the finding that the small-business status is unknown. Record the tax regime on the tab Legal and Tax of the company; one row without an end is enough."
 ESTABLISHED = "the date of establishment of the company"
 EARLIEST = "1 January of the year of its earliest document"
+CREATED = "1 January of the year the company was created"
 MARKER = "briefbote_identity_handover::{0}::{1}"
 STEUERBOTE = "steuerbote"
 STEUERBOTE_PATCH = "steuerbote.patches.move_the_identity_to_erp_germany"
@@ -144,7 +145,8 @@ def lines(text: str | None) -> list[str]:
 def first_day(company: str) -> tuple[date | None, str]:
 	"""The first day of a particular of the company that the settings held without one, and where it comes from: the
 	date of establishment of the company (of incorporation as fallback), else 1 January of the year of its earliest
-	dated document Briefbote prints; None without either."""
+	dated document Briefbote prints, else 1 January of the year the company itself was created, never the day of the
+	migration."""
 	established = frappe.db.get_value(
 		COMPANY, company, ["date_of_establishment", "date_of_incorporation"], as_dict=True
 	)
@@ -160,7 +162,8 @@ def first_day(company: str) -> tuple[date | None, str]:
 		if day:
 			days.append(getdate(day))
 	if not days:
-		return None, ""
+		created = frappe.db.get_value(COMPANY, company, "creation")
+		return (date(getdate(created).year, 1, 1), CREATED) if created else (None, "")
 	return date(min(days).year, 1, 1), EARLIEST
 
 
