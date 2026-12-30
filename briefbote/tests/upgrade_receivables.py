@@ -5,8 +5,8 @@ site:
 	bench --site <site> execute briefbote.tests.upgrade_receivables.before --kwargs "{'directory': '<directory>'}"
 	(the newer Briefbote is checked out, bench migrate runs)
 	bench --site <site> execute briefbote.tests.upgrade_receivables.after --kwargs "{'directory': '<directory>'}"
-	(an app is uninstalled)
-	bench --site <site> execute briefbote.tests.upgrade_receivables.kept --kwargs "{'directory': '<directory>'}"
+	(Briefbote is uninstalled; kept runs with the Python of the bench, since bench execute runs only installed apps)
+	briefbote.tests.upgrade_receivables.kept('<directory>')
 
 before runs with the earlier Briefbote, from a copy of this file: it sets up direct debit there as that Briefbote kept
 it, in its settings and its DocType SEPA Mandate, with two mandates, a change of one of them in its history and an

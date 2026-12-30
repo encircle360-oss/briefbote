@@ -108,7 +108,7 @@ class WorkflowPinsTest(TestCase):
 			"bench --site test_site migrate",
 			"upgrade_receivables.after",
 			"uninstall-app briefbote",
-			"upgrade_receivables.kept",
+			"from briefbote.tests.upgrade_receivables import kept",
 		]
 		positions = [upgrade.index(step) for step in steps]
 		self.assertEqual(positions, sorted(positions))
