@@ -1,7 +1,7 @@
 from dataclasses import replace
 from unittest import TestCase
 
-from briefbote.setup import check
+from briefbote.setup import check, owner
 from briefbote.setup.check import Company, Finding
 
 COMPLETE = Company(
@@ -97,6 +97,23 @@ class CheckTest(TestCase):
 			check.findings(company),
 			[Finding(check.WARNING, check.SMALL_BUSINESS_UNKNOWN, ("29.12.2026", "Steuerbote"))],
 		)
+
+	def test_without_forderungsbote_the_check_says_that_no_invoice_announces_a_direct_debit(self):
+		"""A site with the print app alone prints every invoice; only the debit needs the app that keeps mandates."""
+		self.assertEqual(
+			check.findings(replace(COMPLETE, receivables=owner.ABSENT)),
+			[Finding(check.INFO, check.NO_RECEIVABLES, ())],
+		)
+		for words in ("Forderungsbote", "SEPA direct debit", "transfer"):
+			with self.subTest(words=words):
+				self.assertIn(words, check.NO_RECEIVABLES)
+
+	def test_an_installed_forderungsbote_that_is_too_old_is_an_error_that_says_to_update_it(self):
+		self.assertEqual(
+			check.findings(replace(COMPLETE, receivables=owner.TOO_OLD)),
+			[Finding(check.ERROR, check.RECEIVABLES_TOO_OLD, ())],
+		)
+		self.assertIn("Update Forderungsbote", check.RECEIVABLES_TOO_OLD)
 
 	def test_a_template_without_case_names_steuerbote(self):
 		for text in (check.UNMAPPED_SALES, check.UNMAPPED_PURCHASE):

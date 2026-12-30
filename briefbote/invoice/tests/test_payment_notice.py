@@ -112,12 +112,9 @@ class DirectDebitTest(TestCase):
 		self.assertFalse(payment_notice.asks_transfer([debited(FIRST), debited(SECOND)]))
 		self.assertFalse(payment_notice.asks_transfer([]))
 
-	def test_an_instalment_is_debited_where_its_mode_of_payment_is_the_one_of_the_settings(self):
-		self.assertTrue(payment_notice.is_debited("SEPA-Lastschrift", "SEPA-Lastschrift"))
-		self.assertFalse(payment_notice.is_debited("Überweisung", "SEPA-Lastschrift"))
-		self.assertFalse(payment_notice.is_debited("", "SEPA-Lastschrift"))
-		self.assertFalse(payment_notice.is_debited("", ""))
-		self.assertFalse(payment_notice.is_debited(None, None))
+	def test_which_instalment_is_debited_is_not_decided_here(self):
+		"""Forderungsbote declares the modes of payment collected by direct debit (briefbote/briefbote/receivables.py)."""
+		self.assertFalse(hasattr(payment_notice, "is_debited"))
 
 	def test_the_debit_names_the_due_date_itself(self):
 		"""SEPA Core Direct Debit Scheme Rulebook (EPC016-06), PT-04.02: the pre-notification states amount and due

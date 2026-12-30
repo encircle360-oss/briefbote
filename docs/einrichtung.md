@@ -21,10 +21,8 @@ Je Unternehmen gibt es einen Satz Einstellungen (DocType „Business Document Se
 | Sitz, Registergericht, Registernummer, Geschäftsführer, Vorstand, Vorsitz des Aufsichtsrats | die Angaben nach § 35a GmbHG, § 80 AktG, §§ 37a, 125 HGB, siehe [Geschäftsbrief](geschaeftsbrief.md) |
 | Steuernummer | die Steuernummer vom Finanzamt; die USt-IdNr. kommt aus dem Feld `tax_id` des Unternehmens |
 | Bankkonten | Bankkonten des Unternehmens (DocType Bank Account mit `is_company_account`) für den Fuß und die Zahlungsaufforderung; IBAN aus dem Konto, Name und BIC aus der Bank |
-| Zahlungsweise für SEPA-Lastschrift | die Zahlungsweise (Mode of Payment), die für dieses Unternehmen SEPA-Lastschrift bedeutet; Raten einer Rechnung, deren Zahlungsbedingung sie trägt, kündigt die Rechnung als Lastschrift an, statt um Überweisung zu bitten, siehe [Rechnung](rechnung.md#sepa-lastschrift). Leer: jede Rechnung bittet um Überweisung |
-| Gläubiger-Identifikationsnummer | die SEPA-Gläubiger-Identifikationsnummer des Unternehmens, etwa DE98ZZZ09999999999; die Ankündigung einer Lastschrift nennt sie, und die E-Rechnung trägt sie. Beim Speichern prüfen die Einstellungen Aufbau und Prüfziffern ([Regel](rechnung.md#gläubiger-identifikationsnummer)) und speichern sie ohne Leerzeichen in Großbuchstaben. Leer: Rechnungen mit Lastschrift drucken einen Befund |
 
-Die Einstellungen nehmen nur Bankkonten des eigenen Unternehmens an. Steuerfälle und den Status als Kleinunternehmer halten sie nicht: Beides kommt aus Steuerbote, siehe [Steuerfälle aus Steuerbote](#steuerfälle-aus-steuerbote).
+Die Einstellungen nehmen nur Bankkonten des eigenen Unternehmens an. Steuerfälle und den Status als Kleinunternehmer halten sie nicht: Beides kommt aus Steuerbote, siehe [Steuerfälle aus Steuerbote](#steuerfälle-aus-steuerbote). Auch SEPA-Lastschrift halten sie nicht: Mandate, Gläubiger-Identifikationsnummer und die Zahlungsweisen, die per Lastschrift eingezogen werden, führt Forderungsbote, siehe [SEPA-Lastschrift](#sepa-lastschrift).
 
 ### Gestaltung im Erscheinungsbild
 
@@ -36,39 +34,29 @@ ERPNext kennt den „Briefkopf“ (Letter Head): freies HTML für Kopf und Fuß.
 
 ### SEPA-Lastschrift
 
-Damit eine Rechnung die Lastschrift ankündigt, statt um Überweisung zu bitten ([Rechnung](rechnung.md#sepa-lastschrift)):
+SEPA-Lastschrift richtet [Forderungsbote](https://github.com/encircle360-oss/forderungsbote) ein, die App der Familie für die Forderung nach der Rechnung; Briefbote liest von ihr, was eine Rechnung über die Lastschrift druckt ([Rechnung](rechnung.md#sepa-lastschrift)). In Forderungsbote:
 
-1. **Zahlungsweise:** eine Zahlungsweise (Mode of Payment) für die Lastschrift anlegen, etwa „SEPA-Lastschrift“, Typ „Bank“.
-2. **Zahlungsbedingung:** eine Zahlungsbedingung (Payment Term) mit dieser Zahlungsweise, etwa 100 % 14 Tage nach Rechnungsdatum; für Raten je Rate eine.
-3. **Zahlungsbedingungsvorlage:** eine Vorlage (Payment Terms Template) mit diesen Bedingungen, beim Kunden als Zahlungsbedingungen (`payment_terms`) eingetragen oder in der Rechnung gewählt. ERPNext übernimmt die Zahlungsweise in jede Zeile des Zahlungsplans.
-4. **Einstellungen Geschäftspost:** dieselbe Zahlungsweise unter „Zahlungsweise für SEPA-Lastschrift“ wählen und die Gläubiger-Identifikationsnummer des Unternehmens eintragen; die Deutsche Bundesbank vergibt sie.
-5. **Bankkonto des Kunden:** für den Kunden ein Bankkonto (Bank Account) anlegen, mit Bank, IBAN, „Party Type“ Customer und dem Kunden als „Party“. Die Rechnung druckt die IBAN maskiert, die E-Rechnung trägt sie ungekürzt.
-6. **SEPA-Mandat:** im Arbeitsbereich „Geschäftspost“ unter „SEPA-Mandate“ je Kunde das Mandat anlegen, das er dem Unternehmen erteilt hat: Unternehmen, Kunde, Mandatsreferenz (höchstens 35 Zeichen, im Unternehmen eindeutig, [Regel](rechnung.md#mandatsreferenz)), Art der Lastschrift (SEPA-Basislastschrift oder SEPA-Firmenlastschrift), Datum der Unterschrift und das Bankkonto aus Schritt 5; das Formular bietet nur Konten dieses Kunden an. Ein Kunde kann einem Unternehmen mehrere aktive Mandate erteilen, etwa je Vertrag oder je Konto, auch ein Basis- und ein Firmenlastschriftmandat nebeneinander. Hat er mehrere, markiert „Standard“ das, welches eine Rechnung ohne eigene Wahl bekommt; unter den aktiven Mandaten eines Kunden für ein Unternehmen ist höchstens eines Standard, ein zweites lehnt das Formular ab, bis das erste die Markierung verliert. Ein abgelöstes Mandat wird mit „Deaktiviert“ abgeschaltet.
-7. **Mandat der Rechnung:** Die Ausgangsrechnung hat bei den Zahlungsbedingungen das Feld „SEPA-Mandat“ (`sepa_mandate`). Es bietet nur die aktiven Mandate ihres Kunden für ihr Unternehmen an. Beim Speichern eines Entwurfs, dessen Zahlungsplan eine Rate per SEPA-Lastschrift hat, füllt Briefbote ein leeres Feld: mit dem einzigen aktiven Mandat des Kunden für das Unternehmen, von mehreren mit dem Standardmandat, ohne Standard bleibt es leer und wird von Hand gewählt. Ein gewähltes Mandat muss aktiv sein und zu Unternehmen und Kunde der Rechnung gehören, sonst lehnt das Speichern ab.
+1. **Zahlungsweise:** eine Zahlungsweise (Mode of Payment) für die Lastschrift, etwa „SEPA-Lastschrift“, Typ „Bank“, mit der Markierung „Einzug per SEPA-Lastschrift“ (`sepa_direct_debit`). Diese Markierung ist die eine Angabe, die jede App liest.
+2. **Zahlungsbedingung und Vorlage:** eine Zahlungsbedingung (Payment Term) mit dieser Zahlungsweise und eine Zahlungsbedingungsvorlage (Payment Terms Template) mit ihr, beim Kunden eingetragen oder in der Rechnung gewählt. ERPNext übernimmt die Zahlungsweise in jede Zeile des Zahlungsplans.
+3. **Gläubiger-Identifikationsnummer:** im Unternehmen (Company) im Feld „Gläubiger-Identifikationsnummer“ (`sepa_creditor_identifier`); Forderungsbote prüft Aufbau und Prüfziffern.
+4. **Bankkonto und SEPA-Mandat des Kunden:** ein Bankkonto des Kunden mit IBAN und je Kunde das Mandat, das er dem Unternehmen erteilt hat (DocType „SEPA Mandate“), auch mehrere mit einem Standard.
+5. **Mandat der Rechnung:** Das Feld „SEPA-Mandat“ (`sepa_mandate`) der Ausgangsrechnung nennt das Mandat, unter dem sie eingezogen wird; ein Entwurf ohne eigene Wahl bekommt beim Speichern das einzige oder das Standardmandat des Kunden. Mit eu_einvoice schreibt Forderungsbote die Lastschrift in die E-Rechnung einer Rechnung, die ganz per Lastschrift eingezogen wird.
 
-Damit nennt die Ankündigung Art, Mandat, Gläubiger-Identifikationsnummer und Konto, siehe [Rechnung](rechnung.md#sepa-lastschrift); fehlt die Nummer oder nennt die Rechnung kein Mandat, druckt sie einen Befund.
+Wie Forderungsbote das im Einzelnen tut, steht in seiner Dokumentation. Briefbote fragt beim Drucken Forderungsbote, ob die Zahlungsweise einer Rate per Lastschrift eingezogen wird (`forderungsbote.api.is_sepa_direct_debit`), und liest die Gläubiger-Identifikationsnummer des Unternehmens und das Mandat der Rechnung mit ihrem Namen aus Feld und DocType von Forderungsbote, so wie es Kunde, Anschrift und Bankkonto liest: Dieselbe Rechnung druckt für jeden gleich, der sie druckt, auch für einen Kunden im Portal. Fehlt die Nummer oder nennt die Rechnung kein Mandat, druckt sie die Ankündigung ohne diese Angaben mit einem Befund.
 
-Eine Kopie der Rechnung behält ihr Mandat: eine Berichtigung (Amend), ein Duplikat und die Rechnungen, die eine wiederkehrende Rechnung (Auto Repeat) aus ihrer Vorlage erzeugt; das Feld wird mitkopiert. Beim Speichern der Kopie gilt die Prüfung oben, ein inzwischen deaktiviertes Mandat lehnt sie also ab. Nach dem Buchen ist das Feld fest; eine gebuchte Rechnung druckt ihr Mandat auch, wenn es später deaktiviert wird.
+**Ohne Forderungsbote** wird keine Zahlungsweise per Lastschrift eingezogen: Jede Rechnung bittet um Überweisung und kündigt keine Lastschrift an, und die [Prüfung](#prüfen-was-fehlt) sagt das als Hinweis. Rechnungen, Angebote und alle anderen Belege drucken ohne Forderungsbote wie sonst.
 
-Rechnungen, die vor dem Feld angelegt wurden: Ein Entwurf bekommt sein Mandat beim nächsten Speichern wie oben. Eine schon gebuchte Rechnung hat keines und druckt die Ankündigung ohne Mandat mit dem Befund, dass sie kein SEPA-Mandat nennt. Mit eu_einvoice trägt die E-Rechnung einer Rechnung, die ganz per Lastschrift eingezogen wird, die Lastschrift ([E-Rechnung](rechnung.md#sepa-lastschrift-in-der-e-rechnung)).
+#### Von einer früheren Version
 
-SEPA-Mandate lesen und pflegen Accounts User, Accounts Manager und System Manager, wie die Bankkonten in ERPNext. Ein Mandat gehört zu seinem Unternehmen: Wer über Benutzerberechtigungen (User Permission auf Company) auf einzelne Unternehmen beschränkt ist, sieht nur deren Mandate. Über die REST-API geht ein Mandat wie jedes Dokument:
+Bis Version 0.4.1 führte Briefbote die SEPA-Mandate, das Feld „SEPA-Mandat“ der Rechnung, die Gläubiger-Identifikationsnummer und die Zahlungsweise für SEPA-Lastschrift selbst. Die Aktualisierung gibt sie in der Reihenfolge ab, die Forderungsbote vorschreibt. **Empfohlen ist, Forderungsbote zu installieren, bevor Briefbote aktualisiert wird**: Dann übernimmt Forderungsbote bei seiner Installation die Einstellungen, und die Aktualisierung von Briefbote übergibt DocType und Feld, ohne dass es eine Zeit ohne Lastschrift gibt.
 
-```bash
-curl -X POST https://<site>/api/resource/SEPA%20Mandate \
-  -H "Authorization: token <api-key>:<api-secret>" -H "Content-Type: application/json" \
-  -d '{
-    "company": "Beispiel GmbH",
-    "customer": "Kunde Muster AG",
-    "mandate_reference": "MDT-2026-0001",
-    "scheme": "SEPA Core Direct Debit",
-    "date_of_signature": "2026-11-02",
-    "bank_account": "Konto Kunde Muster AG - Kundenbank Beispiel",
-    "is_default": 1
-  }'
-```
+- **Mit Forderungsbote:** Vor dem Abgleich der Dateien (`bench migrate`) bekommen der DocType SEPA Mandate und das Feld der Rechnung das Modul von Forderungsbote; die Mandate, ihre Versionen und die Verweise der Rechnungen bleiben, wie sie sind. Die Gläubiger-Identifikationsnummer jedes Unternehmens geht in das Feld des Unternehmens, wo es dort keine hat; hat es dort schon eine andere, bleibt diese, und die Aktualisierung nennt beide. Die Zahlungsweise für SEPA-Lastschrift bekommt die Markierung „Einzug per SEPA-Lastschrift“. Danach liefert Briefbote weder DocType noch Feld noch Hooks aus. Das gilt gleich, ob Forderungsbote vor oder nach Briefbote auf die Site kam. Ist das installierte Forderungsbote zu alt (es beschreibt die Schnittstelle 1 nicht), bricht die Aktualisierung ab und sagt, dass zuerst Forderungsbote zu aktualisieren ist.
+- **Ohne Forderungsbote, mit Mandaten oder Lastschrift-Einstellungen:** Die Aktualisierung bricht ab und sagt, was zu tun ist: Forderungsbote installieren (`bench --site <site> install-app forderungsbote`), das die Mandate und Einstellungen übernimmt, dann `bench migrate` erneut. Die Daten bleiben dabei unverändert. Frappe kennt für diese Zeit aber keinen Wartungsmodus: Der neue Code von Briefbote läuft schon, und bis Forderungsbote installiert ist, bitten Rechnungen um Überweisung statt die Lastschrift anzukündigen.
+- **Ohne Forderungsbote und ohne beides:** Das Feld „SEPA-Mandat“ der Rechnung entfällt; Spalte und leere Tabelle bleiben in der Datenbank, und ein später installiertes Forderungsbote findet sie.
 
-Die Werte von `scheme` sind „SEPA Core Direct Debit“ (SEPA-Basislastschrift) und „SEPA B2B Direct Debit“ (SEPA-Firmenlastschrift); eine Lastschriftdatei braucht sie als CORE und B2B.
+**Eine Markierung für die ganze Site.** Die Zahlungsweise für SEPA-Lastschrift war eine Einstellung je Unternehmen; die Markierung an der Zahlungsweise gilt für alle Unternehmen der Site. Nutzt ein Unternehmen dieselbe Zahlungsweise in seinen Zahlungsbedingungen, ohne sie als seine Lastschrift genannt zu haben, kündigen seine Rechnungen von da an eine Lastschrift an. Die Aktualisierung nennt jedes solche Unternehmen in ihrer Ausgabe und im Fehlerprotokoll (Error Log, Titel „Briefbote: SEPA direct debit handed over to Forderungsbote“). Soll es nicht per Lastschrift einziehen, bekommt es eine eigene Zahlungsweise ohne die Markierung in seinen Zahlungsbedingungen.
+
+Frappe behält die Spalten der entfallenen Felder der Einstellungen Geschäftspost in der Datenbank; Forderungsbote liest sie bei seiner Installation mit ihrem Namen. Weder `bench trim-tables` noch `bench trim-database` darf laufen, bevor Forderungsbote installiert ist und übernommen hat: Beide entfernen Spalten und Tabellen entfallener Felder und DocTypes und damit, was Forderungsbote noch übernehmen soll.
 
 ## Einrichtung ohne Oberfläche
 
@@ -108,7 +96,7 @@ Ob ein Unternehmen Kleinunternehmer ist (§ 19 UStG), fragt Briefbote beim Druck
 
 ### Prüfen, was fehlt
 
-`check` sagt, was einem Unternehmen für seine Ausdrucke fehlt: Einstellungen, Anschrift, USt-IdNr. oder Steuernummer (Fehler), Sitz, Registergericht und -nummer, Geschäftsführung, Bankkonto, Angaben, die in einem Block des Fußes mehr als vier Zeilen brauchen, Verkaufsvorlagen ohne Steuerfall in Steuerbote oder, ohne Steuerbote, dass die Einordnung fehlt, der Basiszinssatz des laufenden Halbjahrs und ein eingeschalteter Abruf des Basiszinssatzes, der seit einer Woche nicht gelungen ist (Warnung), Logo, Einkaufsvorlagen ohne Steuerfall (Hinweis). Eine leere Liste heißt: nichts fehlt.
+`check` sagt, was einem Unternehmen für seine Ausdrucke fehlt: Einstellungen, Anschrift, USt-IdNr. oder Steuernummer (Fehler), Sitz, Registergericht und -nummer, Geschäftsführung, Bankkonto, Angaben, die in einem Block des Fußes mehr als vier Zeilen brauchen, Verkaufsvorlagen ohne Steuerfall in Steuerbote oder, ohne Steuerbote, dass die Einordnung fehlt, der Basiszinssatz des laufenden Halbjahrs und ein eingeschalteter Abruf des Basiszinssatzes, der seit einer Woche nicht gelungen ist (Warnung), Logo, Einkaufsvorlagen ohne Steuerfall und, ohne Forderungsbote, dass keine Rechnung eine SEPA-Lastschrift ankündigt (Hinweis). Eine leere Liste heißt: nichts fehlt.
 
 Im Formular der Einstellungen Geschäftspost führt die Schaltfläche „Einstellungen prüfen“ dieselbe Prüfung aus und zeigt ihre Befunde in einem Dialog.
 
@@ -149,7 +137,7 @@ Der PDF-Generator ist der der Druckeinstellungen von Frappe; die Formate von Bri
 - **Steuerfall:** die Felder `steuerbote_vat_category` und `steuerbote_tax_notice` der Vorlage für Verkaufssteuern (`taxes_and_charges`), die Steuerbote setzt; **Kleinunternehmer** am Tag der Rechnung: `steuerbote.steuerbote.tax_cases.is_small_business`, zur Laufzeit aufgerufen, wo Steuerbote installiert ist.
 - **Grund einer Steuerbefreiung:** das Feld `tax_exemption_reason`, das erpnext_germany aus der Vorlage für Verkaufssteuern in die Ausgangsrechnung holt.
 - **Verbraucher:** Kunde mit `customer_type` „Individual“.
-- **SEPA-Lastschrift:** `mode_of_payment` jeder Zeile des Zahlungsplans (`payment_schedule`), verglichen mit der Zahlungsweise für SEPA-Lastschrift der Einstellungen, siehe [Rechnung](rechnung.md#sepa-lastschrift).
+- **SEPA-Lastschrift:** `mode_of_payment` jeder Zeile des Zahlungsplans (`payment_schedule`), mit `forderungsbote.api.is_sepa_direct_debit` gefragt, das Mandat aus `sepa_mandate` und die Gläubiger-Identifikationsnummer aus `sepa_creditor_identifier` des Unternehmens, alle von Forderungsbote, siehe [Rechnung](rechnung.md#sepa-lastschrift).
 
 ## Mahnungen
 

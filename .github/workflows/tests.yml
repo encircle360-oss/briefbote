@@ -91,25 +91,30 @@ jobs:
 
       - name: Install the app on a test site
         working-directory: /home/runner/frappe-bench
-        # erpnext_germany brings the Business Letter, which the print format Geschäftsbrief prints; eu_einvoice writes
-        # the e-invoice into which Briefbote writes a SEPA direct debit. The bench gets both at the release tags the
-        # image of a site ships, checked against the commits of the tags; the site installs them only after every
-        # check of the site without them. drafthorse, the library of eu_einvoice, is in the bench from here on. Steuerbote
-        # classifies the tax templates; the bench gets it at the commit whose fields the proof of the tax cases reads.
+        # erpnext_germany brings the Business Letter, which the print format Geschäftsbrief prints. The bench gets it at
+        # the release tag the image of a site ships, checked against the commit of the tag; the site installs it only
+        # after every check of the site without it. Steuerbote classifies the tax templates; the bench gets it at the
+        # commit whose fields the proof of the tax cases reads. Forderungsbote keeps SEPA mandates, creditor
+        # identifiers and the modes of payment collected by direct debit; the bench gets it at a commit of its main
+        # branch whose interfaces Briefbote reads.
         env:
           CI: 'Yes'
           ERPNEXT_GERMANY_TAG: v16.7.0
           ERPNEXT_GERMANY_COMMIT: cab04effdba0b766638956a6c2d938bbee8d11b4
-          EU_EINVOICE_TAG: v16.5.0
-          EU_EINVOICE_COMMIT: aca0087695ba06f8a5f4dc3318e6fd161149bded
           STEUERBOTE_BRANCH: main
           STEUERBOTE_COMMIT: 401742fc05c81ce8915d3cdff7a8811d2b6137de
+          FORDERUNGSBOTE_BRANCH: main
+          FORDERUNGSBOTE_COMMIT: a9fabef4bfbbc4f2899c6cec721d9715ac7711ef
         run: |
           bench get-app erpnext --branch version-16
           bench get-app erpnext_germany https://github.com/alyf-de/erpnext_germany --branch "$ERPNEXT_GERMANY_TAG"
           test "$(git -C apps/erpnext_germany rev-parse HEAD)" = "$ERPNEXT_GERMANY_COMMIT"
-          bench get-app eu_einvoice https://github.com/alyf-de/eu_einvoice --branch "$EU_EINVOICE_TAG"
-          test "$(git -C apps/eu_einvoice rev-parse HEAD)" = "$EU_EINVOICE_COMMIT"
+          if ! bench get-app forderungsbote https://github.com/encircle360-oss/forderungsbote --branch "$FORDERUNGSBOTE_BRANCH" \
+            || ! git -C apps/forderungsbote fetch --quiet --depth 1 https://github.com/encircle360-oss/forderungsbote "$FORDERUNGSBOTE_COMMIT" \
+            || ! git -C apps/forderungsbote checkout --quiet "$FORDERUNGSBOTE_COMMIT"; then
+            echo "::error::Forderungsbote $FORDERUNGSBOTE_COMMIT of branch $FORDERUNGSBOTE_BRANCH cannot be fetched; pin FORDERUNGSBOTE_BRANCH and FORDERUNGSBOTE_COMMIT in .github/workflows/tests.yml to a branch or tag and a commit that exist."
+            exit 1
+          fi
           if ! bench get-app steuerbote https://github.com/encircle360-oss/steuerbote --branch "$STEUERBOTE_BRANCH" \
             || ! git -C apps/steuerbote fetch --quiet --depth 1 https://github.com/encircle360-oss/steuerbote "$STEUERBOTE_COMMIT" \
             || ! git -C apps/steuerbote checkout --quiet "$STEUERBOTE_COMMIT"; then
@@ -130,6 +135,15 @@ jobs:
           bench --site test_site execute briefbote.tests.optional_parts.check --kwargs "{'expected': False}"
           bench --site test_site migrate
           bench --site test_site execute briefbote.tests.optional_parts.check --kwargs "{'expected': False}"
+
+      - name: Check the site without Forderungsbote, then install it
+        working-directory: /home/runner/frappe-bench
+        # briefbote/tests/without_forderungsbote.py: with the print app alone the site holds nothing of SEPA direct
+        # debit, every invoice asks for a transfer, the print format Rechnung prints and the check of the settings
+        # names Forderungsbote. Every step below runs with Forderungsbote, as a site of the family has it.
+        run: |
+          bench --site test_site execute briefbote.tests.without_forderungsbote.check
+          bench --site test_site install-app forderungsbote
 
       - name: Run the Frappe tests
         working-directory: /home/runner/frappe-bench
@@ -325,13 +339,129 @@ jobs:
           path: ${{ runner.temp }}/browser-results
           if-no-files-found: ignore
 
-      - name: Install eu_einvoice and prove the e-invoice of a debited invoice
-        if: ${{ !cancelled() }}
-        timeout-minutes: 10
-        # briefbote/tests/test_einvoice_debit.py: eu_einvoice generates the XML of an invoice collected by SEPA direct
-        # debit with the hook of Briefbote in its place; the XML carries code 59, mandate reference, creditor
-        # identifier and the debited account and passes the EN 16931 rules eu_einvoice validates with.
+  upgrade:
+    name: Upgrade with Forderungsbote (${{ matrix.order }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # briefbote-first: Forderungsbote comes onto a site of the earlier Briefbote, which then is upgraded.
+        # forderungsbote-first: the earlier Briefbote comes onto a site with Forderungsbote, which then is upgraded.
+        # briefbote-alone: the earlier Briefbote alone is upgraded; the migration stops until Forderungsbote is there.
+        order: [briefbote-first, forderungsbote-first, briefbote-alone]
+
+    services:
+      redis-cache:
+        image: redis:alpine
+        ports:
+          - 13000:6379
+      redis-queue:
+        image: redis:alpine
+        ports:
+          - 11000:6379
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install MariaDB client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-client
+
+      - name: Set up a bench with Frappe and ERPNext version-16
+        run: |
+          pip install frappe-bench==5.31.1
+          bench init --skip-redis-config-generation --skip-assets --python "$(which python)" --frappe-branch version-16 ~/frappe-bench
+          mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL character_set_server = 'utf8mb4'"
+          mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL collation_server = 'utf8mb4_unicode_ci'"
+
+      - name: Get the earlier Briefbote, Forderungsbote and eu_einvoice
+        working-directory: /home/runner/frappe-bench
+        # The earlier Briefbote is the last commit of its main branch that kept SEPA direct debit itself. eu_einvoice
+        # writes the e-invoice whose payment part is compared before and after the upgrade.
+        env:
+          CI: 'Yes'
+          BRIEFBOTE_BEFORE_COMMIT: 8038c10ee1ca68f852ea9a7350dd40c87ca34308
+          FORDERUNGSBOTE_BRANCH: main
+          FORDERUNGSBOTE_COMMIT: a9fabef4bfbbc4f2899c6cec721d9715ac7711ef
+          EU_EINVOICE_TAG: v16.5.0
+          EU_EINVOICE_COMMIT: aca0087695ba06f8a5f4dc3318e6fd161149bded
+        run: |
+          bench get-app erpnext --branch version-16
+          bench get-app eu_einvoice https://github.com/alyf-de/eu_einvoice --branch "$EU_EINVOICE_TAG"
+          test "$(git -C apps/eu_einvoice rev-parse HEAD)" = "$EU_EINVOICE_COMMIT"
+          bench get-app forderungsbote https://github.com/encircle360-oss/forderungsbote --branch "$FORDERUNGSBOTE_BRANCH"
+          git -C apps/forderungsbote fetch --quiet --depth 1 https://github.com/encircle360-oss/forderungsbote "$FORDERUNGSBOTE_COMMIT"
+          git -C apps/forderungsbote checkout --quiet "$FORDERUNGSBOTE_COMMIT"
+          bench get-app briefbote "$GITHUB_WORKSPACE"
+          echo "BRIEFBOTE_NEW_COMMIT=$(git -C apps/briefbote rev-parse HEAD)" >> "$GITHUB_ENV"
+          git -C apps/briefbote fetch --quiet --depth 1 https://github.com/encircle360-oss/briefbote "$BRIEFBOTE_BEFORE_COMMIT"
+          git -C apps/briefbote checkout --quiet "$BRIEFBOTE_BEFORE_COMMIT"
+          bench setup requirements --dev
+          bench new-site --db-root-password root --admin-password admin test_site
+          bench --site test_site install-app erpnext
+          bench --site test_site install-app eu_einvoice
+
+      - name: Set up SEPA direct debit with the earlier Briefbote
+        working-directory: /home/runner/frappe-bench
+        # briefbote/tests/upgrade_receivables.py, copied into the earlier Briefbote, which lacks it: two mandates, one
+        # changed once, an invoice that names one, the settings of direct debit, and what printout and e-invoice say.
+        env:
+          ORDER: ${{ matrix.order }}
+        run: |
+          if [ "$ORDER" = forderungsbote-first ]; then bench --site test_site install-app forderungsbote; fi
+          bench --site test_site install-app briefbote
+          cp "$GITHUB_WORKSPACE/briefbote/tests/upgrade_receivables.py" apps/briefbote/briefbote/tests/
+          bench --site test_site execute briefbote.tests.upgrade_receivables.before --kwargs "{'directory': '$RUNNER_TEMP/upgrade'}"
+          if [ "$ORDER" = briefbote-first ]; then bench --site test_site install-app forderungsbote; fi
+
+      - name: Upgrade Briefbote
+        working-directory: /home/runner/frappe-bench
+        # Alone, the earlier Briefbote holds mandates no app would keep: the migration stops and says what to do, the
+        # data stay as they are; installing Forderungsbote first lets it pass.
+        env:
+          ORDER: ${{ matrix.order }}
+        run: |
+          rm apps/briefbote/briefbote/tests/upgrade_receivables.py
+          git -C apps/briefbote checkout --quiet "$BRIEFBOTE_NEW_COMMIT"
+          if [ "$ORDER" = briefbote-alone ]; then
+            if bench --site test_site migrate > "$RUNNER_TEMP/refused.log" 2>&1; then
+              cat "$RUNNER_TEMP/refused.log"
+              echo "::error::The migration of Briefbote alone passed although the site holds SEPA mandates."
+              exit 1
+            fi
+            grep --quiet "install-app forderungsbote" "$RUNNER_TEMP/refused.log"
+            bench --site test_site install-app forderungsbote
+          fi
+          bench --site test_site migrate
+
+      - name: Check the upgraded site against the earlier one
         working-directory: /home/runner/frappe-bench
         run: |
-          bench --site test_site install-app eu_einvoice
-          bench --site test_site run-tests --module briefbote.tests.test_einvoice_debit
+          bench --site test_site execute briefbote.tests.upgrade_receivables.after --kwargs "{'directory': '$RUNNER_TEMP/upgrade'}"
+
+      - name: Uninstall Briefbote and check that the mandates stay
+        # bench execute runs only modules of installed apps; once Briefbote has left the site, Python runs the check
+        # against the site directly.
+        working-directory: /home/runner/frappe-bench/sites
+        run: |
+          bench --site test_site uninstall-app briefbote --yes --no-backup
+          ../env/bin/python -c "import sys, frappe; frappe.init(site='test_site', sites_path='.'); frappe.connect(); from briefbote.tests.upgrade_receivables import kept; kept(sys.argv[1])" "$RUNNER_TEMP/upgrade"

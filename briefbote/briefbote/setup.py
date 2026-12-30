@@ -9,7 +9,7 @@ from frappe.contacts.doctype.address.address import get_default_address
 from frappe.translate import print_language
 from frappe.utils import cint, formatdate, getdate, nowdate
 
-from briefbote.briefbote import base_rates, printing, tax_cases
+from briefbote.briefbote import base_rates, printing, receivables, tax_cases
 from briefbote.dunning import bundesbank, interest
 from briefbote.layout import letter
 from briefbote.setup import check as checks
@@ -79,6 +79,7 @@ def _company(company: str) -> checks.Company:
 		small_business_unknown=_small_business_unknown(company),
 		unmapped_sales=_unclassified(tax_cases.SALES_TEMPLATE, company),
 		unmapped_purchase=_unclassified(tax_cases.PURCHASE_TEMPLATE, company),
+		receivables=receivables.state(),
 	)
 
 

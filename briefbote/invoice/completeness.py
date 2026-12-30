@@ -39,10 +39,7 @@ NO_BANK = "No bank account is chosen in the Einstellungen Geschäftspost, so the
 # Neither is a particular of § 14 Abs. 4 UStG nor asked for by the pre-notification of the SEPA Core Direct Debit
 # Scheme Rulebook (PT-04.02), which asks for amount and due date; but the customer recognises a debit by mandate
 # reference and creditor identifier on the statement of the account, and they are customary on the announcement.
-NO_CREDITOR_IDENTIFIER = (
-	"No SEPA creditor identifier is set in the Einstellungen Geschäftspost, so the announcement of the SEPA direct "
-	"debit cannot name it."
-)
+NO_CREDITOR_IDENTIFIER = "No SEPA creditor identifier is set on the company, so the announcement of the SEPA direct debit cannot name it."
 # The customer may have given the company none or several mandates; the invoice names the one it is collected under.
 NO_MANDATE = (
 	"The invoice names no SEPA mandate, so the announcement of the SEPA direct debit cannot name a mandate reference; "

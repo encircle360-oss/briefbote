@@ -1,6 +1,7 @@
-"""SEPA mandates of the customer of the documents of the proof, for the tests of the site. Every name, account and
-reference is invented: the creditor identifier is the example of the Deutsche Bundesbank, the IBAN an example IBAN of
-German banking literature, both with valid check digits."""
+"""SEPA direct debit of the documents of the proof as Forderungsbote keeps it, for the tests of the site: the mark
+Collected by SEPA Direct Debit of a mode of payment, the creditor identifier of the company and the mandates of the
+customer. Every name, account and reference is invented: the creditor identifier is the example of the Deutsche
+Bundesbank, the IBAN an example IBAN of German banking literature, both with valid check digits."""
 
 import frappe
 
@@ -14,6 +15,8 @@ CUSTOMER_IBAN = "DE89370400440532013000"
 MASKED_IBAN = "DE89 XXXX XXXX XXXX XX30 00"
 REFERENCE = "MDT-2026-0001"
 DOCTYPE = "SEPA Mandate"
+DIRECT_DEBIT_FIELD = "sepa_direct_debit"
+CREDITOR_FIELD = "sepa_creditor_identifier"
 
 
 def customer_bank_account(customer: str = CUSTOMER, iban: str = CUSTOMER_IBAN) -> str:
@@ -46,11 +49,10 @@ def mandate(
 	company: str = documents.COMPANY,
 	customer: str = CUSTOMER,
 	scheme: str = sepa.CORE,
-	bank_account: str | None = None,
 	disabled: int = 0,
 	is_default: int = 0,
 ):
-	"""A new mandate, not yet saved."""
+	"""A new mandate on the account of the customer, which Forderungsbote requires, not yet saved."""
 	return frappe.get_doc(
 		{
 			"doctype": DOCTYPE,
@@ -59,7 +61,7 @@ def mandate(
 			"mandate_reference": reference,
 			"scheme": scheme,
 			"date_of_signature": "2026-11-02",
-			"bank_account": bank_account,
+			"bank_account": customer_bank_account(customer),
 			"disabled": disabled,
 			"is_default": is_default,
 		}
@@ -69,3 +71,12 @@ def mandate(
 def remove_mandates() -> None:
 	for name in frappe.get_all(DOCTYPE, pluck="name"):
 		frappe.delete_doc(DOCTYPE, name, ignore_permissions=True, force=True)
+
+
+def set_direct_debit(mode_of_payment: str, collected: bool) -> None:
+	frappe.db.set_value("Mode of Payment", mode_of_payment, DIRECT_DEBIT_FIELD, int(collected))
+
+
+def set_creditor_identifier(company: str, identifier: str | None) -> None:
+	frappe.db.set_value("Company", company, CREDITOR_FIELD, identifier)
+	frappe.clear_document_cache("Company", company)
