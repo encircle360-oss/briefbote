@@ -63,6 +63,9 @@ def before(directory: str) -> None:
 	from briefbote.tests import print_documents
 
 	frappe.set_user("Administrator")
+	# A site set up with the wizard has the warehouse types; ERPNext saves a company only with them.
+	if not frappe.db.exists("Warehouse Type", "Transit"):
+		frappe.get_doc({"doctype": "Warehouse Type", "name": "Transit"}).insert(ignore_permissions=True)
 	print_documents.run()
 	frappe.db.commit()
 	found = {"settings": settings(), "printout": printout()}
@@ -84,6 +87,22 @@ def company(name: str) -> dict:
 		"officers": sorted((row.officer_name, row.role) for row in doc.get("officers") or ()),
 		"tax_numbers": [row.number for row in doc.get("tax_registrations") or () if row.kind == "Tax Number"],
 	}
+
+
+def regular_taxpayer(company: str) -> None:
+	"""The company taxed as a regular taxpayer since 2020, recorded the way ERP-Germany documents a fact of taxation
+	(record_tax_regime), so that its invoices know their small-business status as the earlier Briefbote assumed it."""
+	if "erp_germany" not in frappe.get_installed_apps():
+		return
+	frappe.get_attr("erp_germany.identity.record_tax_regime")(
+		company,
+		"2020-01-01",
+		reason="Regelbesteuerung des Beispiels seit 2020",
+		small_business=0,
+		vat_taxation="Agreed Consideration",
+		permanent_extension=0,
+		ignore_permissions=True,
+	)
 
 
 def after(directory: str) -> None:
