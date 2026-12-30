@@ -681,8 +681,24 @@
 		border-top: 0;
 	}
 
-	.bb p.bb-dunning-text {
+	/* The letter text of a Dunning before its table, and its closing after the notes, in the typography of the letter. */
+	.bb .bb-dunning-text {
 		margin: 0 0 19px;
+	}
+
+	.bb .bb-dunning-closing {
+		margin-top: 19px;
+	}
+
+	/* The periods of the interest after the totals, under a heading of their own, and the basis of their rates. */
+	.bb-dunning-periods-title {
+		font-weight: 600;
+		margin: 23px 0 6px;
+		page-break-after: avoid;
+	}
+
+	.bb p.bb-dunning-basis {
+		margin: 6px 0 0;
 	}
 
 	.bb-positions .bb-dunning-invoice {

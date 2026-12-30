@@ -9,8 +9,7 @@ from frappe.contacts.doctype.address.address import get_default_address
 from frappe.translate import print_language
 from frappe.utils import cint, formatdate, getdate, nowdate
 
-from briefbote.briefbote import base_rates, printing, receivables, tax_cases
-from briefbote.dunning import bundesbank, interest
+from briefbote.briefbote import printing, receivables, tax_cases
 from briefbote.layout import letter
 from briefbote.setup import check as checks
 
@@ -80,6 +79,7 @@ def _company(company: str) -> checks.Company:
 		unmapped_sales=_unclassified(tax_cases.SALES_TEMPLATE, company),
 		unmapped_purchase=_unclassified(tax_cases.PURCHASE_TEMPLATE, company),
 		receivables=receivables.state(),
+		**_dunning_types(company),
 	)
 
 
@@ -98,6 +98,29 @@ def _small_business_unknown(company: str) -> tuple[str, ...]:
 	return (formatdate(today), tax_cases.provider_name(function))
 
 
+def _dunning_types(company: str) -> dict:
+	"""The Dunning Types of the company whose letters claim nothing: a level of Forderungsbote without a Dunning
+	Letter Text, and a Dunning Type that is no level (briefbote/dunning/letter.py)."""
+	if not receivables.installed():
+		return {}
+	types = frappe.get_all(
+		"Dunning Type", filters={"company": company}, fields=["name", "dunning_level"], order_by="name"
+	)
+	texts = set(
+		frappe.get_all(
+			"Dunning Letter Text",
+			filters={"parenttype": "Dunning Type", "parent": ("in", [row.name for row in types] or [""])},
+			pluck="parent",
+		)
+	)
+	return {
+		"levels_without_text": tuple(
+			row.name for row in types if row.dunning_level and row.name not in texts
+		),
+		"types_without_level": tuple(row.name for row in types if not row.dunning_level),
+	}
+
+
 @frappe.whitelist()
 def check(company: str) -> list[dict]:
 	"""What the company lacks for its printouts: a list of level and message, in the language of the user."""
@@ -105,28 +128,4 @@ def check(company: str) -> list[dict]:
 	return [
 		{"level": finding.level, "message": _(finding.text).format(*finding.values)}
 		for finding in checks.findings(_company(company))
-	] + _base_rate(company)
-
-
-def _base_rate(company: str) -> list[dict]:
-	"""Warnings where the settings hold no base rate for today or none for the half-year of today, so that dunning
-	letters can check their interest (briefbote/dunning/interest.py), and where the switched-on retrieval from the
-	Bundesbank has stopped succeeding (briefbote/briefbote/base_rates.py)."""
-	if not frappe.db.exists(SETTINGS, company):
-		return []
-	settings = frappe.get_doc(SETTINGS, company)
-	rates = base_rates.stored(settings)
-	today = getdate(nowdate())
-	messages = base_rates.overdue(settings)
-	missing = interest.missing_half_year(rates, today)
-	if missing:
-		newest = max(row.valid_from for row in rates)
-		messages.insert(
-			0,
-			_(interest.MISSING_HALF_YEAR).format(
-				formatdate(missing), formatdate(newest), bundesbank.ANNOUNCEMENT
-			),
-		)
-	elif not interest.covers(rates, today, today):
-		messages.insert(0, _(interest.NO_BASE_RATE_TODAY).format(formatdate(today)))
-	return [{"level": checks.WARNING, "message": message} for message in messages]
+	]

@@ -66,8 +66,7 @@ jinja = {
 # (briefbote/briefbote/optional): they follow the DocTypes of the site after installing and migrating, when another
 # app is installed and before one is uninstalled.
 after_install = "briefbote.briefbote.optional.sync"
-# Every migrate gives each table of base rates the shipped rates it lacks (briefbote/briefbote/base_rates.py).
-after_migrate = ["briefbote.briefbote.optional.sync", "briefbote.briefbote.base_rates.add_published"]
+after_migrate = ["briefbote.briefbote.optional.sync"]
 after_app_install = ["briefbote.briefbote.optional.app_installed"]
 before_app_uninstall = ["briefbote.briefbote.optional.app_uninstalling"]
 
@@ -78,12 +77,18 @@ page_js = {"print": "public/js/print_view.js"}
 # A Sales Invoice whose timesheets hold other hours than its positions in the unit of time bill gets a warning on saving
 # (briefbote/briefbote/annex.py); it is saved nonetheless. So is a Business Letter without a subject
 # (briefbote/briefbote/correspondence.py): DIN 5008 makes a subject usual, not required. The event does nothing on a
-# site without the DocType. The SEPA mandate of an invoice and the debit in its e-invoice are Forderungsbote's.
+# site without the DocType. The SEPA mandate of an invoice and the debit in its e-invoice are Forderungsbote's. On
+# submitting, a Sales Invoice stores whether its printout points a consumer to default after 30 days, which Briefbote
+# answers Forderungsbote (briefbote/briefbote/dunning.py).
 doc_events = {
-	"Sales Invoice": {"validate": ["briefbote.briefbote.annex.warn_on_mismatch"]},
+	"Sales Invoice": {
+		"validate": ["briefbote.briefbote.annex.warn_on_mismatch"],
+		"before_submit": "briefbote.briefbote.dunning.store_consumer_notice",
+	},
 	"Business Letter": {"validate": "briefbote.briefbote.correspondence.warn_without_subject"},
 }
 
-# The base rate from the Deutsche Bundesbank, only for the companies that switched its retrieval on in their
-# Einstellungen Geschäftspost (briefbote/briefbote/base_rates.py).
-scheduler_events = {"daily": ["briefbote.briefbote.base_rates.daily"]}
+# Forderungsbote asks whether an invoice pointed a consumer to default 30 days after due date and receipt (§ 286
+# Abs. 3 Satz 1 BGB); Briefbote knows it from the rule the print format Rechnung prints the notice by
+# (briefbote/briefbote/dunning.py).
+forderungsbote_consumer_default_notice = ["briefbote.briefbote.dunning.consumer_default_notice"]

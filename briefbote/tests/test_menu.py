@@ -275,15 +275,36 @@ class OptionalFilesTest(TestCase):
 		self.assertEqual(hooks.after_app_install, ["briefbote.briefbote.optional.app_installed"])
 		self.assertEqual(hooks.before_app_uninstall, ["briefbote.briefbote.optional.app_uninstalling"])
 
-	def test_each_migrate_adds_the_shipped_base_rates_and_the_bundesbank_is_asked_daily(self):
-		"""briefbote/briefbote/base_rates.py: the daily job does nothing for a company that has not switched it on."""
+	def test_briefbote_keeps_no_base_rate_and_asks_the_bundesbank_nothing(self):
+		"""The base rate and its retrieval are Forderungsbote's; Briefbote hands the rates a site entered over after
+		the files are synced, when the series has its current DocType (briefbote/patches/hand_base_rates_to_forderungsbote.py)."""
+		self.assertEqual(hooks.after_migrate, ["briefbote.briefbote.optional.sync"])
+		self.assertFalse(hasattr(hooks, "scheduler_events"))
+		patches = (Path(hooks.__file__).parent / "patches.txt").read_text(encoding="utf-8")
+		_before, after = patches.split("[post_model_sync]")
+		self.assertIn("briefbote.patches.hand_base_rates_to_forderungsbote", after)
+		self.assertNotIn("base_rates.add_published", patches)
+
+	def test_forderungsbote_may_ask_whether_an_invoice_told_a_consumer_of_the_30_days(self):
+		"""Answered from what the invoice stored on submitting, and filled once for invoices submitted before."""
 		self.assertEqual(
-			hooks.after_migrate,
-			["briefbote.briefbote.optional.sync", "briefbote.briefbote.base_rates.add_published"],
+			hooks.forderungsbote_consumer_default_notice,
+			["briefbote.briefbote.dunning.consumer_default_notice"],
 		)
-		self.assertEqual(hooks.scheduler_events, {"daily": ["briefbote.briefbote.base_rates.daily"]})
-		patches = (Path(hooks.__file__).parent / "patches.txt").read_text(encoding="utf-8").split()
-		self.assertIn("briefbote.patches.add_published_base_rates", patches)
+		self.assertEqual(
+			hooks.doc_events["Sales Invoice"]["before_submit"],
+			"briefbote.briefbote.dunning.store_consumer_notice",
+		)
+		patches = (Path(hooks.__file__).parent / "patches.txt").read_text(encoding="utf-8")
+		self.assertIn(
+			"briefbote.patches.store_consumer_notice_of_submitted_invoices",
+			patches.split("[post_model_sync]")[1],
+		)
+		fields = json.loads(
+			(Path(hooks.__file__).parent / "fixtures" / "custom_field.json").read_text(encoding="utf-8")
+		)
+		(field,) = [field for field in fields if field["name"] == "Sales Invoice-briefbote_consumer_notice"]
+		self.assertEqual((field["fieldtype"], field["read_only"], field["no_copy"]), ("Check", 1, 1))
 
 	def test_the_optional_shortcuts_follow_a_block_of_the_workspace(self):
 		after = read_json(OPTIONAL_MENU)["workspace"]["after"]

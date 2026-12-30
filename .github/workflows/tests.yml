@@ -104,7 +104,7 @@ jobs:
           STEUERBOTE_BRANCH: main
           STEUERBOTE_COMMIT: 401742fc05c81ce8915d3cdff7a8811d2b6137de
           FORDERUNGSBOTE_BRANCH: main
-          FORDERUNGSBOTE_COMMIT: a9fabef4bfbbc4f2899c6cec721d9715ac7711ef
+          FORDERUNGSBOTE_COMMIT: 0915e826a1dc6a270b439be244aca97747a5204d
         run: |
           bench get-app erpnext --branch version-16
           bench get-app erpnext_germany https://github.com/alyf-de/erpnext_germany --branch "$ERPNEXT_GERMANY_TAG"
@@ -401,7 +401,7 @@ jobs:
           CI: 'Yes'
           BRIEFBOTE_BEFORE_COMMIT: 8038c10ee1ca68f852ea9a7350dd40c87ca34308
           FORDERUNGSBOTE_BRANCH: main
-          FORDERUNGSBOTE_COMMIT: a9fabef4bfbbc4f2899c6cec721d9715ac7711ef
+          FORDERUNGSBOTE_COMMIT: 0915e826a1dc6a270b439be244aca97747a5204d
           EU_EINVOICE_TAG: v16.5.0
           EU_EINVOICE_COMMIT: aca0087695ba06f8a5f4dc3318e6fd161149bded
         run: |
@@ -448,7 +448,7 @@ jobs:
               echo "::error::The migration of Briefbote alone passed although the site holds SEPA mandates."
               exit 1
             fi
-            grep --quiet "install-app forderungsbote" "$RUNNER_TEMP/refused.log"
+            grep "install-app forderungsbote" "$RUNNER_TEMP/refused.log"
             bench --site test_site install-app forderungsbote
           fi
           bench --site test_site migrate

@@ -348,19 +348,8 @@ def exempt_without_reason(tax_case: document.TaxCase, reason: str) -> bool:
 def briefbote_invoice(doc) -> dict:
 	"""What the print format Rechnung prints besides the frame of the letter."""
 	config = settings(doc.company)
-	original = (
-		frappe.db.get_value(
-			"Sales Invoice", doc.return_against, ["posting_date", "grand_total"], as_dict=True
-		)
-		if doc.is_return and doc.return_against
-		else None
-	)
-	kind = document.kind_of(
-		bool(doc.is_return),
-		doc.return_against or "",
-		Decimal(str(flt(doc.grand_total))),
-		Decimal(str(flt(original.grand_total))) if original else None,
-	)
+	original = _original(doc)
+	kind = invoice_kind(doc, original)
 	tax_case, reason = tax_case_of(doc)
 	rates = position_rates(doc)
 	label, dates = document.service(
@@ -436,7 +425,7 @@ def briefbote_invoice(doc) -> dict:
 		t(text).format(*values)
 		for text, values in document.notices(kind, tax_case, is_small_business, reason)
 	]
-	if tells_consumer_default(doc, kind):
+	if prints_consumer_default(doc, kind):
 		notices.append(t(document.CONSUMER_DEFAULT))
 	settlement = _settlement(doc, settled) if final else None
 	return {
@@ -901,13 +890,47 @@ def _payment(doc, kind: document.Kind, config, due: str | None = None) -> list[s
 	return lines
 
 
+def _original(doc):
+	"""Day and total of the invoice a return corrects, where it names one."""
+	if not (doc.get("is_return") and doc.get("return_against")):
+		return None
+	return frappe.db.get_value(
+		"Sales Invoice", doc.return_against, ["posting_date", "grand_total"], as_dict=True
+	)
+
+
+def invoice_kind(doc, original=None) -> document.Kind:
+	"""Invoice, cancellation, correction or commercial credit (briefbote/invoice/document.py)."""
+	original = original or _original(doc)
+	return document.kind_of(
+		bool(doc.get("is_return")),
+		doc.get("return_against") or "",
+		Decimal(str(flt(doc.grand_total))),
+		Decimal(str(flt(original.grand_total))) if original else None,
+	)
+
+
 def tells_consumer_default(doc, kind: document.Kind) -> bool:
 	"""Whether a Sales Invoice points its customer to the default of § 286 Abs. 3 BGB (document.tells_default): a
-	customer of type Individual with an instalment to transfer himself. The print format Rechnung prints the notice by
-	this, and the Mahnung counts the 30 days against a consumer by this (briefbote/briefbote/dunning.py), so that the
-	letter never assumes a notice the invoice did not carry."""
-	consumer = frappe.get_cached_value("Customer", doc.customer, "customer_type") == "Individual"
+	consumer (briefbote/briefbote/receivables.py) with an instalment to transfer himself. The print format Rechnung
+	prints the notice by this, and Briefbote answers Forderungsbote by this whether the 30 days count against a
+	consumer (briefbote/briefbote/dunning.py), so that no Dunning assumes a notice the invoice did not carry."""
+	consumer = receivables.consumer(doc.customer)
 	return document.tells_default(kind, consumer, payment_notice.asks_transfer(_instalments(doc)))
+
+
+# Whether the printout of a submitted Sales Invoice carries the notice of § 286 Abs. 3 BGB, stored on submitting
+# (briefbote/briefbote/dunning.py, fixtures/custom_field.json).
+CONSUMER_NOTICE_FIELD = "briefbote_consumer_notice"
+
+
+def prints_consumer_default(doc, kind: document.Kind) -> bool:
+	"""Whether the printout carries the notice: a submitted or cancelled invoice prints what it stored on submitting,
+	which is what Briefbote answers Forderungsbote, so that paper and answer never differ whatever changes later; a
+	draft decides by the rule as it reads today (tells_consumer_default)."""
+	if doc.docstatus:
+		return bool(doc.get(CONSUMER_NOTICE_FIELD))
+	return tells_consumer_default(doc, kind)
 
 
 def purchase_case(doc) -> document.TaxCase:

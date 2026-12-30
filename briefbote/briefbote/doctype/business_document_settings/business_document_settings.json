@@ -43,14 +43,7 @@
   "delivery_note_section",
   "delivery_note_prices",
   "column_break_delivery_note",
-  "delivery_note_signature",
-  "dunning_section",
-  "base_rates",
-  "base_rate_auto_update",
-  "base_rate_last_check",
-  "base_rate_source",
-  "column_break_dunning",
-  "dunning_levels"
+  "delivery_note_signature"
  ],
  "fields": [
   {
@@ -297,58 +290,11 @@
    "fieldname": "delivery_note_signature",
    "fieldtype": "Check",
    "label": "Print a Receipt to Sign"
-  },
-  {
-   "fieldname": "dunning_section",
-   "fieldtype": "Section Break",
-   "label": "Dunning"
-  },
-  {
-   "description": "The base rate of Section 247 BGB as the Bundesbank publishes it for each 1 January and 1 July. Dunning letters check their interest against it.",
-   "fieldname": "base_rates",
-   "fieldtype": "Table",
-   "label": "Base Rates",
-   "options": "Business Document Base Rate"
-  },
-  {
-   "default": "0",
-   "description": "Once a day, one request to the data interface of the Deutsche Bundesbank; nothing of this site is sent. Only rates for half-years after the newest row are added, and only where the data interface agrees with every row of the table; nothing is ever changed or removed. A new rate arrives once the data interface carries its half-year, which can be some days after it applies.",
-   "fieldname": "base_rate_auto_update",
-   "fieldtype": "Check",
-   "label": "Fetch the Base Rate Automatically from the Deutsche Bundesbank"
-  },
-  {
-   "depends_on": "base_rate_auto_update",
-   "fieldname": "base_rate_last_check",
-   "fieldtype": "Datetime",
-   "label": "Last Successful Retrieval",
-   "no_copy": 1,
-   "read_only": 1
-  },
-  {
-   "depends_on": "base_rate_auto_update",
-   "fieldname": "base_rate_source",
-   "fieldtype": "Data",
-   "label": "Source of the Retrieval",
-   "no_copy": 1,
-   "options": "URL",
-   "read_only": 1
-  },
-  {
-   "fieldname": "column_break_dunning",
-   "fieldtype": "Column Break"
-  },
-  {
-   "description": "Title, text and days to pay of a level, where the defaults do not fit. {deadline} in the text stands for the day to pay by.",
-   "fieldname": "dunning_levels",
-   "fieldtype": "Table",
-   "label": "Dunning Levels",
-   "options": "Business Document Dunning Level"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-30 10:00:00.000000",
+ "modified": "2026-12-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Briefbote",
  "name": "Business Document Settings",

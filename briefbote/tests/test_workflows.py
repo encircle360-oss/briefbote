@@ -84,7 +84,7 @@ class WorkflowPinsTest(TestCase):
 
 	def test_forderungsbote_comes_at_a_commit_of_its_main_branch(self):
 		tests = dict(self.workflows())["tests.yml"]
-		self.assertEqual(tests.count("FORDERUNGSBOTE_COMMIT: a9fabef4bfbbc4f2899c6cec721d9715ac7711ef\n"), 2)
+		self.assertEqual(tests.count("FORDERUNGSBOTE_COMMIT: 0915e826a1dc6a270b439be244aca97747a5204d\n"), 2)
 		self.assertEqual(tests.count("FORDERUNGSBOTE_BRANCH: main\n"), 2)
 		self.assertEqual(tests.count('checkout --quiet "$FORDERUNGSBOTE_COMMIT"'), 2)
 
