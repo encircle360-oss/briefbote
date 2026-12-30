@@ -63,7 +63,7 @@ Jede Seite nennt im Fuß „1. Mahnung MZ-2026-0002 · Seite 1 von 2“; der Kop
 | Punkt | Was Briefbote tut | Frage |
 |---|---|---|
 | Verbraucherhinweis | angenommen, wenn „Rechnung“ das Standard-Druckformat ist und die Rechnung mindestens eine Rate ohne SEPA-Lastschrift hat | Genügt das als Nachweis des Hinweises? |
-| Titel | der Titel der Mahnart, in jeder Sprache gleich | Genügt ein Titel je Stufe auch für Mahnungen in anderer Sprache? |
+| Titel | der Titel der Mahnart, in jeder Sprache gleich; ERPNext hält ihn über alle Unternehmen der Site eindeutig, ein zweites Unternehmen braucht also eigene Titel | Genügt ein Titel je Stufe auch für Mahnungen in anderer Sprache und für mehrere Unternehmen? |
 | Beschriftung | „Verzugszinsen (§ 288 BGB)“ und „Pauschale (§ 288 Abs. 5 BGB)“ | Passen die Verweise auch, wenn eine Stufe einen anderen Referenzzinssatz nutzt? |
 
 ## Nachweis
