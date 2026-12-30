@@ -3,7 +3,8 @@
 	bench --site <site> execute briefbote.tests.without_forderungsbote.check
 
 The site holds nothing of SEPA direct debit, invoices print with a request to transfer whatever their mode of payment,
-the print format Rechnung renders, a Dunning prints its open invoices with a finding instead of a claim, and the check
+the print format Rechnung renders, a Dunning with interest or a fee prints its open invoices with a finding instead of a claim, a reminder without them
+asks for payment, and the check
 of the settings says that Forderungsbote is missing. The tests of the site prove the same with Forderungsbote
 installed and its absence simulated (briefbote/tests/test_direct_debit_printing.py, briefbote/tests/test_dunning_printing.py)."""
 
@@ -72,6 +73,20 @@ def problems() -> list[str]:
 		found.append(f"Die Mahnung nennt Forderungsbote nicht: {letter['findings']}")
 	if len(letter["totals"]) != 1 or letter["text"] or letter["bank"]:
 		found.append(f"Die Mahnung fordert ohne Forderungsbote: {letter['totals']}")
+	reminder.update(
+		{
+			"total_interest": 0,
+			"dunning_fee": 0,
+			"grand_total": doc.grand_total,
+			"body_text": "<p>Bitte zahlen Sie.</p>",
+		}
+	)
+	with print_language("de"):
+		plain = dunning.briefbote_dunning(reminder)
+	if plain["findings"] or not plain["text"] or not plain["bank"]:
+		found.append(
+			f"Die Erinnerung ohne Kosten bittet ohne Forderungsbote nicht um Zahlung: {plain['findings']}"
+		)
 	messages = [row["message"] for row in setup.check(documents.COMPANY)]
 	if frappe._(checks.NO_RECEIVABLES) not in messages:
 		found.append(f"Die Prüfung nennt Forderungsbote nicht: {messages}")

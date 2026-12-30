@@ -9,7 +9,8 @@ Forderungsbote stores on it: its payment deadline, the letter text rendered with
 period, computed with Forderungsbote's own function from the German base rate. The cases: a payment reminder; a first
 dunning letter to a business with three invoices in default, the first across the change of the base rate on 1 July,
 with interest and the flat sum; a first dunning letter to a consumer with interest only; a Dunning of a Dunning Type
-that is no level, as ERPNext books it; a second dunning letter over forty invoices whose charges were waived; an
+that is no level, as ERPNext books it; a plain reminder of a Dunning Type that is no level, without interest and fee; a
+second dunning letter over forty invoices whose charges were waived; an
 English letter; a payment reminder of a company without a bank account. A second run changes nothing.
 """
 
@@ -68,6 +69,8 @@ class Level:
 	rate: Decimal = Decimal(0)
 	payment_days: int = 14
 	company: str = COMPANY
+	# The letter texts of which level a Dunning Type without level carries; none by default.
+	words: int = 0
 
 	@property
 	def name(self) -> str:
@@ -82,6 +85,7 @@ LEVELS = {
 	"erpnext": Level("Mahnung mit Zinssatz", 0, rate=Decimal(12)),
 	# ERPNext keeps the title of a Dunning Type unique across companies.
 	"small_reminder": Level("Freundliche Zahlungserinnerung", 1, company=SMALL_COMPANY),
+	"plain": Level("Erinnerung", 0, words=1),
 }
 
 
@@ -216,6 +220,8 @@ def notices() -> list[Notice]:
 			waived=True,
 		),
 		Notice("MZ-2026-0007", "usa", TODAY, "first", ["RE-2026-0205"], language="en"),
+		# A reminder of a Dunning Type that is no level, without interest and fee: it needs no rule and asks for payment.
+		Notice("MZ-2026-0009", "inland", date(2026, 11, 10), "plain", ["RE-2026-0203"]),
 		# A company without a bank account: the letter cannot say where to pay.
 		Notice("MZ-2026-0008", "privat", TODAY, "small_reminder", ["KB-2026-0201"], company=SMALL_COMPANY),
 	]
@@ -252,7 +258,7 @@ def write_level(level: Level) -> None:
 			"flat_sum_basis": "Once per Invoice",
 		}
 	insert("Dunning Type", name=level.name, rate_of_interest=level.rate, **fields)
-	if not level.number:
+	if not (level.number or level.words):
 		return
 	for index, language in enumerate(("de", "en"), start=1):
 		insert(
@@ -264,7 +270,7 @@ def write_level(level: Level) -> None:
 			idx=index,
 			language=language,
 			is_default_language=int(language == "de"),
-			body_text=(SALUTATION[language] + TEXTS[level.number][language]).replace(
+			body_text=(SALUTATION[language] + TEXTS[level.number or level.words][language]).replace(
 				DEADLINE, TEMPLATE_DEADLINE
 			),
 			closing_text=CLOSING[language],
@@ -309,9 +315,9 @@ def periods(outstanding: Decimal, first: date, last: date, spread: Decimal) -> l
 
 def letter_text(level: Level, language: str, deadline: date) -> tuple[str, str]:
 	"""The letter text and closing of the level as ERPNext renders them into the Dunning, with its deadline."""
-	if not level.number:
+	if not (level.number or level.words):
 		return "", ""
-	text = SALUTATION[language] + TEXTS[level.number][language]
+	text = SALUTATION[language] + TEXTS[level.number or level.words][language]
 	return text.replace(DEADLINE, deadline.strftime("%d.%m.%Y")), CLOSING[language]
 
 

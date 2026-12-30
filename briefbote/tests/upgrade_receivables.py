@@ -21,10 +21,10 @@ Dunning Forderungsbote makes on an invoice of its own invented company. kept che
 Only Frappe is imported at the top, so that kept also runs once Briefbote has left the site."""
 
 import html
-import importlib
 import json
 import re
 import sys
+from datetime import date
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -54,9 +54,10 @@ FIELDS = (
 )
 RAM = "{urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100}"
 FILE = "receivables-before.json"
-# A base rate entered by hand for a half-year the series of Forderungsbote does not ship, and the first level of the
-# earlier settings; both invented.
-HAND_RATE = ("2027-07-01", 2.52)
+# A base rate entered by hand for a half-year the series of Forderungsbote can never ship, before the base rate of
+# § 247 BGB existed, and the first level of the earlier settings; both invented.
+HAND_RATE = ("1998-07-01", 2.52)
+LEVEL_TABLE = "Business Document Dunning Level"
 LEVEL_TEXT = "Bitte überweisen Sie den offenen Betrag bis zum {deadline}."
 LEVEL_DAYS = 10
 
@@ -278,7 +279,7 @@ def after(directory: str) -> None:
 		found.append(
 			f"Der Basiszinssatz von Hand fehlt in der Reihe von Forderungsbote: {sorted(rates)[-3:]}"
 		)
-	kept_level = frappe.get_attr("forderungsbote.dunning_levels._print_levels")(COMPANY).get(1)
+	kept_level = leftover_level()
 	if not kept_level or kept_level.text != LEVEL_TEXT or int(kept_level.days_to_pay) != LEVEL_DAYS:
 		found.append(f"Die Mahnstufe für die deutschen Stufen von Forderungsbote fehlt: {kept_level}")
 	found += mahnung_problems()
@@ -307,36 +308,45 @@ def kept(directory: str) -> None:
 	_report(_kept_problems(_saved(directory)), "Die Mandate und der Verweis der Rechnung sind geblieben.")
 
 
+def leftover_level():
+	"""The first level of the earlier settings, read from the table Frappe keeps after its DocType is gone, where
+	Forderungsbote reads it when a company loads its German levels."""
+	table = frappe.qb.DocType(LEVEL_TABLE)
+	rows = (
+		frappe.qb.from_(table)
+		.select(table.level, table.text, table.days_to_pay)
+		.where(table.parent == COMPANY)
+		.where(table.level == 1)
+		.run(as_dict=True)
+	)
+	return rows[0] if rows else None
+
+
 def mahnung_problems() -> list[str]:
-	"""A Dunning that Forderungsbote makes and computes on a real invoice prints its charges, interest periods and
-	deadline. The invoice is of the invented company of Forderungsbote's own tests, which has a chart of accounts; its
-	levels are the German levels of Forderungsbote, loaded as on the list of Dunning Types."""
+	"""A Dunning that Forderungsbote makes and computes on a booked invoice prints its charges, interest periods and
+	deadline. The invoice is Briefbote's own, at fixed past dates (briefbote/tests/dunned_invoice.py); its levels are
+	the German levels of Forderungsbote, loaded as on the list of Dunning Types; only functions of Forderungsbote's
+	page Interfaces are called."""
 	from frappe.translate import print_language
 
 	from briefbote.briefbote import dunning
+	from briefbote.tests import dunned_invoice
 
-	data = importlib.import_module("forderungsbote.tests.data")
-	data.make()
+	invoice = dunned_invoice.make()
 	api = "forderungsbote.api."
 	levels = frappe.get_attr("forderungsbote.dunning_levels.load_german_presets")(
-		data.COMPANY, data.account("Zinserträge")
+		dunned_invoice.COMPANY, dunned_invoice.income_account()
 	)
-	reminder, first = levels[0], levels[1]
-	if not frappe.db.exists("Business Document Settings", data.COMPANY):
-		frappe.get_doc(
-			{
-				"doctype": "Business Document Settings",
-				"company": data.COMPANY,
-				"bank_accounts": [{"bank_account": data.COMPANY_ACCOUNT}],
-			}
-		).insert()
-	invoice = data.invoice(1000, due=-60, submit=True)
-	frappe.get_attr(api + "make_dunning")(
-		invoice.name, [], reminder, posting_date=data.days(-40), submit=True
+	described = {name: frappe.get_attr(api + "dunning_level")(name) for name in levels}
+	reminder = next(name for name, level in described.items() if level["dunning_level"] == 1)
+	first = next(
+		name
+		for name, level in described.items()
+		if level["dunning_level"] == 2 and level["customer_kind"] in ("Business", "All")
 	)
-	name = frappe.get_attr(api + "make_dunning")(
-		invoice.name, [], first, posting_date=data.days(0), submit=True
-	)
+	make = frappe.get_attr(api + "make_dunning")
+	make(invoice, [], reminder, posting_date=date(2026, 7, 1), submit=True)
+	name = make(invoice, [], first, posting_date=date(2026, 8, 3), submit=True)
 	doc = frappe.get_doc("Dunning", name)
 	frappe.db.commit()
 	with print_language("de"):

@@ -124,12 +124,14 @@ class CheckTest(TestCase):
 			check.findings(company),
 			[
 				Finding(check.WARNING, check.LEVEL_WITHOUT_TEXT, ("1. Mahnung - BSP",)),
-				Finding(check.WARNING, check.TYPE_WITHOUT_LEVEL, ("Mahnart - BSP",)),
+				Finding(check.INFO, check.TYPE_WITHOUT_LEVEL, ("Mahnart - BSP",)),
 			],
 		)
 
-	def test_without_forderungsbote_the_check_says_that_dunning_letters_claim_nothing(self):
-		self.assertIn("dunning letters claim nothing", check.NO_RECEIVABLES)
+	def test_without_forderungsbote_the_check_says_that_charged_dunning_letters_print_a_finding(self):
+		self.assertIn(
+			"a dunning letter that carries interest or a fee prints a finding", check.NO_RECEIVABLES
+		)
 
 	def test_a_template_without_case_names_steuerbote(self):
 		for text in (check.UNMAPPED_SALES, check.UNMAPPED_PURCHASE):

@@ -128,6 +128,20 @@ CASES = (
 )
 
 
+# A plain reminder of a Dunning Type that is no level: no charges, so it asks for payment without any finding.
+CASES = (
+	*CASES,
+	Case(
+		"MZ-2026-0009",
+		(1, 1),
+		OPEN,
+		("Erinnerung MZ-2026-0009", "bis zum 24.11.2026", "DE02 1203 0000 0000 2020 51"),
+		(*NO_INVOICE, *NO_CHARGES, PERIODS, "Zahlungsfrist", "fordert nichts"),
+		kept=(OPEN,),
+		**DUNNING,
+	),
+)
+
 # A company without a bank account: a finding instead of the demand.
 CASES = (
 	*CASES,
@@ -188,6 +202,7 @@ LAYOUTS = {
 	"MZ-2026-0006": Layout(aligned=(("Offen", "Offene Rechnungen"),), space_above=(HEAD, 4)),
 	"MZ-2026-0007": Layout(aligned=(("Open", "Open invoices"),), space_above=(HEAD_EN, 4)),
 	"MZ-2026-0008": Layout(aligned=(("Offen", "Offene Rechnungen"),)),
+	"MZ-2026-0009": Layout(aligned=(("Offen", "Offene Rechnungen"),), space_above=(HEAD, 4)),
 }
 
 

@@ -158,6 +158,24 @@ class DunningPrintingTest(IntegrationTestCase):
 		self.assertEqual(self.labels(found), ["Offene Rechnungen"])
 		self.assertEqual((found["text"], found["bank"], found["periods"]), ("", "", []))
 
+	def test_a_plain_reminder_of_a_dunning_type_without_level_asks_for_payment(self):
+		"""It carries neither interest nor a fee, so no rule needs to have computed anything."""
+		found = self.letter("MZ-2026-0009")
+		self.assertEqual(found["title"], "Erinnerung")
+		self.assertEqual(found["findings"], [])
+		self.assertEqual(self.labels(found), ["Offene Rechnungen"])
+		self.assertIn("bis zum 24.11.2026", found["text"])
+		self.assertTrue(found["bank"])
+		self.assertNotIn("Zahlungsfrist", dict(found["info"]))
+
+	def test_without_forderungsbote_a_reminder_without_charges_asks_for_payment(self):
+		with patch("briefbote.briefbote.receivables.installed", return_value=False):
+			found = self.letter("MZ-2026-0001")
+		self.assertEqual(found["findings"], [])
+		self.assertIn("bis zum 24.11.2026", found["text"])
+		self.assertTrue(found["bank"])
+		self.assertNotIn("Zahlungsfrist", dict(found["info"]))
+
 	def test_a_draft_or_cancelled_dunning_asks_for_nothing(self):
 		for docstatus in (0, 2):
 			with self.subTest(docstatus=docstatus):
@@ -204,9 +222,9 @@ class DunningPrintingTest(IntegrationTestCase):
 
 class ConsumerDefaultNoticeTest(IntegrationTestCase):
 	"""Forderungsbote asks through its hook forderungsbote_consumer_default_notice whether an invoice pointed a consumer
-	to default 30 days after due date and receipt; Briefbote answers by the rule the print format Rechnung prints the
-	notice by: a consumer with an instalment to transfer himself, never on an invoice collected entirely by SEPA direct
-	debit, and only where Rechnung is the default print format of the Sales Invoice."""
+	to default 30 days after due date and receipt; Briefbote answers what the invoice stored on submitting, by the rule
+	the print format Rechnung prints the notice by: a consumer with an instalment to transfer himself, never on an
+	invoice collected entirely by SEPA direct debit, and only where Rechnung is the default print format."""
 
 	CONSUMER_INVOICE = "RE-2026-0204"
 	BUSINESS_INVOICE = "RE-2026-0201"
@@ -242,23 +260,29 @@ class ConsumerDefaultNoticeTest(IntegrationTestCase):
 			}
 		).db_insert()
 
+	def told(self, invoice: str) -> bool:
+		"""What the invoice stores on submitting, as Briefbote stores it."""
+		doc = frappe.get_doc("Sales Invoice", invoice)
+		dunning.store_consumer_notice(doc)
+		return bool(doc.get(dunning.NOTICE_FIELD))
+
 	def test_briefbote_answers_the_hook_of_forderungsbote(self):
 		self.assertIn(
 			"briefbote.briefbote.dunning.consumer_default_notice",
 			frappe.get_hooks("forderungsbote_consumer_default_notice"),
 		)
 
-	def test_an_invoice_to_be_transferred_told_its_consumer(self):
+	def test_an_invoice_to_be_transferred_tells_its_consumer(self):
 		self.pay_by(self.CONSUMER_INVOICE, TRANSFER)
-		self.assertTrue(dunning.consumer_default_notice(self.CONSUMER_INVOICE))
+		self.assertTrue(self.told(self.CONSUMER_INVOICE))
 
-	def test_an_invoice_collected_entirely_by_direct_debit_told_its_consumer_nothing(self):
+	def test_an_invoice_collected_entirely_by_direct_debit_tells_its_consumer_nothing(self):
 		self.pay_by(self.CONSUMER_INVOICE, DEBIT)
-		self.assertFalse(dunning.consumer_default_notice(self.CONSUMER_INVOICE))
+		self.assertFalse(self.told(self.CONSUMER_INVOICE))
 
-	def test_an_invoice_to_a_business_told_no_consumer(self):
+	def test_an_invoice_to_a_business_tells_no_consumer(self):
 		self.pay_by(self.BUSINESS_INVOICE, TRANSFER)
-		self.assertFalse(dunning.consumer_default_notice(self.BUSINESS_INVOICE))
+		self.assertFalse(self.told(self.BUSINESS_INVOICE))
 
 	def test_a_customer_forderungsbote_marks_as_consumer_is_one_whatever_its_type(self):
 		self.pay_by(self.BUSINESS_INVOICE, TRANSFER)
@@ -266,13 +290,53 @@ class ConsumerDefaultNoticeTest(IntegrationTestCase):
 		frappe.db.set_value("Customer", customer, "consumer", 1)
 		frappe.clear_document_cache("Customer", customer)
 		self.addCleanup(frappe.clear_document_cache, "Customer", customer)
-		self.assertTrue(dunning.consumer_default_notice(self.BUSINESS_INVOICE))
+		self.assertTrue(self.told(self.BUSINESS_INVOICE))
 
-	def test_without_rechnung_as_the_default_print_format_no_invoice_told_anything(self):
+	def test_a_return_tells_nothing_whatever_its_customer(self):
+		"""The invoice's own kind counts: a correction or cancellation carries no notice."""
+		self.pay_by(self.CONSUMER_INVOICE, TRANSFER)
+		doc = frappe.get_doc("Sales Invoice", self.CONSUMER_INVOICE)
+		doc.is_return = 1
+		doc.return_against = None
+		dunning.store_consumer_notice(doc)
+		self.assertFalse(doc.get(dunning.NOTICE_FIELD))
+
+	def test_without_rechnung_as_the_default_print_format_no_invoice_tells_anything(self):
 		self.pay_by(self.CONSUMER_INVOICE, TRANSFER)
 		self.assertTrue(dunning.printed_by_rechnung())
 		with patch.object(dunning, "printed_by_rechnung", return_value=False):
-			self.assertFalse(dunning.consumer_default_notice(self.CONSUMER_INVOICE))
+			self.assertFalse(self.told(self.CONSUMER_INVOICE))
 
-	def test_an_invoice_that_does_not_exist_told_nothing(self):
+	def test_the_hook_answers_what_the_invoice_stored_not_what_it_would_tell_today(self):
+		self.pay_by(self.CONSUMER_INVOICE, DEBIT)
+		frappe.db.set_value("Sales Invoice", self.CONSUMER_INVOICE, dunning.NOTICE_FIELD, 1)
+		self.assertTrue(dunning.consumer_default_notice(self.CONSUMER_INVOICE))
+		frappe.db.set_value("Sales Invoice", self.CONSUMER_INVOICE, dunning.NOTICE_FIELD, 0)
+		self.pay_by(self.BUSINESS_INVOICE, TRANSFER)
+		self.assertFalse(dunning.consumer_default_notice(self.CONSUMER_INVOICE))
+
+	def test_an_invoice_without_a_stored_answer_or_that_does_not_exist_told_nothing(self):
 		self.assertFalse(dunning.consumer_default_notice("RE-GIBT-ES-NICHT"))
+		self.assertFalse(dunning.consumer_default_notice(""))
+
+	def test_invoices_submitted_before_get_the_answer_of_the_rule_they_were_printed_by(self):
+		"""The patch reads the mode of payment the earlier settings named for direct debit."""
+		from briefbote.patches import store_consumer_notice_of_submitted_invoices as backfill
+
+		frappe.db.set_value("Sales Invoice", self.CONSUMER_INVOICE, dunning.NOTICE_FIELD, 0)
+		self.pay_by(self.CONSUMER_INVOICE, DEBIT)
+		with patch.object(backfill, "_debit_modes", return_value={documents.COMPANY: DEBIT}):
+			backfill.execute()
+		self.assertFalse(frappe.db.get_value("Sales Invoice", self.CONSUMER_INVOICE, dunning.NOTICE_FIELD))
+		with patch.object(backfill, "_debit_modes", return_value={}):
+			backfill.execute()
+		self.assertTrue(frappe.db.get_value("Sales Invoice", self.CONSUMER_INVOICE, dunning.NOTICE_FIELD))
+		self.assertFalse(frappe.db.get_value("Sales Invoice", self.BUSINESS_INVOICE, dunning.NOTICE_FIELD))
+
+	def test_the_rule_of_the_earlier_briefbote_for_the_instalments(self):
+		from briefbote.patches.store_consumer_notice_of_submitted_invoices import told
+
+		self.assertTrue(told([], DEBIT))
+		self.assertTrue(told([DEBIT, TRANSFER], DEBIT))
+		self.assertFalse(told([DEBIT, DEBIT], DEBIT))
+		self.assertTrue(told([DEBIT], None))

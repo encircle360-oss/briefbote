@@ -72,7 +72,9 @@ class SalesTextsTest(TestCase):
 	def test_every_finding_of_a_dunning_letter_reads_in_german(self):
 		german = printout_german()
 		self.assertEqual(sorted(set(letter.FINDINGS) - german.keys()), [])
-		self.assertTrue(german[letter.NO_RECEIVABLES].startswith("Forderungsbote, der Zinsen"))
+		self.assertTrue(
+			german[letter.NO_RECEIVABLES].startswith("Diese Mahnung trägt Zinsen oder eine Gebühr")
+		)
 
 	def test_every_text_of_the_template_of_a_dunning_letter_reads_in_german(self):
 		template = APP / "templates" / "includes" / "briefbote" / "dunning_letter.html"
