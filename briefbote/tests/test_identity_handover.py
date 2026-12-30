@@ -33,13 +33,14 @@ class IdentityHandoverTest(IntegrationTestCase):
 			if column not in columns:
 				kind = "text" if column in ("managing_directors", "executive_board") else "varchar(140)"
 				frappe.db.sql_ddl(f"alter table `{TABLE}` add column `{column}` {kind}")
+		frappe.client_cache.delete_value(f"table_columns::{TABLE}")
 		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the columns stand under the class
 
 	def setUp(self):
 		frappe.db.savepoint(SAVEPOINT)
 		self.addCleanup(frappe.db.rollback, save_point=SAVEPOINT)
 		self.addCleanup(frappe.clear_document_cache, "Company", documents.COMPANY)
-		frappe.db.delete("DefaultValue", {"defkey": ("like", "briefbote_identity_handover::%")})
+		frappe.db.delete("DefaultValue", {"parent": handover.MARKER_PARENT})
 
 	def empty(self, company: str = documents.COMPANY) -> None:
 		"""The company without the identity the hand-over fills."""
@@ -132,13 +133,6 @@ class IdentityHandoverTest(IntegrationTestCase):
 		self.assertTrue(any("check refuses the Steuernummer" in note for note in notes), notes)
 		self.assertFalse(any("12/345/67890" in note or "Musterstadt" in note for note in notes), notes)
 
-	def test_a_company_that_does_not_validate_is_skipped_and_named(self):
-		self.empty()
-		with patch.object(frappe.model.document.Document, "save", side_effect=frappe.ValidationError("nein")):
-			notes = handover.hand_over(documents.COMPANY, self.old(registered_office="Musterstadt"))
-		self.assertEqual(self.particulars()["registered_office"], "")
-		self.assertEqual(notes, [handover.NOT_SAVED.format(documents.COMPANY, "registered office")])
-
 	def test_the_move_runs_as_a_patch_after_the_model_sync(self):
 		from pathlib import Path
 
@@ -222,10 +216,77 @@ class IdentityHandoverTest(IntegrationTestCase):
 		hand_over.assert_called()
 
 	def test_a_company_without_a_tax_regime_for_today_is_named(self):
-		with patch.object(handover.identity, "small_business", return_value=None):
-			self.assertTrue(handover.regime_notes(documents.COMPANY, date(2026, 12, 30)))
-		with patch.object(handover.identity, "small_business", return_value=False):
-			self.assertEqual(handover.regime_notes(documents.COMPANY, date(2026, 12, 30)), [])
+		with (
+			patch.object(handover, "hand_over", return_value=[]),
+			patch.object(handover.identity, "small_business", return_value=None),
+			patch.object(handover, "report") as report,
+		):
+			handover.execute()
+		notes = report.call_args.args[0]
+		self.assertTrue(
+			any(note.startswith(f"{documents.COMPANY}: ERP-Germany knows no tax regime") for note in notes)
+		)
+
+	def test_the_note_on_the_tax_regime_needs_no_earlier_settings(self):
+		"""A site that never had the earlier settings, or whose columns are gone, still hears of every company."""
+		with (
+			patch.object(handover, "old_settings", return_value=[]),
+			patch.object(handover.identity, "small_business", return_value=None),
+			patch.object(handover, "report") as report,
+		):
+			handover.execute()
+		notes = report.call_args.args[0]
+		for company in frappe.get_all("Company", pluck="name"):
+			with self.subTest(company=company):
+				self.assertTrue(
+					any(note.startswith(f"{company}: ERP-Germany knows no tax regime") for note in notes)
+				)
+
+	def test_one_refused_particular_does_not_keep_the_others_back(self):
+		from frappe.model.document import Document
+
+		save = Document.save
+
+		def refusing(doc, *args, **kwargs):
+			if doc.doctype == "Company" and doc.get("registered_office") == "Kaputtstadt":
+				raise frappe.ValidationError("Kaputtstadt ist kein Sitz")
+			return save(doc, *args, **kwargs)
+
+		self.empty()
+		with (
+			patch.object(Document, "save", autospec=True, side_effect=refusing),
+			patch.object(handover.frappe, "log_error") as log,
+		):
+			notes = handover.hand_over(
+				documents.COMPANY,
+				self.old(registered_office="Kaputtstadt", managing_directors="Erika Mustermann"),
+			)
+		found = self.particulars()
+		self.assertEqual(found["registered_office"], "")
+		self.assertEqual([name for name, _role, _day in found["officers"]], ["Erika Mustermann"])
+		self.assertTrue(any("refuses the registered office" in note for note in notes))
+		self.assertFalse(any("Kaputtstadt" in note for note in notes))
+		self.assertIn("Kaputtstadt ist kein Sitz", log.call_args.kwargs["message"])
+		self.assertEqual(handover.hand_over(documents.COMPANY, self.old(registered_office="Kaputtstadt")), [])
+
+	def test_the_records_of_the_hand_over_reach_no_desk_user(self):
+		"""Frappe sends the defaults of __default and of the user to every desk session; the records are under neither."""
+		self.empty()
+		handover.hand_over(documents.COMPANY, self.old(registered_office="Musterstadt"))
+		self.assertTrue(handover.handed_over(documents.COMPANY, "registered_office"))
+		frappe.clear_cache()
+		self.assertFalse(
+			[key for key in frappe.defaults.get_defaults() if key.startswith("briefbote_identity")]
+		)
+		self.assertFalse(
+			[
+				key
+				for key in frappe.defaults.get_defaults_for("Administrator")
+				if key.startswith("briefbote_identity")
+			]
+		)
+		handover.forget()
+		self.assertFalse(handover.handed_over(documents.COMPANY, "registered_office"))
 
 	def test_a_steuernummer_left_behind_shows_in_the_check_with_its_value(self):
 		from briefbote.briefbote import setup

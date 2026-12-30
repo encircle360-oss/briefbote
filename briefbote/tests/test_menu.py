@@ -285,6 +285,9 @@ class OptionalFilesTest(TestCase):
 		self.assertIn("briefbote.patches.hand_base_rates_to_forderungsbote", after)
 		self.assertNotIn("base_rates.add_published", patches)
 
+	def test_the_records_of_the_hand_over_go_with_briefbote(self):
+		self.assertIn("briefbote.briefbote.identity_handover.forget", hooks.before_uninstall)
+
 	def test_every_migrate_hands_the_particulars_of_the_settings_to_erp_germany(self):
 		"""After every migrate, so that a site that installs ERP-Germany later hands them over with its next migrate."""
 		self.assertEqual(

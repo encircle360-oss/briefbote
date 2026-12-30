@@ -202,3 +202,10 @@ class LetterheadCheckTest(TestCase):
 			check.findings(company), [Finding(check.WARNING, check.LEFT_TAX_NUMBER, ("12/345/67890",))]
 		)
 		self.assertIn("tab Legal and Tax", check.LEFT_TAX_NUMBER)
+
+	def test_the_particulars_left_in_the_earlier_settings_are_shown_with_their_values(self):
+		left = ((check.LEFT_REGISTERED_OFFICE, "Musterstadt"), (check.LEFT_MANAGEMENT, "Erika Mustermann"))
+		company = replace(COMPLETE, left_particulars=left)
+		self.assertEqual(
+			check.findings(company), [Finding(check.WARNING, text, (value,)) for text, value in left]
+		)

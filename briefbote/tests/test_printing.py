@@ -357,6 +357,16 @@ class IdentityPrintingTest(IntegrationTestCase):
 				self.assertNotIn("Sitz:", foot)
 				self.assertNotIn("Geschäftsführer", foot)
 
+	def test_a_company_whose_legal_form_needs_a_registered_office_names_a_missing_one(self):
+		if not identity.installed():
+			self.skipTest("ERP-Germany does not keep the identity on this site")
+		frappe.db.set_value("Company", documents.COMPANY, "registered_office", "")
+		frappe.clear_document_cache("Company", documents.COMPANY)
+		_foot, frame = self.foot(frappe.get_doc("Sales Invoice", "RE-2026-0101"))
+		self.assertTrue(any("Sitz" in finding for finding in frame["identity_findings"]))
+		_foot, small = self.foot(frappe.get_doc("Sales Invoice", "KB-2026-0001"))
+		self.assertEqual(small["identity_findings"], [])
+
 	def test_the_finding_takes_the_language_the_document_prints_in(self):
 		"""A Dunning prints in its own language, the finding on its first page too."""
 		with patch.object(identity, "state", return_value=identity_source.ABSENT), print_language("en"):
