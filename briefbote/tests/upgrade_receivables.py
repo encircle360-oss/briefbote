@@ -290,7 +290,8 @@ def after(directory: str) -> None:
 		found.append(f"Die Prüfung von Briefbote meldet {messages}.")
 	_report(
 		found,
-		"Nach dem Update: Mandate, Einstellungen, Ausdruck und E-Rechnung wie vorher, Prüfungen ohne Befund.",
+		"Nach dem Update: Mandate, Einstellungen, Ausdruck und E-Rechnung wie vorher, Basiszinssatz und Mahnstufe bei "
+		"Forderungsbote, die Mahnung druckt Zinsen, Zeiträume, Pauschale und Frist, Prüfungen ohne Befund.",
 	)
 
 
