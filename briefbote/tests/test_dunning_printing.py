@@ -1,5 +1,5 @@
-"""The print format Mahnung on a site with Forderungsbote, for the Dunnings of print_documents_dunning.py: the title of
-the Dunning Type, the payment deadline, the letter text and the charges and interest periods each Dunning carries, a
+"""The print format Mahnung on a site with Forderungsbote, for the Dunnings of print_documents_dunning.py: the printed
+title Forderungsbote stores on the Dunning, else the title of its Dunning Type, the payment deadline, the letter text and the charges and interest periods each Dunning carries, a
 finding instead of a claim where the letter cannot claim, and the answer to Forderungsbote whether an invoice told its
 consumer of the 30 days of § 286 Abs. 3 BGB."""
 
@@ -96,7 +96,7 @@ class DunningPrintingTest(IntegrationTestCase):
 			[("18.06.2026", "30.06.2026"), ("01.07.2026", "25.11.2026")],
 		)
 		self.assertEqual(found["periods"][0]["rate"], "10,27 %")
-		self.assertIn("Basiszinssatz § 247 BGB zuzüglich 9 Prozentpunkte", found["basis"])
+		self.assertIn("Basiszinssatz nach § 247 BGB zuzüglich 9 Prozentpunkte", found["basis"])
 		self.assertIn(("Zahlungsfrist", "09.12.2026"), found["info"])
 		rows = {row["invoice"]: row for row in found["rows"]}
 		self.assertEqual(rows["RE-2026-0202"]["open"], "1.880,00 €")
@@ -105,7 +105,7 @@ class DunningPrintingTest(IntegrationTestCase):
 
 	def test_a_dunning_letter_to_a_consumer_prints_interest_and_no_flat_sum(self):
 		found = self.letter("MZ-2026-0003")
-		self.assertEqual(found["title"], "1. Mahnung (Verbraucher)")
+		self.assertEqual(found["title"], "1. Mahnung")
 		self.assertNotIn("Pauschale (§ 288 Abs. 5 BGB)", self.labels(found))
 		self.assertIn("Verzugszinsen (§ 288 BGB) bis 25.11.2026", self.labels(found))
 		self.assertIn("zuzüglich 5 Prozentpunkte", found["basis"])
@@ -148,7 +148,7 @@ class DunningPrintingTest(IntegrationTestCase):
 
 	def test_a_dunning_without_letter_text_names_its_dunning_type(self):
 		found = self.letter("MZ-2026-0002", body_text="<p></p>")
-		self.assertEqual(found["findings"], [german(letter.NO_TEXT, "1. Mahnung - BSP")])
+		self.assertEqual(found["findings"], [german(letter.NO_TEXT, "Stufe 2 Unternehmen")])
 		self.assertEqual((found["text"], found["bank"]), ("", ""))
 
 	def test_without_forderungsbote_a_dunning_claims_nothing(self):
@@ -204,11 +204,78 @@ class DunningPrintingTest(IntegrationTestCase):
 			found = dunning.briefbote_dunning(doc)
 		self.assertIn("Dear Sir or Madam,", found["text"])
 		self.assertIn(("Payment Deadline", "09.12.2026"), found["info"])
+		self.assertEqual(found["title"], "Reminder")
+
+	def test_the_letter_prints_the_title_forderungsbote_stores_never_the_name_of_the_dunning_type(self):
+		self.assertEqual(self.letter("MZ-2026-0002")["subject"], "1. Mahnung MZ-2026-0002")
+		found = self.letter("MZ-2026-0002", letter_title="")
+		self.assertEqual(found["title"], "Stufe 2 Unternehmen")
+		self.assertNotIn(" - BSP", found["subject"])
+
+	def test_without_a_printed_title_the_letter_prints_the_title_of_its_dunning_type(self):
+		for name, title in (
+			("MZ-2026-0005", "Mahnung mit Zinssatz"),
+			("MZ-2026-0008", "Freundliche Zahlungserinnerung"),
+		):
+			with self.subTest(dunning=name):
+				self.assertEqual(self.letter(name)["title"], title)
+
+	def test_the_basis_names_the_reference_rate_by_its_title_in_the_language_of_the_letter(self):
+		doc = frappe.get_doc("Dunning", "MZ-2026-0012")
+		with print_language("en"):
+			found = dunning.briefbote_dunning(doc)
+		self.assertIn(
+			"base rate under section 247 of the German Civil Code plus 9 percentage points", found["basis"]
+		)
+
+	def test_without_a_stored_title_of_the_reference_rate_forderungsbote_gives_it(self):
+		doc = frappe.get_doc("Dunning", "MZ-2026-0002")
+		for row in doc.interest_periods:
+			row.series_title = None
+		with print_language("de"):
+			found = dunning.briefbote_dunning(doc)
+		self.assertIn("Basiszinssatz nach § 247 BGB zuzüglich 9", found["basis"])
+
+	def test_dunnings_of_the_german_preset_print_its_titles_and_salutations_as_they_come(self):
+		cases = (
+			("MZ-2026-0010", "de", "Mahnung", "Sehr geehrte Damen und Herren,"),
+			("MZ-2026-0011", "de", "Zahlungserinnerung", "Guten Tag Erika Beispiel,"),
+			("MZ-2026-0012", "en", "Second Reminder", "Dear Sir or Madam,"),
+			("MZ-2026-0013", "en", "Reminder", "Dear Erika Beispiel,"),
+		)
+		for name, language, title, salutation in cases:
+			with self.subTest(dunning=name):
+				doc = frappe.get_doc("Dunning", name)
+				with print_language(language):
+					found = dunning.briefbote_dunning(doc)
+				self.assertEqual(found["title"], title)
+				self.assertEqual(found["findings"], [])
+				self.assertEqual(found["text"].count(salutation), 1)
+				self.assertIn(frappe.utils.formatdate(doc.payment_deadline), found["text"])
+				self.assertNotIn("(BSP)", found["subject"])
+
+	def test_with_mahnung_as_the_default_print_format_forderungsbote_finds_no_internal_name_printed(self):
+		"""Forderungsbote's setup check names a company whose letters print the name of a level, as ERPNext's own print
+		formats do; set up with Mahnung as the default print format of Dunning, Briefbote prints the printed title."""
+		from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+
+		setup_findings = frappe.get_attr("forderungsbote.api.setup_findings")
+
+		def printing_internal_names() -> list:
+			frappe.clear_cache(doctype="Dunning")
+			return [row for row in setup_findings() if row["code"] == "internal_level_name_printed"]
+
+		frappe.db.delete("Property Setter", {"doc_type": "Dunning", "property": "default_print_format"})
+		self.assertTrue(printing_internal_names())
+		make_property_setter("Dunning", None, "default_print_format", "Mahnung", "Data", for_doctype=True)
+		self.addCleanup(frappe.clear_cache, doctype="Dunning")
+		self.assertEqual(printing_internal_names(), [])
 
 	def test_the_check_names_a_level_without_text_and_a_dunning_type_without_level(self):
-		frappe.db.delete("Dunning Letter Text", {"parent": "2. Mahnung - BSP"})
+		second = dunning_documents.LEVELS["second"].name
+		frappe.db.delete("Dunning Letter Text", {"parent": second})
 		messages = [finding["message"] for finding in setup.check(documents.COMPANY)]
-		self.assertTrue(any("2. Mahnung - BSP" in message for message in messages), messages)
+		self.assertTrue(any(second in message for message in messages), messages)
 		self.assertTrue(any("Mahnung mit Zinssatz - BSP" in message for message in messages), messages)
 
 	def test_the_print_format_renders_in_german_and_loads_nothing(self):

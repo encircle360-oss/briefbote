@@ -24,3 +24,10 @@ class OwnerStateTest(TestCase):
 
 	def test_briefbote_reads_the_declaration_of_direct_debit(self):
 		self.assertIn("is_sepa_direct_debit", owner.NEEDED)
+
+	def test_briefbote_reads_the_printed_title_of_a_reference_rate(self):
+		self.assertIn("reference_rate_title", owner.NEEDED)
+
+	def test_a_forderungsbote_without_the_printed_title_of_a_reference_rate_is_too_old(self):
+		earlier = [name for name in owner.NEEDED if name != "reference_rate_title"]
+		self.assertEqual(owner.state(True, {**DESCRIBED, "functions": earlier}), owner.TOO_OLD)

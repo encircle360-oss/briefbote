@@ -83,6 +83,24 @@ class BaseRateHandoverTest(IntegrationTestCase):
 			handover.execute()
 		self.assertEqual(self.values(), after)
 
+	def test_automatic_fetching_of_the_earlier_settings_switches_on_the_retrieval_of_the_series(self):
+		frappe.db.set_value("Reference Interest Rate", self.series, "automatic_retrieval", 0)
+		self.addCleanup(frappe.db.set_value, "Reference Interest Rate", self.series, "automatic_retrieval", 0)
+		with patch.object(handover.frappe, "log_error"):
+			with patch.object(handover, "fetched_automatically", return_value=False):
+				handover.execute()
+			self.assertFalse(
+				frappe.db.get_value("Reference Interest Rate", self.series, "automatic_retrieval")
+			)
+			with patch.object(handover, "fetched_automatically", return_value=True):
+				handover.execute()
+		self.assertTrue(frappe.db.get_value("Reference Interest Rate", self.series, "automatic_retrieval"))
+
+	def test_the_earlier_settings_tell_whether_a_company_fetched_the_base_rate_automatically(self):
+		if handover.AUTOMATIC in frappe.db.get_table_columns(handover.SETTINGS):
+			self.skipTest("the site still has the column of the earlier settings")
+		self.assertFalse(handover.fetched_automatically())
+
 	def test_without_forderungsbote_nothing_happens(self):
 		with (
 			patch.object(handover.receivables, "installed", return_value=False),

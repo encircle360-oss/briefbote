@@ -10,11 +10,13 @@ site:
 
 before runs with the earlier Briefbote, from a copy of this file: it sets up direct debit there as that Briefbote kept
 it, in its settings and its DocType SEPA Mandate, with two mandates, a change of one of them in its history and an
-invoice that names one, a base rate entered by hand and the days and text of its first dunning level, and writes down
+invoice that names one, a base rate entered by hand, the automatic retrieval of the base rate, the own title, days and
+text of its first dunning level and a fourth level with a text of its own, and writes down
 the mandates, the text of the printout Rechnung of an invoice collected by direct debit and the payment part of its
 e-invoice (where eu_einvoice is installed). after checks the upgraded site against it: the same mandates with their
 history, now in the module of Forderungsbote, the settings where Forderungsbote keeps them, the base rate in its series
-and the level still there for its German levels, the same printout and the same payment part, no duplicate hook and no
+with its automatic retrieval on, the German levels of the company with the title, text and days of each kept level
+and a fourth level, nothing Forderungsbote reports as not carried over, the same printout and the same payment part, no duplicate hook and no
 idle twin in the checks of either app, and a Mahnung that prints the charges, interest periods and deadline of a
 Dunning Forderungsbote makes on an invoice of its own invented company. kept checks after an app was uninstalled that the mandates and the link of the invoice are still there.
 
@@ -58,8 +60,17 @@ FILE = "receivables-before.json"
 # § 247 BGB existed, and the first level of the earlier settings; both invented.
 HAND_RATE = ("1998-07-01", 2.52)
 LEVEL_TABLE = "Business Document Dunning Level"
+SERIES = "Reference Interest Rate"
 LEVEL_TEXT = "Bitte überweisen Sie den offenen Betrag bis zum {deadline}."
 LEVEL_DAYS = 10
+# The first level kept its own title; the fourth, above the three of Forderungsbote's preset, the title the earlier
+# Briefbote printed by default and a text of its own.
+LEVEL_TITLE = "Erinnerung"
+FINAL_LEVEL = 4
+FINAL_TEXT = "Wir übergeben die Forderung nach dem {deadline} einem Inkassounternehmen."
+FINAL_DAYS = 7
+FINAL_TITLES = {"de": "Letzte Mahnung", "en": "Final Reminder"}
+INCOME_ACCOUNT = "Mahnerträge Upgrade"
 
 
 def _payment_terms() -> None:
@@ -178,8 +189,13 @@ def before(directory: str) -> None:
 	settings.direct_debit_mode_of_payment = DEBIT
 	settings.creditor_identifier = CREDITOR_IDENTIFIER
 	settings.append("base_rates", {"valid_from": HAND_RATE[0], "rate": HAND_RATE[1]})
+	settings.base_rate_auto_update = 1
 	settings.append(
-		"dunning_levels", {"level": 1, "title": "Erinnerung", "text": LEVEL_TEXT, "days_to_pay": LEVEL_DAYS}
+		"dunning_levels", {"level": 1, "title": LEVEL_TITLE, "text": LEVEL_TEXT, "days_to_pay": LEVEL_DAYS}
+	)
+	settings.append(
+		"dunning_levels",
+		{"level": FINAL_LEVEL, "title": FINAL_TITLES["de"], "text": FINAL_TEXT, "days_to_pay": FINAL_DAYS},
 	)
 	settings.save()
 	first = frappe.get_doc(
@@ -279,12 +295,15 @@ def after(directory: str) -> None:
 		found.append(
 			f"Der Basiszinssatz von Hand fehlt in der Reihe von Forderungsbote: {sorted(rates)[-3:]}"
 		)
+	if not frappe.db.get_value(SERIES, series, "automatic_retrieval"):
+		found.append("Der automatische Abruf des Basiszinssatzes ist bei Forderungsbote nicht eingeschaltet.")
 	kept_level = leftover_level()
 	if not kept_level or kept_level.text != LEVEL_TEXT or int(kept_level.days_to_pay) != LEVEL_DAYS:
 		found.append(f"Die Mahnstufe für die deutschen Stufen von Forderungsbote fehlt: {kept_level}")
+	found += level_problems()
 	found += mahnung_problems()
 	codes = setup_check_codes()
-	if codes & {"duplicate_hook", "idle_twin"}:
+	if codes & {"duplicate_hook", "idle_twin", "print_setting_not_carried_over"}:
 		found.append(f"Die Prüfung von Forderungsbote meldet {sorted(codes)}.")
 	messages = [row["message"] for row in frappe.get_attr("briefbote.briefbote.setup.check")(COMPANY)]
 	if [message for message in messages if "Forderungsbote" in message or "SEPA" in message]:
@@ -297,10 +316,63 @@ def after(directory: str) -> None:
 
 
 def setup_check_codes() -> set[str]:
-	"""The codes of the findings of Forderungsbote's report Receivables Setup Check, run as the desk runs a report."""
-	from frappe.desk.query_report import run
+	"""The codes of the findings of Forderungsbote's setup check, through its documented function."""
+	return {row["code"] for row in frappe.get_attr("forderungsbote.api.setup_findings")()}
 
-	return {row["code"] for row in run("Receivables Setup Check")["result"] if isinstance(row, dict)}
+
+def level_problems() -> list[str]:
+	"""The company loads the German levels of Forderungsbote as on the list of Dunning Types, and each carries what the
+	earlier settings kept: the own title and text and the days to pay of the first level in every language, and the
+	fourth level for businesses and consumers with the default title of a final level in each language and its own text
+	and days. Read through Forderungsbote's documented function and ERPNext's letter texts."""
+	account = _income_account()
+	names = frappe.get_attr("forderungsbote.dunning_levels.load_german_presets")(COMPANY, account)
+	described = [frappe.get_attr("forderungsbote.api.dunning_level")(name) for name in names]
+	found = []
+	for number, title, text, days in (
+		(1, {"de": LEVEL_TITLE, "en": LEVEL_TITLE}, LEVEL_TEXT, LEVEL_DAYS),
+		(FINAL_LEVEL, FINAL_TITLES, FINAL_TEXT, FINAL_DAYS),
+	):
+		levels = [level for level in described if int(level["dunning_level"]) == number]
+		kinds = sorted(level["customer_kind"] for level in levels)
+		if kinds != (["All"] if number == 1 else ["Business", "Consumer"]):
+			found.append(f"Die Stufe {number} ist für {kinds} angelegt.")
+		for level in levels:
+			if int(level["payment_days"]) != days:
+				found.append(f"{level['dunning_type']}: {level['payment_days']} Tage statt {days}.")
+			texts = frappe.get_all(
+				"Dunning Letter Text",
+				filters={"parent": level["dunning_type"]},
+				fields=["language", "letter_title", "body_text"],
+			)
+			for row in texts:
+				if row.letter_title != title.get(row.language):
+					found.append(f"{level['dunning_type']} ({row.language}): Titel {row.letter_title!r}.")
+				if text.split("{deadline}")[0] not in (row.body_text or ""):
+					found.append(f"{level['dunning_type']} ({row.language}): ohne den eigenen Text.")
+			if {row.language for row in texts} != {"de", "en"}:
+				found.append(f"{level['dunning_type']}: Texte in {sorted(row.language for row in texts)}.")
+	return found
+
+
+def _income_account() -> str:
+	"""The account the charges of the levels are booked to, written as the proof writes its company's accounts."""
+	name = f"{INCOME_ACCOUNT} - {frappe.db.get_value('Company', COMPANY, 'abbr')}"
+	if not frappe.db.exists("Account", name):
+		frappe.get_doc(
+			{
+				"doctype": "Account",
+				"name": name,
+				"account_name": INCOME_ACCOUNT,
+				"company": COMPANY,
+				"root_type": "Income",
+				"report_type": "Profit and Loss",
+				"account_type": "Income Account",
+				"account_currency": "EUR",
+				"is_group": 0,
+			}
+		).db_insert()
+	return name
 
 
 def kept(directory: str) -> None:

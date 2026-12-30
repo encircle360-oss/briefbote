@@ -57,7 +57,7 @@ CASES = (
 			"18.06.2026",
 			"30.06.2026",
 			"01.07.2026",
-			"Basiszinssatz § 247 BGB zuzüglich 9 Prozentpunkte",
+			"Basiszinssatz nach § 247 BGB zuzüglich 9 Prozentpunkte",
 		),
 		NO_INVOICE,
 		papers=("eigenes-papier", "briefpapier"),
@@ -69,7 +69,7 @@ CASES = (
 		(1, 2),
 		"Gesamtbetrag",
 		(
-			"1. Mahnung (Verbraucher) MZ-2026-0003",
+			"1. Mahnung MZ-2026-0003",
 			"Verzugszinsen (§ 288 BGB)",
 			PERIODS,
 			"16.10.2026",
@@ -110,7 +110,7 @@ CASES = (
 		(1, 1),
 		"Open invoices",
 		(
-			"1. Mahnung MZ-2026-0007",
+			"Reminder MZ-2026-0007",
 			"RE-2026-0205",
 			"Dear Sir or Madam,",
 			"Payment Deadline 09.12.2026",
@@ -139,6 +139,75 @@ CASES = (
 		(*NO_INVOICE, *NO_CHARGES, PERIODS, "Zahlungsfrist", "fordert nichts"),
 		kept=(OPEN,),
 		**DUNNING,
+	),
+)
+
+# Dunnings of the levels of Forderungsbote's German preset as it comes: its printed titles, its letter texts with
+# their salutation and nothing added, the title of the base rate in the language of the letter.
+CASES = (
+	*CASES,
+	Case(
+		"MZ-2026-0010",
+		(1, 2),
+		"Gesamtbetrag",
+		(
+			"Mahnung MZ-2026-0010",
+			"Sehr geehrte Damen und Herren,",
+			"Trotz unserer Zahlungserinnerung",
+			"bis zum 09.12.2026",
+			"Pauschale (§ 288 Abs. 5 BGB)",
+			PERIODS,
+			"Basiszinssatz nach § 247 BGB zuzüglich 9 Prozentpunkte",
+			"Mit freundlichen Grüßen",
+		),
+		(*NO_INVOICE, "(BSP)", "1. Mahnung"),
+		kept=(OPEN, "Gesamtbetrag"),
+		**DUNNING,
+	),
+	Case(
+		"MZ-2026-0011",
+		(1, 1),
+		OPEN,
+		("Zahlungserinnerung MZ-2026-0011", "Guten Tag Erika Beispiel,", "bis zum 24.11.2026"),
+		(*NO_INVOICE, *NO_CHARGES, PERIODS, "(BSP)", "Sehr geehrte"),
+		kept=(OPEN,),
+		**DUNNING,
+	),
+	Case(
+		"MZ-2026-0012",
+		(1, 2),
+		"Total Amount",
+		(
+			"Second Reminder MZ-2026-0012",
+			"Dear Sir or Madam,",
+			"by 09.12.2026",
+			"base rate under section 247 of the German Civil Code plus 9 percentage points",
+			"Kind regards",
+		),
+		("(BSP)", "Basiszinssatz"),
+		language="en",
+		particulars=ENGLISH_PARTICULARS,
+		kept=("Open invoices", "Total Amount"),
+		doctype="Dunning",
+		print_format="Mahnung",
+		table_head=HEAD_EN,
+	),
+	Case(
+		"MZ-2026-0013",
+		(1, 2),
+		"Total Amount",
+		(
+			"Reminder MZ-2026-0013",
+			"Dear Erika Beispiel,",
+			"base rate under section 247 of the German Civil Code plus 5 percentage points",
+		),
+		("(BSP)", "Lump sum", "Dear Sir or Madam", "Basiszinssatz"),
+		language="en",
+		particulars=ENGLISH_PARTICULARS,
+		kept=("Open invoices", "Total Amount"),
+		doctype="Dunning",
+		print_format="Mahnung",
+		table_head=HEAD_EN,
 	),
 )
 
@@ -203,6 +272,16 @@ LAYOUTS = {
 	"MZ-2026-0007": Layout(aligned=(("Open", "Open invoices"),), space_above=(HEAD_EN, 4)),
 	"MZ-2026-0008": Layout(aligned=(("Offen", "Offene Rechnungen"),)),
 	"MZ-2026-0009": Layout(aligned=(("Offen", "Offene Rechnungen"),), space_above=(HEAD, 4)),
+	"MZ-2026-0010": dataclasses.replace(CHARGED, aligned=(*CHARGED.aligned, ("Offen", "Pauschale"))),
+	"MZ-2026-0011": Layout(aligned=(("Offen", "Offene Rechnungen"),), space_above=(HEAD, 4)),
+	"MZ-2026-0012": Layout(
+		aligned=(("Open", "Open invoices"), ("Open", "Default interest"), ("Open", "Total Amount")),
+		space_above=(HEAD_EN, 4),
+	),
+	"MZ-2026-0013": Layout(
+		aligned=(("Open", "Open invoices"), ("Open", "Default interest"), ("Open", "Total Amount")),
+		space_above=(HEAD_EN, 4),
+	),
 }
 
 
