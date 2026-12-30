@@ -29,7 +29,8 @@ FETCH = "briefbote.briefbote.base_rates.fetch"
 UNTIL_JULY_2026 = tuple(row for row in interest.PUBLISHED if row.valid_from <= date(2026, 7, 1))
 TODAY = "2026-12-29"
 # Formally valid in shape, wrong in its check digits: the settings refuse to save with it.
-WRONG_CREDITOR_ID = "DE00ZZZ09999999999"
+# A level number no settings use, for the rows that break the validation of a table.
+BROKEN_LEVEL = 99
 READER = "nur-lesen@beispiel.example"
 
 
@@ -83,15 +84,30 @@ class BaseRatesTest(IntegrationTestCase):
 			"Error Log", {"reference_doctype": SETTINGS, "reference_name": company or self.company}
 		)
 
-	def break_creditor_identifier(self) -> None:
-		"""A field of the settings that no longer validates, set past the validation and restored after the test,
-		since the database keeps it for the tests that follow."""
-		kept = frappe.db.get_value(SETTINGS, self.company, "creditor_identifier")
-		frappe.db.set_value(
-			SETTINGS, self.company, "creditor_identifier", WRONG_CREDITOR_ID, update_modified=False
-		)
+	def break_settings(self) -> None:
+		"""A table of the settings that no longer validates, one dunning level twice, written past the validation and
+		removed after the test, since the database keeps it for the tests that follow."""
+		for index in (1, 2):
+			frappe.get_doc(
+				{
+					"doctype": "Business Document Dunning Level",
+					"name": f"{self.company}-{BROKEN_LEVEL}-{index}",
+					"parent": self.company,
+					"parenttype": SETTINGS,
+					"parentfield": "dunning_levels",
+					"idx": 90 + index,
+					"level": BROKEN_LEVEL,
+				}
+			).db_insert()
 		self.addCleanup(
-			frappe.db.set_value, SETTINGS, self.company, "creditor_identifier", kept, update_modified=False
+			frappe.db.delete,
+			"Business Document Dunning Level",
+			{"parent": self.company, "level": BROKEN_LEVEL},
+		)
+
+	def broken_rows(self) -> int:
+		return frappe.db.count(
+			"Business Document Dunning Level", {"parent": self.company, "level": BROKEN_LEVEL}
 		)
 
 	def switched_on_days_ago(self, days: int) -> None:
@@ -123,14 +139,12 @@ class BaseRatesTest(IntegrationTestCase):
 
 	def test_migrate_adds_the_rates_although_another_field_of_the_settings_does_not_validate(self):
 		self.table(UNTIL_JULY_2026)
-		self.break_creditor_identifier()
+		self.break_settings()
 		with self.assertRaises(frappe.ValidationError):
 			frappe.get_doc(SETTINGS, self.company).save(ignore_permissions=True)
 		base_rates.add_published()
 		self.assertEqual(self.stored()[-1], (date(2027, 1, 1), Decimal("2.02")))
-		self.assertEqual(
-			frappe.db.get_value(SETTINGS, self.company, "creditor_identifier"), WRONG_CREDITOR_ID
-		)
+		self.assertEqual(self.broken_rows(), 2)
 
 	def test_migrate_carries_on_after_the_settings_of_one_company_fail(self):
 		self.table(UNTIL_JULY_2026)
@@ -192,7 +206,7 @@ class BaseRatesTest(IntegrationTestCase):
 	def test_fetch_now_appends_the_new_half_year_records_the_check_and_moves_modified(self):
 		"""modified moves, so that a form opened before reports the change instead of saving its older table."""
 		self.table(UNTIL_JULY_2026, base_rate_auto_update=1, base_rate_last_check=None)
-		self.break_creditor_identifier()
+		self.break_settings()
 		frappe.db.set_value(
 			SETTINGS, self.company, "modified", add_to_date(now_datetime(), days=-1), update_modified=False
 		)
@@ -206,7 +220,7 @@ class BaseRatesTest(IntegrationTestCase):
 		settings = frappe.get_doc(SETTINGS, self.company)
 		self.assertEqual(settings.base_rate_source, bundesbank.SERIES_SOURCE)
 		self.assertLess(now_datetime() - get_datetime(settings.base_rate_last_check), timedelta(minutes=5))
-		self.assertEqual(settings.creditor_identifier, WRONG_CREDITOR_ID)
+		self.assertEqual(self.broken_rows(), 2)
 		self.assertGreater(self.modified(), before)
 
 	def test_a_series_with_nothing_new_changes_no_row_and_not_modified_but_records_the_check(self):

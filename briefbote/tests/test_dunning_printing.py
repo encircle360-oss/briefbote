@@ -13,8 +13,9 @@ from briefbote.briefbote import dunning, setup
 from briefbote.dunning import interest
 from briefbote.tests import print_documents as documents
 from briefbote.tests import print_documents_dunning as dunning_documents
+from briefbote.tests import sepa_mandates as mandates
 from briefbote.tests.print_proof import FETCHED, LINK, SCRIPT
-from briefbote.tests.test_direct_debit_printing import DEBIT, SETTING, TRANSFER, make_payment_terms
+from briefbote.tests.test_direct_debit_printing import DEBIT, TRANSFER, make_payment_terms
 
 
 class DunningPrintingTest(IntegrationTestCase):
@@ -137,15 +138,9 @@ class ConsumerDefaultTest(IntegrationTestCase):
 		make_payment_terms()
 
 	def setUp(self):
-		before = frappe.db.get_value("Business Document Settings", documents.COMPANY, SETTING)
-		frappe.db.set_value("Business Document Settings", documents.COMPANY, SETTING, DEBIT)
-		frappe.clear_document_cache("Business Document Settings", documents.COMPANY)
-
-		def restore():
-			frappe.db.set_value("Business Document Settings", documents.COMPANY, SETTING, before)
-			frappe.clear_document_cache("Business Document Settings", documents.COMPANY)
-
-		self.addCleanup(restore)
+		"""Forderungsbote marks the mode of payment as collected by SEPA direct debit, for this test."""
+		mandates.set_direct_debit(DEBIT, True)
+		self.addCleanup(mandates.set_direct_debit, DEBIT, False)
 
 	def pay_by(self, invoice: str, mode: str) -> None:
 		"""Give the invoice a payment schedule of one instalment in the mode of payment."""
