@@ -222,13 +222,10 @@ class IdentityHandoverTest(IntegrationTestCase):
 		hand_over.assert_called()
 
 	def test_a_company_without_a_tax_regime_for_today_is_named(self):
-		with (
-			patch.object(handover, "hand_over", return_value=[]),
-			patch.object(handover.identity, "small_business", return_value=None),
-			patch.object(handover, "report") as report,
-		):
-			handover.execute()
-		self.assertTrue(any("knows no tax regime" in note for note in report.call_args.args[0]))
+		with patch.object(handover.identity, "small_business", return_value=None):
+			self.assertTrue(handover.regime_notes(documents.COMPANY, date(2026, 12, 30)))
+		with patch.object(handover.identity, "small_business", return_value=False):
+			self.assertEqual(handover.regime_notes(documents.COMPANY, date(2026, 12, 30)), [])
 
 	def test_a_steuernummer_left_behind_shows_in_the_check_with_its_value(self):
 		from briefbote.briefbote import setup
