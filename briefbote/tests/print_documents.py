@@ -1081,7 +1081,7 @@ LONG_BANK_ACCOUNT = "Zweitkonto - Volks- und Raiffeisenbank Musterstadt-Beispiel
 
 
 def make_bank_account() -> None:
-	insert("Bank", name="Beispielbank", bank_name="Beispielbank", swift_number="BSPLDEB1XXX")
+	insert("Bank", name="Beispielbank", bank_name="Beispielbank", swift_number="BSPLDEB0XXX")
 	insert(
 		"Bank Account",
 		name="Geschäftskonto - Beispielbank",
@@ -1089,7 +1089,7 @@ def make_bank_account() -> None:
 		bank="Beispielbank",
 		company=COMPANY,
 		is_company_account=1,
-		iban="DE02120300000000202051",
+		iban="DE04123456780000000041",
 	)
 	# A bank with a long name and a long IBAN, the example IBAN of a French account, for the foot.
 	insert(

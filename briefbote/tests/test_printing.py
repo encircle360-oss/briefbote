@@ -52,7 +52,7 @@ class PrintingTest(IntegrationTestCase):
 		self.assertEqual(letter["return_address"], ("Beispiel GmbH · Musterweg 1 · 12345 Musterstadt",))
 		self.assertEqual(letter["recipient"], ["Kunde Muster AG", "Hauptstraße 5", "54321 Beispielstadt"])
 		self.assertEqual(len(letter["footer"]), 4)
-		self.assertIn("IBAN\u00a0DE02\u00a01203\u00a00000\u00a00000\u00a02020\u00a051", letter["footer"][3])
+		self.assertIn("IBAN\u00a0DE04\u00a01234\u00a05678\u00a00000\u00a00000\u00a041", letter["footer"][3])
 		self.assertIn("Amtsgericht\u00a0Musterstadt", letter["footer"][2])
 		self.assertIn("USt-IdNr.: DE123456789", letter["footer"][3])
 		# § 35a Abs. 1 GmbHG: seat, court, number and every managing director the settings name.
@@ -264,7 +264,7 @@ class PrintingTest(IntegrationTestCase):
 				"bank": "Beispielbank",
 				"company": documents.SMALL_COMPANY,
 				"is_company_account": 1,
-				"iban": "DE02120300000000202051",
+				"iban": "DE04123456780000000041",
 			}
 		).db_insert()
 		settings = frappe.get_doc("Business Document Settings", documents.COMPANY)

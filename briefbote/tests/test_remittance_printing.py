@@ -56,7 +56,7 @@ class RemittancePrintingTest(IntegrationTestCase):
 
 	def test_the_account_paid_from_shows_as_the_foot_shows_it(self):
 		info = dict(self.advice("ZA-2026-0002")["info"])
-		self.assertEqual(info["Unser Konto"], "DE02 1203 0000 0000 2020 51")
+		self.assertEqual(info["Unser Konto"], "DE04 1234 5678 0000 0000 41")
 		self.assertNotIn("Lieferantennummer", info)
 
 	def test_without_a_discount_the_advice_has_no_column_for_it(self):

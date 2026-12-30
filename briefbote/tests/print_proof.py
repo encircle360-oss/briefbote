@@ -64,7 +64,7 @@ ENGLISH_PARTICULARS = (
 	"Registered Office: Musterstadt",
 	"VAT ID: DE123456789",
 	"Managing Directors:",
-	"DE02 1203 0000 0000 2020 51",
+	"DE04 1234 5678 0000 0000 41",
 )
 # What a font that replaces letters by ligatures prints for „Nr.“.
 LIGATURES = ("№",)
@@ -91,7 +91,7 @@ COMPANY_PARTICULARS = (
 	"Geschäftsführer:",
 	"Erika Mustermann",
 	"Max Mustermann",
-	"DE02 1203 0000 0000 2020 51",
+	"DE04 1234 5678 0000 0000 41",
 )
 RATE_19 = "Umsatzsteuer 19 % auf"
 # The right edge of the text in millimetres, where the information block of DIN 5008 ends.
@@ -589,7 +589,7 @@ CASES = (
 		"RE-2026-0101",
 		(1, 1),
 		"Gesamtbetrag",
-		("Telefon +49 30 1234567", "Geschäftsführer: Erika Mustermann", "BSPLDEB1XXX"),
+		("Telefon +49 30 1234567", "Geschäftsführer: Erika Mustermann", "BSPLDEB0XXX"),
 		particulars=(),
 		variant="fuss-4",
 		settings={"managing_directors": "Erika Mustermann"},
