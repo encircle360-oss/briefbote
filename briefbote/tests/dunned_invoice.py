@@ -18,6 +18,7 @@ AMOUNT = 1190
 BANK = "Mahnbank Beispiel"
 COMPANY_IBAN = "DE02120300000000202051"
 BANK_ACCOUNT_NAME = "Geschäftskonto Mahnbeispiel"
+PRICE_LIST = "Mahnbeispiel Verkauf"
 
 
 def _leaf(doctype: str) -> str:
@@ -137,6 +138,16 @@ def make() -> str:
 				"is_stock_item": 0,
 			}
 		).insert(ignore_permissions=True)
+	if not frappe.db.exists("Price List", PRICE_LIST):
+		frappe.get_doc(
+			{
+				"doctype": "Price List",
+				"price_list_name": PRICE_LIST,
+				"currency": "EUR",
+				"selling": 1,
+				"enabled": 1,
+			}
+		).insert(ignore_permissions=True)
 	found = frappe.db.get_value("Sales Invoice", {"company": COMPANY, "customer": CUSTOMER, "docstatus": 1})
 	if not found:
 		invoice = frappe.get_doc(
@@ -149,6 +160,10 @@ def make() -> str:
 				"due_date": DUE_DATE,
 				"currency": "EUR",
 				"conversion_rate": 1,
+				"selling_price_list": PRICE_LIST,
+				"price_list_currency": "EUR",
+				"plc_conversion_rate": 1,
+				"ignore_pricing_rule": 1,
 				"debit_to": frappe.db.get_value("Company", COMPANY, "default_receivable_account"),
 				"items": [
 					{

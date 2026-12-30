@@ -345,8 +345,8 @@ def mahnung_problems() -> list[str]:
 		if level["dunning_level"] == 2 and level["customer_kind"] in ("Business", "All")
 	)
 	make = frappe.get_attr(api + "make_dunning")
-	make(invoice, [], reminder, posting_date=date(2026, 7, 1), submit=True)
-	name = make(invoice, [], first, posting_date=date(2026, 8, 3), submit=True)
+	make(invoice, [], reminder, posting_date=date(2026, 7, 5), submit=True)
+	name = make(invoice, [], first, posting_date=date(2026, 8, 14), submit=True)
 	doc = frappe.get_doc("Dunning", name)
 	frappe.db.commit()
 	with print_language("de"):
