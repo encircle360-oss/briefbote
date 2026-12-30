@@ -24,6 +24,9 @@ NO_TAX_ID = "The company has neither a VAT ID nor a tax number valid today, one 
 NO_REGISTERED_OFFICE = "The registered office is missing on the tab Legal and Tax of the company."
 NO_REGISTER = "Register court and register number are missing on the tab Legal and Tax of the company."
 NO_MANAGEMENT = "No managing director, executive board or personally liable partner is in office today on the tab Legal and Tax of the company."
+LEFT_REGISTERED_OFFICE = "The earlier Business Document Settings hold the registered office {0}, which is not in ERP-Germany; enter it on the tab Legal and Tax of the company. Where ERP-Germany refused it, the Error Log says why."
+LEFT_REGISTER = "The earlier Business Document Settings hold the register {0}, which is not in ERP-Germany; enter register court, type and number on the tab Legal and Tax of the company. Where ERP-Germany refused it, the Error Log says why."
+LEFT_MANAGEMENT = "The earlier Business Document Settings name the management {0}, which is not in ERP-Germany; enter it with its term of office on the tab Legal and Tax of the company. Where ERP-Germany refused it, the Error Log says why."
 LEFT_TAX_NUMBER = "The earlier Business Document Settings hold the Steuernummer {0}, which did not go over to ERP-Germany, since it needs its Bundesland; enter it with its Bundesland on the tab Legal and Tax of the company."
 IDENTITY_ABSENT = "ERP-Germany, which keeps the legal and tax identity of the company, is not installed: printouts lack the registered office, the management and the Steuernummer and carry a finding, and every invoice carries the finding that the small-business status is unknown. Install ERP-Germany and maintain the tab Legal and Tax of the company."
 IDENTITY_TOO_OLD = "The installed ERP-Germany does not keep the legal and tax identity yet (it does not describe interface 1 of it): printouts lack the registered office, the management and the Steuernummer and carry a finding, and every invoice carries the finding that the small-business status is unknown. Update ERP-Germany."
@@ -73,6 +76,9 @@ TEXTS = (
 	IDENTITY_ABSENT,
 	IDENTITY_TOO_OLD,
 	LEFT_TAX_NUMBER,
+	LEFT_REGISTERED_OFFICE,
+	LEFT_REGISTER,
+	LEFT_MANAGEMENT,
 	IDENTITY_NOT_SET_UP,
 	SMALL_BUSINESS_UNKNOWN,
 	NO_RECEIVABLES,
@@ -115,6 +121,8 @@ class Company:
 	identity: str = identity_source.READY
 	# A Steuernummer of the earlier settings that ERP-Germany does not hold yet.
 	left_tax_number: str = ""
+	# The other particulars of the earlier settings ERP-Germany does not hold yet: text of the finding and value.
+	left_particulars: tuple[tuple[str, str], ...] = ()
 	# The day and the app of a small-business status that is unknown for today; empty where it is known.
 	small_business_unknown: tuple[str, ...] = ()
 	logo_readable: bool = True
@@ -155,6 +163,7 @@ def findings(company: Company) -> list[Finding]:
 			found.append(Finding(WARNING, NO_MANAGEMENT, ()))
 	if company.left_tax_number:
 		found.append(Finding(WARNING, LEFT_TAX_NUMBER, (company.left_tax_number,)))
+	found += [Finding(WARNING, text, (value,)) for text, value in company.left_particulars]
 	if not company.bank_accounts:
 		found.append(Finding(WARNING, NO_BANK, ()))
 	if company.blank_paper and not company.logo:

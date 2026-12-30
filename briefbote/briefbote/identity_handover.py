@@ -70,6 +70,7 @@ ESTABLISHED = "the date of establishment of the company"
 EARLIEST = "1 January of the year of its earliest document"
 CREATED = "1 January of the year the company was created"
 MARKER = "briefbote_identity_handover::{0}::{1}"
+MARKER_PARENT = "briefbote_identity_handover"
 STEUERBOTE = "steuerbote"
 STEUERBOTE_PATCH = "steuerbote.patches.move_the_identity_to_erp_germany"
 # The documents Briefbote prints for a company, with the field of their day.
@@ -83,7 +84,9 @@ DATED_DOCUMENTS = (
 	("Payment Entry", "posting_date"),
 	("Business Letter", "date"),
 )
-NOT_SAVED = "{0}: the company does not validate with the particulars of the Einstellungen Geschäftspost ({1}), so none went over. Save the company on its tab Legal and Tax to see why."
+NOT_SAVED = "{0}: ERP-Germany refuses the {1} of the Einstellungen Geschäftspost; the Error Log names why, the check of the settings shows the value. Enter it on the tab Legal and Tax of the company."
+REFUSED_TITLE = "Briefbote: particular refused by ERP-Germany"
+REFUSED_LOG = "{0}: ERP-Germany refuses the {1} of the Einstellungen Geschäftspost: {2}"
 
 
 def steuerbote_first() -> bool:
@@ -103,25 +106,31 @@ def execute(step_aside: bool = False) -> None:
 	except AttributeError, ImportError:
 		return
 	frappe.flags.briefbote_identity = None
-	if not identity.installed() or not frappe.db.table_exists(SETTINGS):
+	if not identity.installed():
 		return
+	notes = []
+	for row in old_settings():
+		if frappe.db.exists(COMPANY, row.name):
+			notes += hand_over(row.name, row)
+	today = getdate(nowdate())
+	for company in frappe.get_all(COMPANY, pluck="name", order_by="name"):
+		notes += regime_notes(company, today)
+	report(notes)
+
+
+def old_settings() -> list:
+	"""The particulars the earlier settings hold, by company, from the columns Frappe keeps; none without them."""
+	if not frappe.db.table_exists(SETTINGS):
+		return []
 	present = [column for column in OLD_FIELDS if column in frappe.db.get_table_columns(SETTINGS)]
 	if not present:
-		return
+		return []
 	settings = frappe.qb.DocType(SETTINGS)
-	rows = (
+	return (
 		frappe.qb.from_(settings)
 		.select(settings.name, *(settings[column] for column in present))
 		.run(as_dict=True)
 	)
-	notes = []
-	today = getdate(nowdate())
-	for row in rows:
-		if not frappe.db.exists(COMPANY, row.name):
-			continue
-		notes += hand_over(row.name, row)
-		notes += regime_notes(row.name, today)
-	report(notes)
 
 
 def regime_notes(company: str, day) -> list[str]:
@@ -130,17 +139,26 @@ def regime_notes(company: str, day) -> list[str]:
 
 
 def handed_over(company: str, particular: str) -> bool:
-	"""Whether the particular went over, was there or differed, as recorded, read from the table, not its cache."""
+	"""Whether the particular went over, was there, differed or was refused, as recorded, read from the table."""
 	return bool(
 		frappe.db.get_value(
-			"DefaultValue", {"parent": "__default", "defkey": MARKER.format(company, particular)}, "defvalue"
+			"DefaultValue",
+			{"parent": MARKER_PARENT, "defkey": MARKER.format(company, particular)},
+			"defvalue",
 		)
 	)
 
 
 def mark(company: str, particulars) -> None:
+	"""Record the particulars as handed over, under a parent of their own: Frappe sends the defaults of __default and of
+	the user to every desk session, these it sends to nobody."""
 	for particular in particulars:
-		frappe.db.set_default(MARKER.format(company, particular), "1")
+		frappe.db.set_default(MARKER.format(company, particular), "1", parent=MARKER_PARENT)
+
+
+def forget() -> None:
+	"""Delete every record of the hand-over, when Briefbote is removed."""
+	frappe.db.delete("DefaultValue", {"parent": MARKER_PARENT})
 
 
 def lines(text: str | None) -> list[str]:
@@ -216,7 +234,7 @@ def _same(first, second) -> bool:
 	return " ".join(str(first or "").split()).casefold() == " ".join(str(second or "").split()).casefold()
 
 
-def apply(doc, old) -> tuple[list[str], list[str], list[str]]:
+def apply(doc, old, only: set | None = None) -> tuple[list[str], list[str], list[str]]:
 	"""Set on the company what the settings hold and the company lacks, for each particular not yet handed over; the
 	particulars set, the particulars settled without a change (already there, differing, not to be moved) and the
 	notes."""
@@ -224,7 +242,11 @@ def apply(doc, old) -> tuple[list[str], list[str], list[str]]:
 	moved, settled, notes = [], [], []
 
 	def due(particular: str) -> bool:
-		return bool((old.get(particular) or "").strip()) and not handed_over(company, particular)
+		return (
+			(only is None or particular in only)
+			and bool((old.get(particular) or "").strip())
+			and not handed_over(company, particular)
+		)
 
 	if due("registered_office"):
 		office = old.registered_office.strip()
@@ -328,25 +350,40 @@ def apply(doc, old) -> tuple[list[str], list[str], list[str]]:
 
 def hand_over(company: str, old) -> list[str]:
 	"""Move what the settings of the company hold into its empty fields of ERP-Germany, in a savepoint of its own, and
-	record each particular handed over or settled; the notes on the rest. A company that does not validate is skipped
-	and named, without a value, and tried again by the next migrate."""
+	record each particular handed over or settled; the notes on the rest. Where the company does not validate with all
+	of them, each goes on its own, so that one ERP-Germany refuses does not keep the others back; a refused one is
+	recorded too, named without a value, its reason in the Error Log, and shown with its value in the check of the
+	settings until a person enters it."""
 	frappe.db.savepoint(SAVEPOINT)
 	doc = frappe.get_doc(COMPANY, company)
 	moved, settled, notes = apply(doc, old)
-	if moved:
+	if not moved:
+		mark(company, settled)
+		return notes
+	try:
+		doc.save(ignore_permissions=True)
+		mark(company, [*moved, *settled])
+		return notes
+	except frappe.ValidationError:
+		frappe.db.rollback(save_point=SAVEPOINT)
+		frappe.clear_last_message()
+	mark(company, settled)
+	kept = [note for note in notes if "went to ERP-Germany" not in note]
+	for particular in moved:
+		frappe.db.savepoint(SAVEPOINT)
+		single = frappe.get_doc(COMPANY, company)
+		_moved, _settled, single_notes = apply(single, old, {particular})
 		try:
-			doc.save(ignore_permissions=True)
-		except frappe.ValidationError:
+			single.save(ignore_permissions=True)
+			kept += single_notes
+		except frappe.ValidationError as error:
 			frappe.db.rollback(save_point=SAVEPOINT)
 			frappe.clear_last_message()
-			mark(company, settled)
-			kept = [note for note in notes if "went to ERP-Germany" not in note]
-			return [
-				*kept,
-				NOT_SAVED.format(company, ", ".join(particular.replace("_", " ") for particular in moved)),
-			]
-	mark(company, [*moved, *settled])
-	return notes
+			label = particular.replace("_", " ")
+			kept.append(NOT_SAVED.format(company, label))
+			frappe.log_error(title=REFUSED_TITLE, message=REFUSED_LOG.format(company, label, error))
+		mark(company, [particular])
+	return kept
 
 
 def report(notes: list[str]) -> None:

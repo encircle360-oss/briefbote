@@ -42,7 +42,13 @@ NO_TAX_ID_ON_DAY = (
 	"ERP-Germany names neither a VAT ID nor a Steuernummer of the company valid on {0}, the day of this document, so it "
 	"lacks the number it must name. Enter its validity on the tab Legal and Tax of the company."
 )
-DAY_FINDINGS = (NO_MANAGEMENT_ON_DAY, NO_TAX_ID_ON_DAY)
+NO_REGISTERED_OFFICE = (
+	"ERP-Germany names no registered office of the company, which a document of its legal form must name. "
+	"Enter it on the tab Legal and Tax of the company."
+)
+DAY_FINDINGS = (NO_MANAGEMENT_ON_DAY, NO_TAX_ID_ON_DAY, NO_REGISTERED_OFFICE)
+# The legal forms of ERP-Germany whose documents need not name a registered office, unless the company is registered.
+WITHOUT_OFFICE = ("", "Einzelunternehmen", "GbR", "Other")
 MANAGEMENT_ROLES = (
 	"Managing Director",
 	"Executive Board Chair",
@@ -110,11 +116,18 @@ def small_business(company: str, day: date) -> bool | None:
 
 
 def gaps(company: str, particulars) -> list[str]:
-	"""What the company has in ERP-Germany but not on the day of the document: management where it has rows of the
-	management but none in office then, a VAT ID or Steuernummer where it has rows of them but none valid then."""
+	"""What the document must name of the company and ERP-Germany does not give: the registered office of a company
+	whose legal form or register asks for it, management where it has rows of the management but none in office on the
+	day of the document, a VAT ID or Steuernummer where it has rows of them but none valid then."""
 	if not company or not installed():
 		return []
 	found = []
+	if not particulars.registered_office:
+		form = frappe.db.get_value("Company", company, ["legal_form", "register_number"], as_dict=True) or {
+			{}
+		}
+		if (form.get("legal_form") or "") not in WITHOUT_OFFICE or form.get("register_number"):
+			found.append(NO_REGISTERED_OFFICE)
 	management = particulars.managing_directors or particulars.executive_board or particulars.liable_partners
 	if not management and frappe.db.count(
 		"Company Officer", {"parent": company, "parenttype": "Company", "role": ("in", MANAGEMENT_ROLES)}

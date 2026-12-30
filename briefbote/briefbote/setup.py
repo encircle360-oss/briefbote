@@ -77,6 +77,7 @@ def _company(company: str) -> checks.Company:
 		classification=tax_cases.classification_state(),
 		identity=identity.state(),
 		left_tax_number=_left_tax_number(company),
+		left_particulars=_left_particulars(company),
 		small_business_unknown=_small_business_unknown(company),
 		unmapped_sales=_unclassified(tax_cases.SALES_TEMPLATE, company),
 		unmapped_purchase=_unclassified(tax_cases.PURCHASE_TEMPLATE, company),
@@ -96,6 +97,54 @@ def _left_tax_number(company: str) -> str:
 	):
 		return ""
 	return number
+
+
+def _left_particulars(company: str) -> tuple[tuple[str, str], ...]:
+	"""What the earlier settings hold and ERP-Germany does not, with its value, for a person to enter: registered
+	office, register and management; Frappe keeps the columns of the fields the settings no longer have."""
+	if not identity.installed():
+		return ()
+	columns = set(frappe.db.get_table_columns(SETTINGS))
+	wanted = [
+		column
+		for column in (
+			"registered_office",
+			"register_court",
+			"register_number",
+			"managing_directors",
+			"executive_board",
+			"supervisory_board_chair",
+		)
+		if column in columns
+	]
+	if not wanted:
+		return ()
+	old = frappe.db.get_value(SETTINGS, company, wanted, as_dict=True) or {}
+	held = (
+		frappe.db.get_value(
+			"Company", company, ["registered_office", "register_number", "register_court"], as_dict=True
+		)
+		or {}
+	)
+	found = []
+	if (old.get("registered_office") or "").strip() and not held.get("registered_office"):
+		found.append((checks.LEFT_REGISTERED_OFFICE, old.registered_office.strip()))
+	register = ", ".join(
+		part
+		for part in ((old.get("register_court") or "").strip(), (old.get("register_number") or "").strip())
+		if part
+	)
+	if register and not (held.get("register_number") or held.get("register_court")):
+		found.append((checks.LEFT_REGISTER, register))
+	management = ", ".join(
+		line.strip()
+		for column in ("managing_directors", "executive_board", "supervisory_board_chair")
+		for line in (old.get(column) or "").splitlines()
+		if line.strip()
+	)
+	if management and not frappe.db.count("Company Officer", {"parent": company, "parenttype": "Company"}):
+		found.append((checks.LEFT_MANAGEMENT, management))
+	return tuple(found)
 
 
 def _unclassified(doctype: str, company: str) -> tuple[str, ...]:
