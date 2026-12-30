@@ -77,14 +77,6 @@ jobs:
           path: .erp-germany/release
           persist-credentials: false
 
-      - name: Get ERP-Germany at the commit whose identity Briefbote reads
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: encircle360-oss/erp-germany
-          ref: bf2b40c4051f58f450024fd3e27fe4afbd4f364c
-          path: .erp-germany/main
-          persist-credentials: false
-
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
@@ -166,17 +158,21 @@ jobs:
         # briefbote/tests/without_erp_germany.py: without ERP-Germany, and with its latest release, which keeps no
         # identity yet, every printout prints the particulars ERPNext keeps with a finding for the rest, and the check
         # of the settings names the missing source. Then ERP-Germany is updated to the commit of its main branch whose
-        # identity Briefbote reads, as an operator updates it; every step below runs with it. ERP-Germany lives in the
-        # folder erp_germany of its repository, which bench get-app cannot fetch, so it is installed the way its image
-        # installs it.
+        # identity Briefbote reads, as an operator updates it; every step below runs with it. Up to its latest release
+        # the app lives in the folder erp_germany of its repository, which bench get-app cannot fetch, so the release is
+        # installed the way its image installed it; from the pinned commit on, it lives at the root of the repository,
+        # which the update fetches.
+        env:
+          ERP_GERMANY_COMMIT: 094ac787f73c58843fc70c638847e14f70ec7acd
         run: |
           bench --site test_site execute briefbote.tests.without_erp_germany.check --kwargs "{'state': 'absent'}"
           "$GITHUB_WORKSPACE/.github/scripts/erp-germany-app.sh" "$GITHUB_WORKSPACE/.erp-germany/release" "$RUNNER_TEMP/erp-germany-app/erp_germany"
           bench get-app erp_germany "$RUNNER_TEMP/erp-germany-app/erp_germany"
           bench --site test_site install-app erp_germany
           bench --site test_site execute briefbote.tests.without_erp_germany.check --kwargs "{'state': 'too old'}"
-          "$GITHUB_WORKSPACE/.github/scripts/erp-germany-app.sh" "$GITHUB_WORKSPACE/.erp-germany/main" "$RUNNER_TEMP/erp-germany-app/erp_germany"
-          git -C apps/erp_germany pull --quiet --ff-only
+          git -C apps/erp_germany remote set-url origin https://github.com/encircle360-oss/erp-germany
+          git -C apps/erp_germany fetch --quiet --depth 1 origin "$ERP_GERMANY_COMMIT"
+          git -C apps/erp_germany checkout --quiet --force "$ERP_GERMANY_COMMIT"
           bench --site test_site migrate
 
       - name: Run the Frappe tests
@@ -407,14 +403,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Get ERP-Germany at the commit whose identity Briefbote reads
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: encircle360-oss/erp-germany
-          ref: bf2b40c4051f58f450024fd3e27fe4afbd4f364c
-          path: .erp-germany/main
-          persist-credentials: false
-
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
@@ -446,6 +434,7 @@ jobs:
           FORDERUNGSBOTE_COMMIT: 0915e826a1dc6a270b439be244aca97747a5204d
           EU_EINVOICE_TAG: v16.5.0
           EU_EINVOICE_COMMIT: aca0087695ba06f8a5f4dc3318e6fd161149bded
+          ERP_GERMANY_COMMIT: 094ac787f73c58843fc70c638847e14f70ec7acd
         run: |
           bench get-app erpnext --branch version-16
           bench get-app eu_einvoice https://github.com/alyf-de/eu_einvoice --branch "$EU_EINVOICE_TAG"
@@ -461,8 +450,9 @@ jobs:
           bench new-site --db-root-password root --admin-password admin test_site
           bench --site test_site install-app erpnext
           bench --site test_site install-app eu_einvoice
-          "$GITHUB_WORKSPACE/.github/scripts/erp-germany-app.sh" "$GITHUB_WORKSPACE/.erp-germany/main" "$RUNNER_TEMP/erp-germany-app/erp_germany"
-          bench get-app erp_germany "$RUNNER_TEMP/erp-germany-app/erp_germany"
+          bench get-app erp_germany https://github.com/encircle360-oss/erp-germany --branch main
+          git -C apps/erp_germany fetch --quiet --depth 1 https://github.com/encircle360-oss/erp-germany "$ERP_GERMANY_COMMIT"
+          git -C apps/erp_germany checkout --quiet "$ERP_GERMANY_COMMIT"
 
       - name: Set up SEPA direct debit with the earlier Briefbote
         working-directory: /home/runner/frappe-bench
@@ -538,14 +528,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Get ERP-Germany at the commit whose identity Briefbote reads
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: encircle360-oss/erp-germany
-          ref: bf2b40c4051f58f450024fd3e27fe4afbd4f364c
-          path: .erp-germany/main
-          persist-credentials: false
-
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
@@ -569,12 +551,12 @@ jobs:
       - name: Get the released Briefbote and ERP-Germany
         working-directory: /home/runner/frappe-bench
         # The released Briefbote is the latest release, whose Einstellungen Geschäftspost kept the particulars of the
-        # company. ERP-Germany is the commit of its main branch whose identity Briefbote reads; it lives in the folder
-        # erp_germany of its repository and is installed the way its image installs it.
+        # company. ERP-Germany is the commit of its main branch whose identity Briefbote reads.
         env:
           CI: 'Yes'
           BRIEFBOTE_RELEASE: v0.4.1
           BRIEFBOTE_RELEASE_COMMIT: 5226f022a4b371dc8add4292ecd782c0c2fb138e
+          ERP_GERMANY_COMMIT: 094ac787f73c58843fc70c638847e14f70ec7acd
         run: |
           bench get-app erpnext --branch version-16
           bench get-app briefbote "$GITHUB_WORKSPACE"
@@ -582,8 +564,9 @@ jobs:
           git -C apps/briefbote fetch --quiet --depth 1 https://github.com/encircle360-oss/briefbote "refs/tags/$BRIEFBOTE_RELEASE:refs/tags/$BRIEFBOTE_RELEASE"
           test "$(git -C apps/briefbote rev-parse "$BRIEFBOTE_RELEASE^{commit}")" = "$BRIEFBOTE_RELEASE_COMMIT"
           git -C apps/briefbote checkout --quiet "$BRIEFBOTE_RELEASE_COMMIT"
-          "$GITHUB_WORKSPACE/.github/scripts/erp-germany-app.sh" "$GITHUB_WORKSPACE/.erp-germany/main" "$RUNNER_TEMP/erp-germany-app/erp_germany"
-          bench get-app erp_germany "$RUNNER_TEMP/erp-germany-app/erp_germany"
+          bench get-app erp_germany https://github.com/encircle360-oss/erp-germany --branch main
+          git -C apps/erp_germany fetch --quiet --depth 1 https://github.com/encircle360-oss/erp-germany "$ERP_GERMANY_COMMIT"
+          git -C apps/erp_germany checkout --quiet "$ERP_GERMANY_COMMIT"
           bench setup requirements --dev
           bench new-site --db-root-password root --admin-password admin test_site
           bench --site test_site install-app erpnext

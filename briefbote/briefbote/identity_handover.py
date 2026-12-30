@@ -1,23 +1,25 @@
 """Hand the particulars of the company that the Einstellungen Geschäftspost kept to ERP-Germany, which keeps the legal
 and tax identity of a company from now on (docs/schnittstellen.md of ERP-Germany, "Woher die Felder kommen").
 
-It runs after every bench migrate (hooks.py, after_migrate), so that a site that installs ERP-Germany later hands the
-values over with its next migrate. ERP-Germany sets up its fields on the Company in its own after_migrate; this hand-over
-asks it first to do so with its documented install.ensure_identity_schema(), which may be called any number of times.
-Frappe keeps the columns of the fields the settings no longer have, so the values stay readable until they are moved.
+It runs as the post_model_sync patch briefbote.patches.hand_particulars_to_erp_germany, the way ERP-Germany documents a
+sister app's one-time move: ensure_identity_schema() first, then per company the Company document, its fields set and
+its child rows appended only where they are still empty, saved with every check of ERP-Germany, one savepoint per
+company. It runs again after every bench migrate (hooks.py, after_migrate), so that a site that installs ERP-Germany
+later hands the values over with its next migrate; a second run changes nothing. Frappe keeps the columns of the
+fields the settings no longer have, so the values stay readable, also of a company that was skipped.
 
-A value goes to ERP-Germany only where its field is empty; a field that holds another value keeps it, and the
-difference is named. Nothing is assumed: a register number goes over only as register type and number where it begins
-with a register type of ERP-Germany, a register court into a list of courts only where exactly one entry matches.
-Management and Steuernummer need a first day of validity, which the settings never had: they go over as valid from the
-day of the company's first submitted Sales Invoice, the first document that printed them (else from today), and the
-report names that day so that it can be corrected. ERP-Germany checks every value when the company is saved; a value
-it refuses is named with its reason and the others go over. A second run changes nothing and names only what still
-differs. Each note goes into the output of the migration, and each note no earlier entry names into the Error Log.
+Nothing is assumed: a register number goes over as register type and number only where it begins with a register type
+of ERP-Germany, a register court into a list of courts only where exactly one entry matches, a Steuernummer only where
+ERP-Germany's own check (erp_germany.tax_ids.validate) finds nothing blocking without the Bundesland, which the settings
+never had. Management and Steuernummer need a first day of validity, which the settings never had either: they go over
+as valid from the day of the company's first submitted Sales Invoice, the first document that printed them, else from
+the day of the hand-over, and the report names that day so that it can be corrected. A company that does not validate
+with the particulars is skipped. The notes name the company and the particular, never a value; each goes into the
+output of the migration, and each note no earlier entry names into the Error Log.
 """
 
 import frappe
-from frappe.utils import getdate, nowdate
+from frappe.utils import formatdate, getdate, nowdate
 
 from briefbote.briefbote import identity
 
@@ -43,14 +45,15 @@ SUPERVISORY_CHAIR = "Supervisory Board Chair"
 NATURAL_PERSON = "Natural Person"
 TAX_NUMBER = "Tax Number"
 ALL_TAXES = "All Taxes"
+BLOCKING = "blocking"
 CHAIR_MARKS = ("(vorsitz)", "(vorsitzender)", "(vorsitzende)", "(chair)")
 
-DIFFERS = "{0}: the {1} {2} of the Einstellungen Geschäftspost stays there, since the company already has {3} in ERP-Germany. Check which one is right."
-NOT_A_REGISTER = "{0}: the register number {1} of the Einstellungen Geschäftspost begins with no register type of ERP-Germany ({2}); enter register type and number on the tab Legal and Tax of the company."
-NO_COURT = "{0}: the register court {1} of the Einstellungen Geschäftspost matches no entry of the list of register courts; choose it on the tab Legal and Tax of the company."
-MOVED_FROM = "{0}: {1} of the Einstellungen Geschäftspost went to ERP-Germany as valid from {2}, the day of the first submitted Sales Invoice; correct the day on the tab Legal and Tax of the company where it began earlier or later."
-REFUSED = "{0}: ERP-Germany refuses the {1} {2} of the Einstellungen Geschäftspost: {3}"
-NOT_SAVED = "{0}: the company cannot be saved with the particulars of the Einstellungen Geschäftspost, so none went over: {1}"
+DIFFERS = "{0}: the {1} of the Einstellungen Geschäftspost stays there, since the company already has another one in ERP-Germany. Check which one is right."
+NOT_A_REGISTER = "{0}: the register number of the Einstellungen Geschäftspost begins with no register type of ERP-Germany ({1}); enter register type and number on the tab Legal and Tax of the company."
+NO_COURT = "{0}: the register court of the Einstellungen Geschäftspost matches no entry of the list of register courts; choose it on the tab Legal and Tax of the company."
+NOT_A_TAX_NUMBER = "{0}: ERP-Germany's check refuses the Steuernummer of the Einstellungen Geschäftspost ({1}); enter it with its Bundesland on the tab Legal and Tax of the company."
+MOVED_FROM = "{0}: the {1} of the Einstellungen Geschäftspost went to ERP-Germany as valid from {2}, the day of the first submitted Sales Invoice or of the hand-over; correct the day on the tab Legal and Tax of the company where it began earlier or later."
+NOT_SAVED = "{0}: the company does not validate with the particulars of the Einstellungen Geschäftspost ({1}), so none went over. Save the company on its tab Legal and Tax to see why."
 
 
 def execute() -> None:
@@ -126,139 +129,110 @@ def court(doc, value: str) -> str | None:
 	return found[0] if len(found) == 1 else None
 
 
+def tax_number_problems(value: str) -> list[str]:
+	"""The codes of ERP-Germany's check that refuse a Steuernummer without its Bundesland."""
+	findings = frappe.get_attr(f"{identity.APP}.tax_ids.validate")("tax_number", value, None)
+	return [finding.code for finding in findings if finding.severity == BLOCKING]
+
+
 def _same(first, second) -> bool:
 	return " ".join(str(first or "").split()).casefold() == " ".join(str(second or "").split()).casefold()
 
 
-def plan(company: str, old) -> tuple[list, list[str]]:
-	"""What goes to the company, as changes to apply to its document, and the notes on what does not."""
-	doc = frappe.get_doc(COMPANY, company)
-	changes, notes = [], []
+def apply(doc, old) -> tuple[list[str], list[str]]:
+	"""Set on the company what the settings hold and the company lacks; the particulars set and the notes on the rest."""
+	company = doc.name
+	moved, notes = [], []
 	office = (old.get("registered_office") or "").strip()
 	if office:
 		if not doc.get("registered_office"):
-			changes.append(
-				("registered office", office, lambda doc, value=office: doc.set("registered_office", value))
-			)
+			doc.registered_office = office
+			moved.append("registered office")
 		elif not _same(doc.registered_office, office):
-			notes.append(DIFFERS.format(company, "registered office", office, doc.registered_office))
+			notes.append(DIFFERS.format(company, "registered office"))
 	number = (old.get("register_number") or "").strip()
 	if number:
 		parsed = register(number)
 		held = " ".join(part for part in (doc.get("register_type"), doc.get("register_number")) if part)
 		if parsed is None:
-			notes.append(NOT_A_REGISTER.format(company, number, ", ".join(REGISTER_TYPES)))
+			notes.append(NOT_A_REGISTER.format(company, ", ".join(REGISTER_TYPES)))
 		elif not doc.get("register_number"):
-			changes.append(
-				(
-					"register number",
-					number,
-					lambda doc, value=parsed: doc.update(
-						{"register_type": value[0], "register_number": value[1]}
-					),
-				)
-			)
+			doc.register_type, doc.register_number = parsed
+			moved.append("register number")
 		elif not _same(held, number):
-			notes.append(DIFFERS.format(company, "register number", number, held))
+			notes.append(DIFFERS.format(company, "register number"))
 	written = (old.get("register_court") or "").strip()
 	if written:
 		chosen = court(doc, written)
 		if not doc.get("register_court"):
 			if chosen is None:
-				notes.append(NO_COURT.format(company, written))
+				notes.append(NO_COURT.format(company))
 			else:
-				changes.append(
-					("register court", written, lambda doc, value=chosen: doc.set("register_court", value))
-				)
+				doc.register_court = chosen
+				moved.append("register court")
 		elif not (_same(doc.register_court, written) or _same(doc.register_court, chosen)):
-			notes.append(DIFFERS.format(company, "register court", written, doc.register_court))
+			notes.append(DIFFERS.format(company, "register court"))
 	day = first_day(company)
 	named = officers_of(old)
-	for roles in ((MANAGING_DIRECTOR,), (BOARD_CHAIR, BOARD_MEMBER), (SUPERVISORY_CHAIR,)):
+	for label, roles in (
+		("managing directors", (MANAGING_DIRECTOR,)),
+		("executive board", (BOARD_CHAIR, BOARD_MEMBER)),
+		("chair of the supervisory board", (SUPERVISORY_CHAIR,)),
+	):
 		wanted = [(name, role) for name, role in named if role in roles]
 		if not wanted:
 			continue
 		held = [(row.officer_name, row.role) for row in doc.get("officers") or () if row.role in roles]
-		text = ", ".join(name for name, _role in wanted)
 		if not held:
-			changes.append(
-				(
-					"management",
-					text,
-					lambda doc, rows=wanted, day=day: [
-						doc.append(
-							"officers",
-							{
-								"officer_name": name,
-								"officer_kind": NATURAL_PERSON,
-								"role": role,
-								"from_date": day,
-							},
-						)
-						for name, role in rows
-					],
+			for name, role in wanted:
+				doc.append(
+					"officers",
+					{"officer_name": name, "officer_kind": NATURAL_PERSON, "role": role, "from_date": day},
 				)
-			)
-			notes.append(MOVED_FROM.format(company, text, frappe.utils.formatdate(day)))
+			moved.append(label)
+			notes.append(MOVED_FROM.format(company, label, formatdate(day)))
 		elif {(name.casefold(), role) for name, role in held} != {
 			(name.casefold(), role) for name, role in wanted
 		}:
-			notes.append(DIFFERS.format(company, "management", text, ", ".join(name for name, _role in held)))
+			notes.append(DIFFERS.format(company, label))
 	tax_number = (old.get("tax_number") or "").strip()
 	if tax_number:
 		held = [row for row in doc.get("tax_registrations") or () if row.kind == TAX_NUMBER]
-		if not held:
-			changes.append(
-				(
-					"Steuernummer",
-					tax_number,
-					lambda doc, value=tax_number, day=day: doc.append(
-						"tax_registrations",
-						{"kind": TAX_NUMBER, "scope": ALL_TAXES, "number": value, "valid_from": day},
-					),
-				)
+		problems = tax_number_problems(tax_number)
+		if held:
+			if not any(_same(row.number, tax_number) or _same(row.elster_number, tax_number) for row in held):
+				notes.append(DIFFERS.format(company, "Steuernummer"))
+		elif problems:
+			notes.append(NOT_A_TAX_NUMBER.format(company, ", ".join(problems)))
+		else:
+			doc.append(
+				"tax_registrations",
+				{"kind": TAX_NUMBER, "scope": ALL_TAXES, "number": tax_number, "valid_from": day},
 			)
-			notes.append(MOVED_FROM.format(company, tax_number, frappe.utils.formatdate(day)))
-		elif not any(_same(row.number, tax_number) or _same(row.elster_number, tax_number) for row in held):
-			notes.append(
-				DIFFERS.format(company, "Steuernummer", tax_number, ", ".join(row.number for row in held))
-			)
-	return changes, notes
-
-
-def _save(company: str, changes: list) -> None:
-	doc = frappe.get_doc(COMPANY, company)
-	for _label, _value, apply in changes:
-		apply(doc)
-	doc.save(ignore_permissions=True)
+			moved.append("Steuernummer")
+			notes.append(MOVED_FROM.format(company, "Steuernummer", formatdate(day)))
+	return moved, notes
 
 
 def hand_over(company: str, old) -> list[str]:
-	"""Move what the settings of the company hold into its empty fields of ERP-Germany; the notes on the rest. A change
-	ERP-Germany refuses when the company is saved is left out and named, the others go over."""
-	changes, notes = plan(company, old)
-	if not changes:
-		return notes
+	"""Move what the settings of the company hold into its empty fields of ERP-Germany, in a savepoint of its own; the
+	notes on the rest. A company that does not validate is skipped and named, without a value."""
 	frappe.db.savepoint(SAVEPOINT)
-	try:
-		_save(company, changes)
+	doc = frappe.get_doc(COMPANY, company)
+	moved, notes = apply(doc, old)
+	if not moved:
 		return notes
+	try:
+		doc.save(ignore_permissions=True)
 	except frappe.ValidationError:
 		frappe.db.rollback(save_point=SAVEPOINT)
 		frappe.clear_last_message()
-	kept = []
-	for change in changes:
-		frappe.db.savepoint(SAVEPOINT)
-		try:
-			_save(company, [*kept, change])
-			kept.append(change)
-		except frappe.ValidationError as error:
-			frappe.db.rollback(save_point=SAVEPOINT)
-			frappe.clear_last_message()
-			notes.append(REFUSED.format(company, change[0], change[1], error))
-			notes = [note for note in notes if not note.startswith(f"{company}: {change[1]} ")]
-	if not kept:
-		notes.append(NOT_SAVED.format(company, ", ".join(change[0] for change in changes)))
+		kept = [
+			note
+			for note in notes
+			if not note.startswith(f"{company}: the ") or "went to ERP-Germany" not in note
+		]
+		return [*kept, NOT_SAVED.format(company, ", ".join(moved))]
 	return notes
 
 

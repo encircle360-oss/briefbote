@@ -7,3 +7,4 @@ briefbote.patches.hand_sepa_mandates_to_forderungsbote
 # Patches added in this section will be executed after doctypes are migrated
 briefbote.patches.hand_base_rates_to_forderungsbote
 briefbote.patches.store_consumer_notice_of_submitted_invoices
+briefbote.patches.hand_particulars_to_erp_germany

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The app erp_germany lives in the folder erp_germany of the repository of ERP-Germany, which bench get-app cannot
-# fetch. This script copies that folder of a checkout ($1) into a git repository ($2) with one commit per call, so that
+# Up to the release v16.64.1-4, the app erp_germany lives in the folder erp_germany of the repository of ERP-Germany,
+# which bench get-app cannot fetch. This script copies that folder of a checkout ($1) into a git repository ($2) with one commit per call, so that
 # bench get-app installs it from there as from any repository and git pull in apps/erp_germany updates it.
 set -euo pipefail
 checkout="$1"
