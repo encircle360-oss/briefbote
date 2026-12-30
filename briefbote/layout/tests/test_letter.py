@@ -195,7 +195,7 @@ class FootTest(TestCase):
 		)
 
 	def test_the_foot_shows_the_first_bank_account(self):
-		second = Bank(name="Zweite Bank", iban="DE89370400440532013000")
+		second = Bank(name="Zweite Bank", iban="DE65123456780532013000")
 		company = Company(name="Beispiel GmbH", banks=(*COMPANY.banks, second))
 		self.assertEqual(
 			letter.foot_blocks(company, german)[1],
@@ -208,22 +208,22 @@ class FootTest(TestCase):
 	def test_a_long_bank_gives_its_vat_id_to_the_register_or_leaves_out_its_name(self):
 		long = Bank(
 			name="Volks- und Raiffeisenbank Musterstadt-Beispielhausen eG",
-			iban="FR7630006000011234567890189",
-			bic="GENODEF1XYZ",
+			iban="FR7612345000012345678901839",
+			bic="BSPVDEF0XYZ",
 		)
 		small = Company(name="Beispiel GmbH", register_number="HRB 1", vat_id="DE000000000", banks=(long,))
 		register, taxes = letter.foot_blocks(small, german)[1:]
 		self.assertEqual(register, ["HRB\u00a01", "USt-IdNr.: DE000000000"])
-		self.assertEqual(taxes[:2], [long.name, "BIC\u00a0GENODEF1XYZ"])
+		self.assertEqual(taxes[:2], [long.name, "BIC\u00a0BSPVDEF0XYZ"])
 		full = Company(**{field: getattr(COMPANY, field) for field in COMPANY.__slots__} | {"banks": (long,)})
 		taxes = letter.foot_blocks(full, german)[3]
-		self.assertEqual(taxes[:2], ["USt-IdNr.: DE000000000", "BIC\u00a0GENODEF1XYZ"])
+		self.assertEqual(taxes[:2], ["USt-IdNr.: DE000000000", "BIC\u00a0BSPVDEF0XYZ"])
 		self.assertNotIn(long.name, taxes)
-		self.assertTrue(taxes[2].startswith("IBAN\u00a0FR76 3000"))
+		self.assertTrue(taxes[2].startswith("IBAN\u00a0FR76 1234"))
 
 	def test_a_long_bank_without_a_bic_keeps_its_name(self):
 		long = Bank(
-			name="Volks- und Raiffeisenbank Musterstadt-Beispielhausen eG", iban="FR7630006000011234567890189"
+			name="Volks- und Raiffeisenbank Musterstadt-Beispielhausen eG", iban="FR7612345000012345678901839"
 		)
 		full = Company(
 			**{field: getattr(COMPANY, field) for field in COMPANY.__slots__}
