@@ -425,7 +425,7 @@ def briefbote_invoice(doc) -> dict:
 		t(text).format(*values)
 		for text, values in document.notices(kind, tax_case, is_small_business, reason)
 	]
-	if tells_consumer_default(doc, kind):
+	if prints_consumer_default(doc, kind):
 		notices.append(t(document.CONSUMER_DEFAULT))
 	settlement = _settlement(doc, settled) if final else None
 	return {
@@ -917,6 +917,20 @@ def tells_consumer_default(doc, kind: document.Kind) -> bool:
 	consumer (briefbote/briefbote/dunning.py), so that no Dunning assumes a notice the invoice did not carry."""
 	consumer = receivables.consumer(doc.customer)
 	return document.tells_default(kind, consumer, payment_notice.asks_transfer(_instalments(doc)))
+
+
+# Whether the printout of a submitted Sales Invoice carries the notice of § 286 Abs. 3 BGB, stored on submitting
+# (briefbote/briefbote/dunning.py, fixtures/custom_field.json).
+CONSUMER_NOTICE_FIELD = "briefbote_consumer_notice"
+
+
+def prints_consumer_default(doc, kind: document.Kind) -> bool:
+	"""Whether the printout carries the notice: a submitted or cancelled invoice prints what it stored on submitting,
+	which is what Briefbote answers Forderungsbote, so that paper and answer never differ whatever changes later; a
+	draft decides by the rule as it reads today (tells_consumer_default)."""
+	if doc.docstatus:
+		return bool(doc.get(CONSUMER_NOTICE_FIELD))
+	return tells_consumer_default(doc, kind)
 
 
 def purchase_case(doc) -> document.TaxCase:

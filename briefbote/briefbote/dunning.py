@@ -14,6 +14,7 @@ from frappe.utils import cint, flt, formatdate, getdate
 
 from briefbote.briefbote import receivables
 from briefbote.briefbote.printing import (
+	CONSUMER_NOTICE_FIELD,
 	company_particulars,
 	document_status,
 	invoice_kind,
@@ -31,8 +32,7 @@ FINDINGS_TITLE = "This letter claims nothing until the following is resolved:"
 # The title of a Dunning without a Dunning Type.
 UNTITLED = "Reminder"
 CURRENCY = {"fieldtype": "Currency", "options": "currency"}
-# Whether the printout of a submitted Sales Invoice carried the notice of § 286 Abs. 3 BGB (fixtures/custom_field.json).
-NOTICE_FIELD = "briefbote_consumer_notice"
+NOTICE_FIELD = CONSUMER_NOTICE_FIELD
 PERCENT = {"fieldtype": "Float", "precision": 2}
 
 
