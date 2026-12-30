@@ -1179,6 +1179,7 @@ def make_customer(key: str, customer: Customer) -> None:
 			customer_name=customer.name,
 			customer_type=customer.customer_type,
 			tax_id=customer.tax_id,
+			consumer=int(customer.customer_type == "Individual"),
 		)
 		return
 	address = insert(
@@ -1201,6 +1202,7 @@ def make_customer(key: str, customer: Customer) -> None:
 		customer_type=customer.customer_type,
 		tax_id=customer.tax_id,
 		customer_primary_address=address,
+		consumer=int(customer.customer_type == "Individual"),
 	)
 
 

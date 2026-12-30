@@ -115,6 +115,22 @@ class CheckTest(TestCase):
 		)
 		self.assertIn("Update Forderungsbote", check.RECEIVABLES_TOO_OLD)
 
+	def test_a_level_without_letter_text_and_a_dunning_type_without_level_are_warnings(self):
+		"""Their dunning letters print a finding instead of a claim (briefbote/dunning/letter.py)."""
+		company = replace(
+			COMPLETE, levels_without_text=("1. Mahnung - BSP",), types_without_level=("Mahnart - BSP",)
+		)
+		self.assertEqual(
+			check.findings(company),
+			[
+				Finding(check.WARNING, check.LEVEL_WITHOUT_TEXT, ("1. Mahnung - BSP",)),
+				Finding(check.WARNING, check.TYPE_WITHOUT_LEVEL, ("Mahnart - BSP",)),
+			],
+		)
+
+	def test_without_forderungsbote_the_check_says_that_dunning_letters_claim_nothing(self):
+		self.assertIn("dunning letters claim nothing", check.NO_RECEIVABLES)
+
 	def test_a_template_without_case_names_steuerbote(self):
 		for text in (check.UNMAPPED_SALES, check.UNMAPPED_PURCHASE):
 			with self.subTest(text=text):

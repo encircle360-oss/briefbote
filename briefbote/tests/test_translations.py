@@ -11,7 +11,6 @@ import re
 from pathlib import Path
 from unittest import TestCase
 
-from briefbote.dunning import bundesbank, interest
 from briefbote.invoice import advance_invoice, advances, completeness, document, payment_notice, self_billing
 from briefbote.layout import letter, status
 from briefbote.sales import proforma
@@ -234,13 +233,6 @@ class DeskTextsTest(TestCase):
 		}
 		self.assertTrue(texts)
 		self.assertEqual(sorted(texts - desk_german().keys()), [])
-
-	def test_every_text_of_the_base_rate_and_its_retrieval_reads_in_german(self):
-		texts = {*bundesbank.TEXTS, interest.MISSING_HALF_YEAR, interest.NO_BASE_RATE_TODAY}
-		self.assertEqual(sorted(texts - desk_german().keys()), [])
-
-	def test_the_button_of_the_retrieval_reads_jetzt_abrufen(self):
-		self.assertEqual(desk_german()[bundesbank.FETCH_NOW], "Jetzt abrufen")
 
 	def test_the_field_of_the_purchase_invoice_reads_in_german(self):
 		for field in json.loads((APP / "fixtures" / "custom_field.json").read_text(encoding="utf-8")):

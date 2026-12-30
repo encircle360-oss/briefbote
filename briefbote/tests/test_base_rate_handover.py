@@ -1,0 +1,82 @@
+"""The patch that hands the base rates of the earlier settings to Forderungsbote
+(briefbote/patches/hand_base_rates_to_forderungsbote.py), on a site with Forderungsbote as CI has it. The table of the
+earlier settings is made for the test as the earlier Briefbote had it, so the class commits and cleans up. The upgrade
+from the earlier Briefbote itself is proven by CI (briefbote/tests/upgrade_receivables.py)."""
+
+from datetime import date
+from unittest.mock import patch
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from briefbote.patches import hand_base_rates_to_forderungsbote as handover
+
+TABLE = f"tab{handover.TABLE}"
+ROWS = (
+	# Published and held by the series: stays as the series has it.
+	("Beispiel GmbH", date(2026, 7, 1), 9.99),
+	# Entered by hand for a half-year the series lacks, the same in two companies: added.
+	("Beispiel GmbH", date(2031, 1, 1), 2.52),
+	("Kleinbetrieb Beispiel", date(2031, 1, 1), 2.52),
+	# Two companies disagree: left out.
+	("Beispiel GmbH", date(2031, 7, 1), 2.77),
+	("Kleinbetrieb Beispiel", date(2031, 7, 1), 2.78),
+	# No 1 January or 1 July, and outside the band: left out.
+	("Beispiel GmbH", date(2032, 3, 1), 2.0),
+	("Beispiel GmbH", date(2032, 1, 1), 25.0),
+)
+ADDED = date(2031, 1, 1)
+
+
+class BaseRateHandoverTest(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		cls.series = frappe.get_attr("forderungsbote.api.GERMAN_BASE_RATE")
+		frappe.db.sql_ddl(
+			f"create table if not exists `{TABLE}` "
+			"(name varchar(140) primary key, parent varchar(140), valid_from date, rate decimal(21,9))"
+		)
+		for index, (parent, day, rate) in enumerate(ROWS):
+			frappe.db.sql(
+				f"insert into `{TABLE}` (name, parent, valid_from, rate) values (%s, %s, %s, %s)",
+				(f"rate-{index}", parent, day, rate),
+			)
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the table stands under the class
+
+	@classmethod
+	def tearDownClass(cls):
+		frappe.db.sql_ddl(f"drop table if exists `{TABLE}`")
+		frappe.db.delete(
+			"Reference Interest Rate Value",
+			{"parent": cls.series, "valid_from": ("in", [ADDED, date(2031, 7, 1), date(2032, 3, 1)])},
+		)
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the table stands under the class
+		super().tearDownClass()
+
+	def values(self) -> dict:
+		return {
+			row.valid_from: row.rate
+			for row in frappe.get_all(
+				"Reference Interest Rate Value", filters={"parent": self.series}, fields=["valid_from", "rate"]
+			)
+		}
+
+	def test_a_rate_entered_by_hand_goes_to_the_series_and_nothing_it_holds_changes(self):
+		before = self.values()
+		handover.execute()
+		after = self.values()
+		self.assertEqual(after[ADDED], 2.52)
+		self.assertEqual(after[date(2026, 7, 1)], before[date(2026, 7, 1)])
+		for day in (date(2031, 7, 1), date(2032, 3, 1), date(2032, 1, 1)):
+			with self.subTest(day=day):
+				self.assertNotIn(day, after)
+		handover.execute()
+		self.assertEqual(self.values(), after)
+
+	def test_without_forderungsbote_nothing_happens(self):
+		apps = [app for app in frappe.get_installed_apps() if app != handover.APP]
+		with patch.object(handover.frappe, "get_installed_apps", return_value=apps):
+			with patch.object(handover.frappe, "get_doc") as get_doc:
+				handover.execute()
+		get_doc.assert_not_called()

@@ -3,7 +3,8 @@ generators, on blank and on pre-printed paper, checked page by page with the che
 
 	bench --site <site> execute briefbote.tests.print_proof_dunning.run --kwargs "{'directory': '<directory>'}"
 
-A Dunning has no positions; its table is that of the open invoices, which ends with their sum.
+A Dunning has no positions; its table is that of the open invoices, which ends with their sum. A Dunning that claims
+interest lists its periods after the sum, as Forderungsbote stored them.
 """
 
 import dataclasses
@@ -16,6 +17,7 @@ HEAD_EN = "Invoice Date Due Date Amount Paid Open Days"
 OPEN = "Offene Rechnungen"
 NO_INVOICE = ("Rechnungsnummer", "Rechnungsdatum", "Leistungsdatum")
 NO_CHARGES = ("Verzugszinsen", "Pauschale")
+PERIODS = "Berechnung der Verzugszinsen"
 DUNNING = {"doctype": "Dunning", "print_format": "Mahnung", "table_head": HEAD}
 
 CASES = (
@@ -27,26 +29,35 @@ CASES = (
 			"Zahlungserinnerung MZ-2026-0001",
 			"RE-2026-0202",
 			"RE-2026-0203",
-			"bis zum 20.11.2026",
+			"Sehr geehrte Damen und Herren,",
+			"bis zum 24.11.2026",
+			"Zahlungsfrist 24.11.2026",
+			"Mit freundlichen Grüßen",
 			"Zahlungen, die bis zum 10.11.2026 eingegangen sind, sind berücksichtigt.",
 			"DE02 1203 0000 0000 2020 51",
 		),
-		(*NO_INVOICE, *NO_CHARGES),
+		(*NO_INVOICE, *NO_CHARGES, PERIODS),
 		papers=("eigenes-papier", "briefpapier"),
 		kept=(OPEN,),
 		**DUNNING,
 	),
 	Case(
 		"MZ-2026-0002",
-		(1, 2),
+		(1, 3),
 		"Gesamtbetrag",
 		(
-			"Mahnung MZ-2026-0002",
+			"1. Mahnung MZ-2026-0002",
+			"Zahlungsfrist 09.12.2026",
 			"Verzugszinsen (§ 288 BGB) bis 25.11.2026",
 			"Pauschale (§ 288 Abs. 5 BGB)",
 			"1.880,00 €",
 			"500,00 €",
 			"191",
+			PERIODS,
+			"18.06.2026",
+			"30.06.2026",
+			"01.07.2026",
+			"Basiszinssatz § 247 BGB zuzüglich 9 Prozentpunkte",
 		),
 		NO_INVOICE,
 		papers=("eigenes-papier", "briefpapier"),
@@ -55,9 +66,15 @@ CASES = (
 	),
 	Case(
 		"MZ-2026-0003",
-		(1, 1),
+		(1, 2),
 		"Gesamtbetrag",
-		("Mahnung MZ-2026-0003", "Verzugszinsen (§ 288 BGB)"),
+		(
+			"1. Mahnung (Verbraucher) MZ-2026-0003",
+			"Verzugszinsen (§ 288 BGB)",
+			PERIODS,
+			"16.10.2026",
+			"zuzüglich 5 Prozentpunkte",
+		),
 		(*NO_INVOICE, "Pauschale"),
 		kept=(OPEN, "Gesamtbetrag"),
 		**DUNNING,
@@ -66,8 +83,16 @@ CASES = (
 		"MZ-2026-0005",
 		(1, 1),
 		OPEN,
-		("2. Mahnung MZ-2026-0005", "übersteigen"),
-		(*NO_INVOICE, "Verzugszinsen (§ 288 BGB) bis", "Pauschale (", "Bitte überweisen", "Bankverbindung"),
+		("Mahnung mit Zinssatz MZ-2026-0005", "keine Stufe von Forderungsbote"),
+		(
+			*NO_INVOICE,
+			"Verzugszinsen (§ 288 BGB) bis",
+			"Pauschale (",
+			"Bitte überweisen",
+			"Bankverbindung",
+			"Zahlungsfrist",
+			PERIODS,
+		),
 		kept=(OPEN,),
 		**DUNNING,
 	),
@@ -75,8 +100,8 @@ CASES = (
 		"MZ-2026-0006",
 		(2, 8),
 		OPEN,
-		("Letzte Mahnung MZ-2026-0006", "RE-2026-0340", "spätestens"),
-		(*NO_INVOICE, *NO_CHARGES),
+		("2. Mahnung MZ-2026-0006", "RE-2026-0340", "spätestens"),
+		(*NO_INVOICE, *NO_CHARGES, PERIODS),
 		kept=(OPEN,),
 		**DUNNING,
 	),
@@ -84,7 +109,14 @@ CASES = (
 		"MZ-2026-0007",
 		(1, 1),
 		"Open invoices",
-		("Reminder MZ-2026-0007", "RE-2026-0205", "Payments received by 25.11.2026 are taken into account."),
+		(
+			"1. Mahnung MZ-2026-0007",
+			"RE-2026-0205",
+			"Dear Sir or Madam,",
+			"Payment Deadline 09.12.2026",
+			"Payments received by 25.11.2026 are taken into account.",
+			"Kind regards",
+		),
 		("Default interest", "Lump sum"),
 		language="en",
 		particulars=ENGLISH_PARTICULARS,
@@ -118,7 +150,7 @@ CASES = (
 		"MZ-2026-0002",
 		(1, 2),
 		"Gesamtbetrag",
-		("Mahnung MZ-2026-0002",),
+		("1. Mahnung MZ-2026-0002",),
 		(*NO_INVOICE, "Bitte überweisen", "Bankverbindung"),
 		kept=(OPEN, "Gesamtbetrag"),
 		variant="entwurf",
@@ -129,7 +161,7 @@ CASES = (
 		"MZ-2026-0006",
 		(2, 8),
 		OPEN,
-		("Letzte Mahnung MZ-2026-0006",),
+		("2. Mahnung MZ-2026-0006",),
 		(*NO_INVOICE, "Bitte überweisen", "Bankverbindung"),
 		kept=(OPEN,),
 		variant="storniert",

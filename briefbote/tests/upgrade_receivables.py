@@ -1,5 +1,5 @@
-"""The upgrade of a site from the Briefbote that kept SEPA direct debit itself to the Briefbote that reads it from
-Forderungsbote, as CI proves it in the job Upgrade with Forderungsbote, in every order the two apps can come onto a
+"""The upgrade of a site from the Briefbote that kept SEPA direct debit, base rates and dunning levels itself to the
+Briefbote that reads them from Forderungsbote, as CI proves it in the job Upgrade with Forderungsbote, in every order the two apps can come onto a
 site:
 
 	bench --site <site> execute briefbote.tests.upgrade_receivables.before --kwargs "{'directory': '<directory>'}"
@@ -10,15 +10,18 @@ site:
 
 before runs with the earlier Briefbote, from a copy of this file: it sets up direct debit there as that Briefbote kept
 it, in its settings and its DocType SEPA Mandate, with two mandates, a change of one of them in its history and an
-invoice that names one, and writes down the mandates, the text of the printout Rechnung of an invoice collected by
-direct debit and the payment part of its e-invoice (where eu_einvoice is installed). after checks the upgraded site
-against it: the same mandates with their history, now in the module of Forderungsbote, the settings where Forderungsbote
-keeps them, the same printout and the same payment part, and no duplicate hook and no idle twin in the checks of either
-app. kept checks after an app was uninstalled that the mandates and the link of the invoice are still there.
+invoice that names one, a base rate entered by hand and the days and text of its first dunning level, and writes down
+the mandates, the text of the printout Rechnung of an invoice collected by direct debit and the payment part of its
+e-invoice (where eu_einvoice is installed). after checks the upgraded site against it: the same mandates with their
+history, now in the module of Forderungsbote, the settings where Forderungsbote keeps them, the base rate in its series
+and the level still there for its German levels, the same printout and the same payment part, no duplicate hook and no
+idle twin in the checks of either app, and a Mahnung that prints the charges, interest periods and deadline of a
+Dunning Forderungsbote makes on an invoice of its own invented company. kept checks after an app was uninstalled that the mandates and the link of the invoice are still there.
 
 Only Frappe is imported at the top, so that kept also runs once Briefbote has left the site."""
 
 import html
+import importlib
 import json
 import re
 import sys
@@ -51,6 +54,11 @@ FIELDS = (
 )
 RAM = "{urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100}"
 FILE = "receivables-before.json"
+# A base rate entered by hand for a half-year the series of Forderungsbote does not ship, and the first level of the
+# earlier settings; both invented.
+HAND_RATE = ("2027-07-01", 2.52)
+LEVEL_TEXT = "Bitte überweisen Sie den offenen Betrag bis zum {deadline}."
+LEVEL_DAYS = 10
 
 
 def _payment_terms() -> None:
@@ -168,6 +176,10 @@ def before(directory: str) -> None:
 	settings = frappe.get_doc("Business Document Settings", COMPANY)
 	settings.direct_debit_mode_of_payment = DEBIT
 	settings.creditor_identifier = CREDITOR_IDENTIFIER
+	settings.append("base_rates", {"valid_from": HAND_RATE[0], "rate": HAND_RATE[1]})
+	settings.append(
+		"dunning_levels", {"level": 1, "title": "Erinnerung", "text": LEVEL_TEXT, "days_to_pay": LEVEL_DAYS}
+	)
 	settings.save()
 	first = frappe.get_doc(
 		{
@@ -260,6 +272,16 @@ def after(directory: str) -> None:
 		registered = [registered] if isinstance(registered, str) else registered
 		if any(path.startswith("briefbote.") and "direct_debit" in path for path in registered):
 			found.append(f"Briefbote meldet noch {event} der Ausgangsrechnung an.")
+	series = frappe.get_attr("forderungsbote.api.GERMAN_BASE_RATE")
+	rates = dict(frappe.get_attr("forderungsbote.api.reference_rates")(series))
+	if float(rates.get(frappe.utils.getdate(HAND_RATE[0]), 0)) != HAND_RATE[1]:
+		found.append(
+			f"Der Basiszinssatz von Hand fehlt in der Reihe von Forderungsbote: {sorted(rates)[-3:]}"
+		)
+	kept_level = frappe.get_attr("forderungsbote.dunning_levels._print_levels")(COMPANY).get(1)
+	if not kept_level or kept_level.text != LEVEL_TEXT or int(kept_level.days_to_pay) != LEVEL_DAYS:
+		found.append(f"Die Mahnstufe für die deutschen Stufen von Forderungsbote fehlt: {kept_level}")
+	found += mahnung_problems()
 	codes = setup_check_codes()
 	if codes & {"duplicate_hook", "idle_twin"}:
 		found.append(f"Die Prüfung von Forderungsbote meldet {sorted(codes)}.")
@@ -282,3 +304,62 @@ def setup_check_codes() -> set[str]:
 def kept(directory: str) -> None:
 	frappe.set_user("Administrator")
 	_report(_kept_problems(_saved(directory)), "Die Mandate und der Verweis der Rechnung sind geblieben.")
+
+
+def mahnung_problems() -> list[str]:
+	"""A Dunning that Forderungsbote makes and computes on a real invoice prints its charges, interest periods and
+	deadline. The invoice is of the invented company of Forderungsbote's own tests, which has a chart of accounts; its
+	levels are the German levels of Forderungsbote, loaded as on the list of Dunning Types."""
+	from frappe.translate import print_language
+
+	from briefbote.briefbote import dunning
+
+	data = importlib.import_module("forderungsbote.tests.data")
+	data.make()
+	api = "forderungsbote.api."
+	levels = frappe.get_attr("forderungsbote.dunning_levels.load_german_presets")(
+		data.COMPANY, data.account("Zinserträge")
+	)
+	reminder, first = levels[0], levels[1]
+	if not frappe.db.exists("Business Document Settings", data.COMPANY):
+		frappe.get_doc(
+			{
+				"doctype": "Business Document Settings",
+				"company": data.COMPANY,
+				"bank_accounts": [{"bank_account": data.COMPANY_ACCOUNT}],
+			}
+		).insert()
+	invoice = data.invoice(1000, due=-60, submit=True)
+	frappe.get_attr(api + "make_dunning")(
+		invoice.name, [], reminder, posting_date=data.days(-40), submit=True
+	)
+	name = frappe.get_attr(api + "make_dunning")(
+		invoice.name, [], first, posting_date=data.days(0), submit=True
+	)
+	doc = frappe.get_doc("Dunning", name)
+	frappe.db.commit()
+	with print_language("de"):
+		letter = dunning.briefbote_dunning(doc)
+		text = _text(frappe.get_print("Dunning", name, print_format="Mahnung", doc=doc))
+	money = {"fieldtype": "Currency", "options": "currency"}
+	wanted = [
+		frappe.utils.formatdate(doc.payment_deadline),
+		frappe.format(doc.total_interest, money, doc),
+		frappe.format(doc.dunning_fee, money, doc),
+		frappe.format(doc.grand_total, money, doc),
+	]
+	for row in doc.interest_periods:
+		wanted += [
+			frappe.utils.formatdate(row.from_date),
+			frappe.utils.formatdate(row.to_date),
+			frappe.format(row.amount, money, doc),
+		]
+	found = []
+	if letter["findings"] or not doc.interest_periods or not doc.payment_deadline or not doc.dunning_fee:
+		found.append(f"Die Mahnung {name} fordert nicht, was sie trägt: {letter['findings']}")
+	found += [
+		f"Die Mahnung {name} druckt „{value}“ nicht: {text}"
+		for value in (" ".join(value.split()) for value in wanted)
+		if value not in text
+	]
+	return found
