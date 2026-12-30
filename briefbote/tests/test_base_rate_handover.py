@@ -37,11 +37,11 @@ class BaseRateHandoverTest(IntegrationTestCase):
 			f"create table if not exists `{TABLE}` "
 			"(name varchar(140) primary key, parent varchar(140), valid_from date, rate decimal(21,9))"
 		)
+		table = frappe.qb.DocType(handover.TABLE)
 		for index, (parent, day, rate) in enumerate(ROWS):
-			frappe.db.sql(
-				f"insert into `{TABLE}` (name, parent, valid_from, rate) values (%s, %s, %s, %s)",
-				(f"rate-{index}", parent, day, rate),
-			)
+			frappe.qb.into(table).columns("name", "parent", "valid_from", "rate").insert(
+				f"rate-{index}", parent, day, rate
+			).run()
 		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the table stands under the class
 
 	@classmethod
@@ -58,7 +58,9 @@ class BaseRateHandoverTest(IntegrationTestCase):
 		return {
 			row.valid_from: row.rate
 			for row in frappe.get_all(
-				"Reference Interest Rate Value", filters={"parent": self.series}, fields=["valid_from", "rate"]
+				"Reference Interest Rate Value",
+				filters={"parent": self.series},
+				fields=["valid_from", "rate"],
 			)
 		}
 
@@ -76,7 +78,9 @@ class BaseRateHandoverTest(IntegrationTestCase):
 
 	def test_without_forderungsbote_nothing_happens(self):
 		apps = [app for app in frappe.get_installed_apps() if app != handover.APP]
-		with patch.object(handover.frappe, "get_installed_apps", return_value=apps):
-			with patch.object(handover.frappe, "get_doc") as get_doc:
-				handover.execute()
+		with (
+			patch.object(handover.frappe, "get_installed_apps", return_value=apps),
+			patch.object(handover.frappe, "get_doc") as get_doc,
+		):
+			handover.execute()
 		get_doc.assert_not_called()
