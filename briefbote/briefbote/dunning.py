@@ -1,5 +1,6 @@
 """What the print format Mahnung reads of a Dunning beyond the frame of the letter: the title of its Dunning Type, the
-payment deadline, the letter text and closing Forderungsbote renders into it, the open invoices with their dates and
+payment deadline, the letter text and closing Forderungsbote renders into it with their salutation, the printed title in
+the language of the letter, the open invoices with their dates and
 amounts, the interest and the fee it carries and the periods of its interest. Forderungsbote computes and stores all
 of it on the Dunning (briefbote/dunning/letter.py); nothing is computed here, and a finding stands instead of a claim
 where the letter cannot claim.
@@ -105,13 +106,35 @@ def _periods(doc) -> list[dict]:
 	return rows
 
 
+def _series_title(doc) -> str:
+	"""The printed title of the reference rate in the language of the Dunning: as Forderungsbote stored it with the
+	interest periods, else as it gives it now, else the name of the series."""
+	stored = next(
+		(row.series_title for row in doc.get("interest_periods") or () if row.get("series_title")), ""
+	)
+	return stored or receivables.reference_rate_title(doc.interest_series, doc.get("language"))
+
+
 def _basis(doc) -> str:
 	"""The basis of the rates of the periods: the reference rate and the spread above it."""
 	if not doc.get("interest_series"):
 		return ""
 	return t("Rate per year: {0} plus {1} percentage points, for each day of the period.").format(
-		doc.interest_series, _number(doc.get("applied_spread"))
+		_series_title(doc), _number(doc.get("applied_spread"))
 	)
+
+
+def _type_title(dunning_type: str | None) -> str:
+	"""The title of the Dunning Type, never its name, which carries the abbreviation of the company."""
+	if not dunning_type:
+		return ""
+	return frappe.db.get_value("Dunning Type", dunning_type, "dunning_type") or ""
+
+
+def letter_title(doc) -> str:
+	"""The title the letter prints: the printed title Forderungsbote stores on the Dunning in its language, else the
+	title of its Dunning Type."""
+	return (doc.get("letter_title") or "").strip() or _type_title(doc.get("dunning_type")) or t(UNTITLED)
 
 
 def briefbote_dunning(doc) -> dict:
@@ -122,7 +145,7 @@ def briefbote_dunning(doc) -> dict:
 	found = letter.findings(
 		letter.Facts(
 			receivables=receivables.installed(),
-			dunning_type=doc.get("dunning_type") or "",
+			dunning_type=_type_title(doc.get("dunning_type")),
 			level=level,
 			bank=bool(config.bank_accounts),
 			text=bool(_text(doc.get("body_text"))),
@@ -170,11 +193,7 @@ def briefbote_dunning(doc) -> dict:
 	if len(totals) > 1:
 		totals.append((t("Total Amount"), _money(doc, doc.grand_total), "total"))
 	asks = status.asks_for_payment(document_status(doc)) and claims
-	title = (
-		frappe.db.get_value("Dunning Type", doc.dunning_type, "dunning_type")
-		if doc.get("dunning_type")
-		else ""
-	) or t(UNTITLED)
+	title = letter_title(doc)
 	deadline = doc.get("payment_deadline") if level else None
 	return {
 		"title": title,

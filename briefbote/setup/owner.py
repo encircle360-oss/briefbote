@@ -7,7 +7,7 @@ the number and the functions it calls instead of probing fields or signatures.
 APP = "forderungsbote"
 INTERFACE = 1
 # The functions of forderungsbote.api the printouts call.
-NEEDED = ("describe", "is_sepa_direct_debit")
+NEEDED = ("describe", "is_sepa_direct_debit", "reference_rate_title")
 ABSENT = "absent"
 TOO_OLD = "too old"
 READY = "ready"
