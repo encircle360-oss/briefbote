@@ -24,6 +24,7 @@ NO_TAX_ID = "The company has neither a VAT ID nor a tax number valid today, one 
 NO_REGISTERED_OFFICE = "The registered office is missing on the tab Legal and Tax of the company."
 NO_REGISTER = "Register court and register number are missing on the tab Legal and Tax of the company."
 NO_MANAGEMENT = "No managing director, executive board or personally liable partner is in office today on the tab Legal and Tax of the company."
+LEFT_TAX_NUMBER = "The earlier Business Document Settings hold the Steuernummer {0}, which did not go over to ERP-Germany, since it needs its Bundesland; enter it with its Bundesland on the tab Legal and Tax of the company."
 IDENTITY_ABSENT = "ERP-Germany, which keeps the legal and tax identity of the company, is not installed: printouts lack the registered office, the management and the Steuernummer and carry a finding, and every invoice carries the finding that the small-business status is unknown. Install ERP-Germany and maintain the tab Legal and Tax of the company."
 IDENTITY_TOO_OLD = "The installed ERP-Germany does not keep the legal and tax identity yet (it does not describe interface 1 of it): printouts lack the registered office, the management and the Steuernummer and carry a finding, and every invoice carries the finding that the small-business status is unknown. Update ERP-Germany."
 IDENTITY_NOT_SET_UP = "ERP-Germany has not set up the legal and tax identity on the company yet: printouts lack the registered office, the management and the Steuernummer and carry a finding. Run bench migrate."
@@ -71,6 +72,7 @@ TEXTS = (
 	CLASSIFICATION_FIELDS_MISSING,
 	IDENTITY_ABSENT,
 	IDENTITY_TOO_OLD,
+	LEFT_TAX_NUMBER,
 	IDENTITY_NOT_SET_UP,
 	SMALL_BUSINESS_UNKNOWN,
 	NO_RECEIVABLES,
@@ -111,6 +113,8 @@ class Company:
 	classification: str = AVAILABLE
 	# Whether ERP-Germany keeps the legal and tax identity Briefbote reads (briefbote/setup/identity_source.py).
 	identity: str = identity_source.READY
+	# A Steuernummer of the earlier settings that ERP-Germany does not hold yet.
+	left_tax_number: str = ""
 	# The day and the app of a small-business status that is unknown for today; empty where it is known.
 	small_business_unknown: tuple[str, ...] = ()
 	logo_readable: bool = True
@@ -149,6 +153,8 @@ def findings(company: Company) -> list[Finding]:
 			found.append(Finding(WARNING, NO_REGISTER, ()))
 		if not company.management:
 			found.append(Finding(WARNING, NO_MANAGEMENT, ()))
+	if company.left_tax_number:
+		found.append(Finding(WARNING, LEFT_TAX_NUMBER, (company.left_tax_number,)))
 	if not company.bank_accounts:
 		found.append(Finding(WARNING, NO_BANK, ()))
 	if company.blank_paper and not company.logo:

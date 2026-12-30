@@ -55,9 +55,11 @@
 	{{- marks(letter) }}
 	{%- endif %}
 </div>
-{%- if letter.identity_finding %}
+{%- if letter.identity_findings %}
 <div class="bb-findings">
-	<div class="bb-finding">{{ letter.identity_finding | e }}</div>
+	{%- for finding in letter.identity_findings %}
+	<div class="bb-finding">{{ finding | e }}</div>
+	{%- endfor %}
 </div>
 {%- endif %}
 {%- if letter.fold_marks and letter.page_marks == "running_head" %}

@@ -502,9 +502,15 @@ jobs:
           ../env/bin/python -c "import sys, frappe; frappe.init(site='test_site', sites_path='.'); frappe.connect(); from briefbote.tests.upgrade_receivables import kept; kept(sys.argv[1])" "$RUNNER_TEMP/upgrade"
 
   upgrade-identity:
-    name: Upgrade of the company particulars
+    name: Upgrade of the company particulars (${{ matrix.order }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # erp-germany-first: ERP-Germany comes onto the site before Briefbote is upgraded; the patch moves the values.
+        # erp-germany-later: Briefbote is upgraded first, ERP-Germany comes later; the next migrate moves the values.
+        order: [erp-germany-first, erp-germany-later]
 
     services:
       redis-cache:
@@ -582,12 +588,19 @@ jobs:
 
       - name: Install ERP-Germany and upgrade Briefbote
         working-directory: /home/runner/frappe-bench
+        env:
+          ORDER: ${{ matrix.order }}
         run: |
-          bench --site test_site install-app erp_germany
+          if [ "$ORDER" = erp-germany-first ]; then bench --site test_site install-app erp_germany; fi
           rm apps/briefbote/briefbote/tests/upgrade_identity.py
           git -C apps/briefbote checkout --quiet "$BRIEFBOTE_NEW_COMMIT"
           bench --site test_site migrate | tee "$RUNNER_TEMP/migrate.log"
+          if [ "$ORDER" = erp-germany-later ]; then
+            bench --site test_site install-app erp_germany
+            bench --site test_site migrate | tee "$RUNNER_TEMP/migrate.log"
+          fi
           grep "Einstellungen Geschäftspost" "$RUNNER_TEMP/migrate.log"
+          grep "knows no tax regime" "$RUNNER_TEMP/migrate.log"
 
       - name: Check the particulars in ERP-Germany and the footer
         working-directory: /home/runner/frappe-bench

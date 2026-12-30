@@ -33,6 +33,23 @@ NOT_SET_UP = (
 	"office, the management and the Steuernummer it must name. Run bench migrate."
 )
 FINDINGS = {source.ABSENT: ABSENT, source.TOO_OLD: TOO_OLD, source.NOT_SET_UP: NOT_SET_UP}
+NO_MANAGEMENT_ON_DAY = (
+	"ERP-Germany names nobody of the management of the company in office on {0}, the day of this document, so it lacks "
+	"the management it must name. Enter the term of office on the tab Legal and Tax of the company."
+)
+NO_TAX_ID_ON_DAY = (
+	"ERP-Germany names neither a VAT ID nor a Steuernummer of the company valid on {0}, the day of this document, so it "
+	"lacks the number it must name. Enter its validity on the tab Legal and Tax of the company."
+)
+DAY_FINDINGS = (NO_MANAGEMENT_ON_DAY, NO_TAX_ID_ON_DAY)
+MANAGEMENT_ROLES = (
+	"Managing Director",
+	"Executive Board Chair",
+	"Executive Board Member",
+	"Personally Liable Partner",
+	"Owner",
+)
+TAX_KINDS = ("Tax Number", "VAT ID")
 
 
 def state() -> str:
@@ -79,3 +96,21 @@ def small_business(company: str, day: date) -> bool | None:
 		return None
 	status = function("is_small_business")(company, day)
 	return None if status is None else bool(status)
+
+
+def gaps(company: str, particulars) -> list[str]:
+	"""What the company has in ERP-Germany but not on the day of the document: management where it has rows of the
+	management but none in office then, a VAT ID or Steuernummer where it has rows of them but none valid then."""
+	if not company or not installed():
+		return []
+	found = []
+	management = particulars.managing_directors or particulars.executive_board or particulars.liable_partners
+	if not management and frappe.db.count(
+		"Company Officer", {"parent": company, "parenttype": "Company", "role": ("in", MANAGEMENT_ROLES)}
+	):
+		found.append(NO_MANAGEMENT_ON_DAY)
+	if not (particulars.vat_id or particulars.tax_number) and frappe.db.count(
+		"Company Tax Registration", {"parent": company, "parenttype": "Company", "kind": ("in", TAX_KINDS)}
+	):
+		found.append(NO_TAX_ID_ON_DAY)
+	return found

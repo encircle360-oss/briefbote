@@ -281,10 +281,29 @@ def briefbote_letter(doc, no_letterhead=0, lang: str | None = None) -> dict:
 		"font_stack": theme.font_stack(config.get("font")),
 		"fonts": font_faces() if theme.embeds(config.get("font")) else "",
 		"footer": footer,
-		"identity_finding": t(identity.finding()) if own_paper and doc.company and identity.finding() else "",
+		"identity_findings": identity_findings(doc.company, company, document_day(doc)) if own_paper else [],
 		"punch_mark": din5008.PUNCH_MARK,
 		**status_marks(doc, lang),
 	}
+
+
+def identity_findings(
+	company: str, particulars: letter.Company, day: date, lang: str | None = None
+) -> list[str]:
+	"""What the footer lacks of the identity of the company and why, for the first page: the missing source, else what
+	ERP-Germany has but not on the day of the document."""
+	if not company:
+		return []
+	if identity.finding():
+		return [t(identity.finding())]
+	return [t(text).format(_date(day)) for text in identity.gaps(company, particulars)]
+
+
+def names_tax_number(company: str, particulars: letter.Company, day: date, config) -> bool:
+	"""Whether the first page already names a missing VAT ID and Steuernummer, so that an invoice names it once."""
+	if config.stationery != BLANK_PAPER or not company:
+		return False
+	return bool(identity.finding()) or identity.NO_TAX_ID_ON_DAY in identity.gaps(company, particulars)
 
 
 def document_status(doc) -> status.Status | None:
@@ -426,7 +445,8 @@ def briefbote_invoice(doc) -> dict:
 		credit=kind is document.Kind.CREDIT,
 		small_amount=abs(flt(doc.grand_total)) <= completeness.SMALL_AMOUNT,
 		recipient_address=_complete_address(doc.get("customer_address")),
-		issuer_tax_id=bool(issuer.vat_id or issuer.tax_number),
+		issuer_tax_id=bool(issuer.vat_id or issuer.tax_number)
+		or names_tax_number(doc.company, issuer, document_day(doc), config),
 		service_date=bool(dates),
 		needs_both_vat_ids=both_ids,
 		recipient_vat_id=bool(doc.get("tax_id")),

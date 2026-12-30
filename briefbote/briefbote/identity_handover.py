@@ -4,19 +4,29 @@ and tax identity of a company from now on (docs/schnittstellen.md of ERP-Germany
 It runs as the post_model_sync patch briefbote.patches.hand_particulars_to_erp_germany, the way ERP-Germany documents a
 sister app's one-time move: ensure_identity_schema() first, then per company the Company document, its fields set and
 its child rows appended only where they are still empty, saved with every check of ERP-Germany, one savepoint per
-company. It runs again after every bench migrate (hooks.py, after_migrate), so that a site that installs ERP-Germany
-later hands the values over with its next migrate; a second run changes nothing. Frappe keeps the columns of the
-fields the settings no longer have, so the values stay readable, also of a company that was skipped.
+company. While Steuerbote is installed and has not moved its own, richer data yet (its patch
+steuerbote.patches.move_the_identity_to_erp_germany), the patch steps aside. The same hand-over runs after every bench
+migrate (hooks.py, after_migrate), so that a site that installs ERP-Germany later, or whose Steuerbote moved first, is
+served by its next migrate.
+
+Each particular of each company is handed over once: a default value of Frappe (tabDefaultValue, key
+briefbote_identity_handover::<company>::<particular>) records that it went over, was already there or differed, so that a
+later migrate leaves it alone, also once a person deleted or changed it in ERP-Germany. Frappe keeps the columns of the
+fields the settings no longer have, so the old values stay readable; the check of the settings shows a Steuernummer that
+stayed behind.
 
 Nothing is assumed: a register number goes over as register type and number only where it begins with a register type
 of ERP-Germany, a register court into a list of courts only where exactly one entry matches, a Steuernummer only where
 ERP-Germany's own check (erp_germany.tax_ids.validate) finds nothing blocking without the Bundesland, which the settings
-never had. Management and Steuernummer need a first day of validity, which the settings never had either: they go over
-as valid from the day of the company's first submitted Sales Invoice, the first document that printed them, else from
-the day of the hand-over, and the report names that day so that it can be corrected. A company that does not validate
-with the particulars is skipped. The notes name the company and the particular, never a value; each goes into the
-output of the migration, and each note no earlier entry names into the Error Log.
+never had. Management and Steuernummer need a first day of validity, which the settings never had either: the Company's
+date of establishment (date of incorporation as fallback), else 1 January of the year of the earliest dated document of
+the company that Briefbote prints; without either they do not go over and are named for a person to enter. The report
+names that derived day. A company that does not validate with the particulars is skipped and tried again by the next
+migrate. The notes name the company and the particular, never a value; each goes into the output of the migration, and
+each note no earlier entry names into the Error Log.
 """
+
+from datetime import date
 
 import frappe
 from frappe.utils import formatdate, getdate, nowdate
@@ -52,13 +62,39 @@ DIFFERS = "{0}: the {1} of the Einstellungen Geschäftspost stays there, since t
 NOT_A_REGISTER = "{0}: the register number of the Einstellungen Geschäftspost begins with no register type of ERP-Germany ({1}); enter register type and number on the tab Legal and Tax of the company."
 NO_COURT = "{0}: the register court of the Einstellungen Geschäftspost matches no entry of the list of register courts; choose it on the tab Legal and Tax of the company."
 NOT_A_TAX_NUMBER = "{0}: ERP-Germany's check refuses the Steuernummer of the Einstellungen Geschäftspost ({1}); enter it with its Bundesland on the tab Legal and Tax of the company."
-MOVED_FROM = "{0}: the {1} of the Einstellungen Geschäftspost went to ERP-Germany as valid from {2}, the day of the first submitted Sales Invoice or of the hand-over; correct the day on the tab Legal and Tax of the company where it began earlier or later."
+MOVED_FROM = "{0}: the {1} of the Einstellungen Geschäftspost went to ERP-Germany as valid from {2}, derived from {3}; confirm or correct the day on the tab Legal and Tax of the company."
+NO_FIRST_DAY = "{0}: the {1} of the Einstellungen Geschäftspost did not go over, since neither a date of establishment of the company nor any of its documents gives its first day; enter it with its first day on the tab Legal and Tax of the company."
+NO_REGIME = "{0}: ERP-Germany knows no tax regime of the company for today, so every invoice, quotation, order confirmation, proforma invoice and delivery note with prices carries the finding that the small-business status is unknown. Record the tax regime on the tab Legal and Tax of the company; one row without an end is enough."
+ESTABLISHED = "the date of establishment of the company"
+EARLIEST = "1 January of the year of its earliest document"
+MARKER = "briefbote_identity_handover::{0}::{1}"
+STEUERBOTE = "steuerbote"
+STEUERBOTE_PATCH = "steuerbote.patches.move_the_identity_to_erp_germany"
+# The documents Briefbote prints for a company, with the field of their day.
+DATED_DOCUMENTS = (
+	("Quotation", "transaction_date"),
+	("Sales Order", "transaction_date"),
+	("Delivery Note", "posting_date"),
+	("Sales Invoice", "posting_date"),
+	("Purchase Order", "transaction_date"),
+	("Dunning", "posting_date"),
+	("Payment Entry", "posting_date"),
+	("Business Letter", "date"),
+)
 NOT_SAVED = "{0}: the company does not validate with the particulars of the Einstellungen Geschäftspost ({1}), so none went over. Save the company on its tab Legal and Tax to see why."
 
 
-def execute() -> None:
-	"""The hand-over of every company whose settings still hold particulars, where ERP-Germany keeps the identity."""
-	if identity.APP not in frappe.get_installed_apps():
+def steuerbote_first() -> bool:
+	"""Whether Steuerbote is installed and has not yet moved its identity, which is richer than the settings'."""
+	return STEUERBOTE in frappe.get_installed_apps() and not frappe.db.exists(
+		"Patch Log", {"patch": STEUERBOTE_PATCH}
+	)
+
+
+def execute(step_aside: bool = False) -> None:
+	"""The hand-over of every company whose settings still hold particulars, where ERP-Germany keeps the identity;
+	with step_aside, as the patch, nothing while Steuerbote has yet to move its own."""
+	if identity.APP not in frappe.get_installed_apps() or (step_aside and steuerbote_first()):
 		return
 	try:
 		frappe.get_attr(f"{identity.APP}.install.ensure_identity_schema")()
@@ -77,22 +113,55 @@ def execute() -> None:
 		.run(as_dict=True)
 	)
 	notes = []
+	today = getdate(nowdate())
 	for row in rows:
-		if frappe.db.exists(COMPANY, row.name):
-			notes += hand_over(row.name, row)
+		if not frappe.db.exists(COMPANY, row.name):
+			continue
+		notes += hand_over(row.name, row)
+		if identity.small_business(row.name, today) is None:
+			notes.append(NO_REGIME.format(row.name))
 	report(notes)
+
+
+def handed_over(company: str, particular: str) -> bool:
+	"""Whether the particular went over, was there or differed, as recorded, read from the table, not its cache."""
+	return bool(
+		frappe.db.get_value(
+			"DefaultValue", {"parent": "__default", "defkey": MARKER.format(company, particular)}, "defvalue"
+		)
+	)
+
+
+def mark(company: str, particulars) -> None:
+	for particular in particulars:
+		frappe.db.set_default(MARKER.format(company, particular), "1")
 
 
 def lines(text: str | None) -> list[str]:
 	return [line.strip() for line in (text or "").splitlines() if line.strip()]
 
 
-def first_day(company: str):
-	"""The day the particulars began to print: the first submitted Sales Invoice of the company, else today."""
-	day = frappe.db.get_value(
-		"Sales Invoice", {"company": company, "docstatus": 1}, "posting_date", order_by="posting_date asc"
+def first_day(company: str) -> tuple[date | None, str]:
+	"""The first day of a particular of the company that the settings held without one, and where it comes from: the
+	date of establishment of the company (of incorporation as fallback), else 1 January of the year of its earliest
+	dated document Briefbote prints; None without either."""
+	established = frappe.db.get_value(
+		COMPANY, company, ["date_of_establishment", "date_of_incorporation"], as_dict=True
 	)
-	return getdate(day) if day else getdate(nowdate())
+	if established and (established.date_of_establishment or established.date_of_incorporation):
+		return getdate(established.date_of_establishment or established.date_of_incorporation), ESTABLISHED
+	days = []
+	for doctype, field in DATED_DOCUMENTS:
+		if not frappe.db.exists("DocType", doctype) or not frappe.get_meta(doctype).has_field("company"):
+			continue
+		day = frappe.db.get_value(
+			doctype, {"company": company, field: ("is", "set")}, field, order_by=f"{field} asc"
+		)
+		if day:
+			days.append(getdate(day))
+	if not days:
+		return None, ""
+	return date(min(days).year, 1, 1), EARLIEST
 
 
 def officers_of(old) -> list[tuple[str, str]]:
@@ -139,100 +208,122 @@ def _same(first, second) -> bool:
 	return " ".join(str(first or "").split()).casefold() == " ".join(str(second or "").split()).casefold()
 
 
-def apply(doc, old) -> tuple[list[str], list[str]]:
-	"""Set on the company what the settings hold and the company lacks; the particulars set and the notes on the rest."""
+def apply(doc, old) -> tuple[list[str], list[str], list[str]]:
+	"""Set on the company what the settings hold and the company lacks, for each particular not yet handed over; the
+	particulars set, the particulars settled without a change (already there, differing, not to be moved) and the
+	notes."""
 	company = doc.name
-	moved, notes = [], []
-	office = (old.get("registered_office") or "").strip()
-	if office:
+	moved, settled, notes = [], [], []
+
+	def due(particular: str) -> bool:
+		return bool((old.get(particular) or "").strip()) and not handed_over(company, particular)
+
+	if due("registered_office"):
+		office = old.registered_office.strip()
 		if not doc.get("registered_office"):
 			doc.registered_office = office
-			moved.append("registered office")
-		elif not _same(doc.registered_office, office):
-			notes.append(DIFFERS.format(company, "registered office"))
-	number = (old.get("register_number") or "").strip()
-	if number:
+			moved.append("registered_office")
+		else:
+			if not _same(doc.registered_office, office):
+				notes.append(DIFFERS.format(company, "registered office"))
+			settled.append("registered_office")
+	if due("register_number"):
+		number = old.register_number.strip()
 		parsed = register(number)
 		held = " ".join(part for part in (doc.get("register_type"), doc.get("register_number")) if part)
-		if parsed is None:
+		if doc.get("register_number"):
+			if not _same(held, number):
+				notes.append(DIFFERS.format(company, "register number"))
+			settled.append("register_number")
+		elif parsed is None:
 			notes.append(NOT_A_REGISTER.format(company, ", ".join(REGISTER_TYPES)))
-		elif not doc.get("register_number"):
+			settled.append("register_number")
+		else:
 			doc.register_type, doc.register_number = parsed
-			moved.append("register number")
-		elif not _same(held, number):
-			notes.append(DIFFERS.format(company, "register number"))
-	written = (old.get("register_court") or "").strip()
-	if written:
+			moved.append("register_number")
+	if due("register_court"):
+		written = old.register_court.strip()
 		chosen = court(doc, written)
-		if not doc.get("register_court"):
-			if chosen is None:
-				notes.append(NO_COURT.format(company))
-			else:
-				doc.register_court = chosen
-				moved.append("register court")
-		elif not (_same(doc.register_court, written) or _same(doc.register_court, chosen)):
-			notes.append(DIFFERS.format(company, "register court"))
-	day = first_day(company)
+		if doc.get("register_court"):
+			if not (_same(doc.register_court, written) or _same(doc.register_court, chosen)):
+				notes.append(DIFFERS.format(company, "register court"))
+			settled.append("register_court")
+		elif chosen is None:
+			notes.append(NO_COURT.format(company))
+			settled.append("register_court")
+		else:
+			doc.register_court = chosen
+			moved.append("register_court")
+	day, source = first_day(company)
 	named = officers_of(old)
-	for label, roles in (
-		("managing directors", (MANAGING_DIRECTOR,)),
-		("executive board", (BOARD_CHAIR, BOARD_MEMBER)),
-		("chair of the supervisory board", (SUPERVISORY_CHAIR,)),
+	for particular, label, roles in (
+		("managing_directors", "managing directors", (MANAGING_DIRECTOR,)),
+		("executive_board", "executive board", (BOARD_CHAIR, BOARD_MEMBER)),
+		("supervisory_board_chair", "chair of the supervisory board", (SUPERVISORY_CHAIR,)),
 	):
-		wanted = [(name, role) for name, role in named if role in roles]
-		if not wanted:
+		if not due(particular):
 			continue
+		wanted = [(name, role) for name, role in named if role in roles]
 		held = [(row.officer_name, row.role) for row in doc.get("officers") or () if row.role in roles]
-		if not held:
+		if held:
+			if {(name.casefold(), role) for name, role in held} != {
+				(name.casefold(), role) for name, role in wanted
+			}:
+				notes.append(DIFFERS.format(company, label))
+			settled.append(particular)
+		elif day is None:
+			notes.append(NO_FIRST_DAY.format(company, label))
+		else:
 			for name, role in wanted:
 				doc.append(
 					"officers",
 					{"officer_name": name, "officer_kind": NATURAL_PERSON, "role": role, "from_date": day},
 				)
-			moved.append(label)
-			notes.append(MOVED_FROM.format(company, label, formatdate(day)))
-		elif {(name.casefold(), role) for name, role in held} != {
-			(name.casefold(), role) for name, role in wanted
-		}:
-			notes.append(DIFFERS.format(company, label))
-	tax_number = (old.get("tax_number") or "").strip()
-	if tax_number:
+			moved.append(particular)
+			notes.append(MOVED_FROM.format(company, label, formatdate(day), source))
+	if due("tax_number"):
+		tax_number = old.tax_number.strip()
 		held = [row for row in doc.get("tax_registrations") or () if row.kind == TAX_NUMBER]
 		problems = tax_number_problems(tax_number)
 		if held:
 			if not any(_same(row.number, tax_number) or _same(row.elster_number, tax_number) for row in held):
 				notes.append(DIFFERS.format(company, "Steuernummer"))
+			settled.append("tax_number")
 		elif problems:
 			notes.append(NOT_A_TAX_NUMBER.format(company, ", ".join(problems)))
+			settled.append("tax_number")
+		elif day is None:
+			notes.append(NO_FIRST_DAY.format(company, "Steuernummer"))
 		else:
 			doc.append(
 				"tax_registrations",
 				{"kind": TAX_NUMBER, "scope": ALL_TAXES, "number": tax_number, "valid_from": day},
 			)
-			moved.append("Steuernummer")
-			notes.append(MOVED_FROM.format(company, "Steuernummer", formatdate(day)))
-	return moved, notes
+			moved.append("tax_number")
+			notes.append(MOVED_FROM.format(company, "Steuernummer", formatdate(day), source))
+	return moved, settled, notes
 
 
 def hand_over(company: str, old) -> list[str]:
-	"""Move what the settings of the company hold into its empty fields of ERP-Germany, in a savepoint of its own; the
-	notes on the rest. A company that does not validate is skipped and named, without a value."""
+	"""Move what the settings of the company hold into its empty fields of ERP-Germany, in a savepoint of its own, and
+	record each particular handed over or settled; the notes on the rest. A company that does not validate is skipped
+	and named, without a value, and tried again by the next migrate."""
 	frappe.db.savepoint(SAVEPOINT)
 	doc = frappe.get_doc(COMPANY, company)
-	moved, notes = apply(doc, old)
-	if not moved:
-		return notes
-	try:
-		doc.save(ignore_permissions=True)
-	except frappe.ValidationError:
-		frappe.db.rollback(save_point=SAVEPOINT)
-		frappe.clear_last_message()
-		kept = [
-			note
-			for note in notes
-			if not note.startswith(f"{company}: the ") or "went to ERP-Germany" not in note
-		]
-		return [*kept, NOT_SAVED.format(company, ", ".join(moved))]
+	moved, settled, notes = apply(doc, old)
+	if moved:
+		try:
+			doc.save(ignore_permissions=True)
+		except frappe.ValidationError:
+			frappe.db.rollback(save_point=SAVEPOINT)
+			frappe.clear_last_message()
+			mark(company, settled)
+			kept = [note for note in notes if "went to ERP-Germany" not in note]
+			return [
+				*kept,
+				NOT_SAVED.format(company, ", ".join(particular.replace("_", " ") for particular in moved)),
+			]
+	mark(company, [*moved, *settled])
 	return notes
 
 

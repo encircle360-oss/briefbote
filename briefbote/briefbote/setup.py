@@ -76,12 +76,26 @@ def _company(company: str) -> checks.Company:
 		and bool(frappe.db.exists("Print Format", {"name": printing.ADVANCE_FORMAT, "disabled": 0})),
 		classification=tax_cases.classification_state(),
 		identity=identity.state(),
+		left_tax_number=_left_tax_number(company),
 		small_business_unknown=_small_business_unknown(company),
 		unmapped_sales=_unclassified(tax_cases.SALES_TEMPLATE, company),
 		unmapped_purchase=_unclassified(tax_cases.PURCHASE_TEMPLATE, company),
 		receivables=receivables.state(),
 		**_dunning_types(company),
 	)
+
+
+def _left_tax_number(company: str) -> str:
+	"""The Steuernummer the earlier settings held, where ERP-Germany holds none for the company yet; Frappe keeps the
+	column of the field the settings no longer have."""
+	if not identity.installed() or "tax_number" not in frappe.db.get_table_columns(SETTINGS):
+		return ""
+	number = (frappe.db.get_value(SETTINGS, company, "tax_number") or "").strip()
+	if not number or frappe.db.count(
+		"Company Tax Registration", {"parent": company, "parenttype": "Company", "kind": "Tax Number"}
+	):
+		return ""
+	return number
 
 
 def _unclassified(doctype: str, company: str) -> tuple[str, ...]:
