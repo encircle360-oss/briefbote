@@ -75,15 +75,40 @@ class WorkflowPinsTest(TestCase):
 		self.assertLess(installed, tests.index("uninstall-app erpnext_germany"))
 
 	def test_eu_einvoice_is_the_release_of_the_image_checked_against_its_commit(self):
-		"""The e-invoice of a debited invoice is proven against the eu_einvoice that sites run."""
+		"""The e-invoice of a debited invoice is compared against the eu_einvoice that sites run."""
 		tests = dict(self.workflows())["tests.yml"]
 		self.assertIn("EU_EINVOICE_TAG: v16.5.0\n", tests)
 		self.assertIn("EU_EINVOICE_COMMIT: aca0087695ba06f8a5f4dc3318e6fd161149bded\n", tests)
 		self.assertIn('--branch "$EU_EINVOICE_TAG"', tests)
 		self.assertIn('test "$(git -C apps/eu_einvoice rev-parse HEAD)" = "$EU_EINVOICE_COMMIT"', tests)
 
-	def test_the_site_job_proves_the_e_invoice_of_a_debited_invoice_after_installing_eu_einvoice(self):
+	def test_forderungsbote_comes_at_a_commit_of_its_main_branch(self):
 		tests = dict(self.workflows())["tests.yml"]
-		installed = tests.index("install-app eu_einvoice")
-		self.assertLess(tests.index("run-tests --app briefbote"), installed)
-		self.assertLess(installed, tests.index("run-tests --module briefbote.tests.test_einvoice_debit"))
+		self.assertEqual(tests.count("FORDERUNGSBOTE_COMMIT: 4ca0fbc8513232b4dbacfac9a67f11f3899b6bd4\n"), 2)
+		self.assertEqual(tests.count("FORDERUNGSBOTE_BRANCH: main\n"), 2)
+		self.assertEqual(tests.count('checkout --quiet "$FORDERUNGSBOTE_COMMIT"'), 2)
+
+	def test_the_site_job_checks_the_site_without_forderungsbote_before_it_installs_it(self):
+		tests = dict(self.workflows())["tests.yml"]
+		site = tests[: tests.index("\n  upgrade:")]
+		without = site.index("execute briefbote.tests.without_forderungsbote.check")
+		installed = site.index("install-app forderungsbote")
+		self.assertLess(without, installed)
+		self.assertLess(installed, site.index("run-tests --app briefbote"))
+
+	def test_the_upgrade_job_starts_from_the_last_briefbote_that_kept_sepa_direct_debit(self):
+		tests = dict(self.workflows())["tests.yml"]
+		upgrade = tests[tests.index("\n  upgrade:") :]
+		self.assertIn("BRIEFBOTE_BEFORE_COMMIT: 8038c10ee1ca68f852ea9a7350dd40c87ca34308\n", upgrade)
+		self.assertIn("order: [briefbote-first, forderungsbote-first, briefbote-alone]", upgrade)
+		steps = [
+			"install-app eu_einvoice",
+			"upgrade_receivables.before",
+			'checkout --quiet "$BRIEFBOTE_NEW_COMMIT"',
+			"bench --site test_site migrate",
+			"upgrade_receivables.after",
+			"uninstall-app briefbote",
+			"upgrade_receivables.kept",
+		]
+		positions = [upgrade.index(step) for step in steps]
+		self.assertEqual(positions, sorted(positions))

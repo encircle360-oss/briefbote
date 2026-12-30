@@ -1,0 +1,277 @@
+"""The upgrade of a site from the Briefbote that kept SEPA direct debit itself to the Briefbote that reads it from
+Forderungsbote, as CI proves it in the job Upgrade with Forderungsbote, in every order the two apps can come onto a
+site:
+
+	bench --site <site> execute briefbote.tests.upgrade_receivables.before --kwargs "{'directory': '<directory>'}"
+	(the newer Briefbote is checked out, bench migrate runs)
+	bench --site <site> execute briefbote.tests.upgrade_receivables.after --kwargs "{'directory': '<directory>'}"
+	(an app is uninstalled)
+	bench --site <site> execute briefbote.tests.upgrade_receivables.kept --kwargs "{'directory': '<directory>'}"
+
+before runs with the earlier Briefbote, from a copy of this file: it sets up direct debit there as that Briefbote kept
+it, in its settings and its DocType SEPA Mandate, with two mandates, a change of one of them in its history and an
+invoice that names one, and writes down the mandates, the text of the printout Rechnung of an invoice collected by
+direct debit and the payment part of its e-invoice (where eu_einvoice is installed). after checks the upgraded site
+against it: the same mandates with their history, now in the module of Forderungsbote, the settings where Forderungsbote
+keeps them, the same printout and the same payment part, and no duplicate hook and no idle twin in the checks of either
+app. kept checks after an app was uninstalled that the mandates and the link of the invoice are still there.
+
+Only Frappe is imported at the top, so that kept also runs once Briefbote has left the site."""
+
+import html
+import json
+import re
+import sys
+from pathlib import Path
+from xml.etree import ElementTree
+
+import frappe
+
+COMPANY = "Beispiel GmbH"
+CUSTOMER = "Kunde Muster AG"
+INVOICE = "RE-2026-0101"
+DEBIT = "Lastschrift Muster"
+TERM = "Lastschrift Muster 14 Tage"
+TEMPLATE = "Muster Lastschrift (Upgrade)"
+CREDITOR_IDENTIFIER = "DE98ZZZ09999999999"
+BANK = "Kundenbank Beispiel"
+CUSTOMER_IBAN = "DE89370400440532013000"
+MANDATE = "SEPA Mandate"
+FIELD = "Sales Invoice-sepa_mandate"
+FIELDS = (
+	"name",
+	"company",
+	"customer",
+	"mandate_reference",
+	"scheme",
+	"date_of_signature",
+	"bank_account",
+	"is_default",
+	"disabled",
+)
+RAM = "{urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100}"
+FILE = "receivables-before.json"
+
+
+def _payment_terms() -> None:
+	if not frappe.db.exists("Mode of Payment", DEBIT):
+		frappe.get_doc({"doctype": "Mode of Payment", "mode_of_payment": DEBIT, "type": "Bank"}).insert()
+	if not frappe.db.exists("Payment Term", TERM):
+		frappe.get_doc(
+			{
+				"doctype": "Payment Term",
+				"payment_term_name": TERM,
+				"invoice_portion": 100,
+				"mode_of_payment": DEBIT,
+				"due_date_based_on": "Day(s) after invoice date",
+				"credit_days": 14,
+			}
+		).insert()
+	if not frappe.db.exists("Payment Terms Template", TEMPLATE):
+		template = frappe.new_doc("Payment Terms Template")
+		template.template_name = TEMPLATE
+		template.append(
+			"terms",
+			{
+				"payment_term": TERM,
+				"invoice_portion": 100,
+				"mode_of_payment": DEBIT,
+				"due_date_based_on": "Day(s) after invoice date",
+				"credit_days": 14,
+			},
+		)
+		template.insert()
+
+
+def _bank_account() -> str:
+	if not frappe.db.exists("Bank", BANK):
+		frappe.get_doc({"doctype": "Bank", "bank_name": BANK, "swift_number": "BSPKDEB1XXX"}).insert()
+	found = frappe.db.get_value("Bank Account", {"party_type": "Customer", "party": CUSTOMER})
+	if found:
+		return found
+	return (
+		frappe.get_doc(
+			{
+				"doctype": "Bank Account",
+				"account_name": f"Konto {CUSTOMER}",
+				"bank": BANK,
+				"party_type": "Customer",
+				"party": CUSTOMER,
+				"iban": CUSTOMER_IBAN,
+			}
+		)
+		.insert()
+		.name
+	)
+
+
+def _invoice():
+	"""The invoice collected by direct debit as a whole under the mandate it names, with the payment schedule ERPNext
+	makes from the template."""
+	from erpnext.controllers.accounts_controller import get_payment_terms
+
+	doc = frappe.get_doc("Sales Invoice", INVOICE)
+	rows = get_payment_terms(TEMPLATE, doc.posting_date, doc.grand_total, doc.base_grand_total)
+	doc.set("payment_schedule", rows)
+	doc.due_date = rows[-1].due_date
+	return doc
+
+
+def _text(markup: str) -> str:
+	"""The words of a rendered print format: without styles, scripts and tags, its spaces collapsed."""
+	markup = re.sub(r"<(style|script)\b.*?</\1>", " ", markup, flags=re.DOTALL | re.IGNORECASE)
+	return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", markup)).split())
+
+
+def printout() -> str:
+	doc = _invoice()
+	return _text(frappe.get_print("Sales Invoice", INVOICE, print_format="Rechnung", doc=doc))
+
+
+def payment_part() -> str | None:
+	"""The payment means, the creditor identifier and the mandate references of the e-invoice of the invoice, in
+	canonical XML; None without eu_einvoice."""
+	if "eu_einvoice" not in frappe.get_installed_apps():
+		return None
+	from eu_einvoice.european_e_invoice.einvoice import get_einvoice
+
+	doc = _invoice()
+	doc.company_tax_id = frappe.get_cached_value("Company", COMPANY, "tax_id")
+	doc.einvoice_profile = "EN 16931"
+	root = ElementTree.fromstring(get_einvoice(doc))
+	parts = [
+		*root.iter(f"{RAM}CreditorReferenceID"),
+		*root.iter(f"{RAM}SpecifiedTradeSettlementPaymentMeans"),
+		*root.iter(f"{RAM}DirectDebitMandateID"),
+	]
+	return "\n".join(ElementTree.canonicalize(ElementTree.tostring(part)) for part in parts)
+
+
+def mandates() -> list[dict]:
+	return [
+		{key: str(value) if value is not None else None for key, value in row.items()}
+		for row in frappe.get_all(MANDATE, fields=list(FIELDS), order_by="name")
+	]
+
+
+def _versions() -> int:
+	return frappe.db.count("Version", {"ref_doctype": MANDATE})
+
+
+def before(directory: str) -> None:
+	from briefbote.tests import print_documents
+
+	frappe.set_user("Administrator")
+	print_documents.run()
+	_payment_terms()
+	account = _bank_account()
+	settings = frappe.get_doc("Business Document Settings", COMPANY)
+	settings.direct_debit_mode_of_payment = DEBIT
+	settings.creditor_identifier = CREDITOR_IDENTIFIER
+	settings.save()
+	first = frappe.get_doc(
+		{
+			"doctype": MANDATE,
+			"company": COMPANY,
+			"customer": CUSTOMER,
+			"mandate_reference": "MDT-2026-0101",
+			"scheme": "SEPA Core Direct Debit",
+			"date_of_signature": "2026-11-02",
+			"bank_account": account,
+		}
+	).insert()
+	frappe.get_doc(
+		{
+			"doctype": MANDATE,
+			"company": COMPANY,
+			"customer": CUSTOMER,
+			"mandate_reference": "MDT-2026-0102",
+			"scheme": "SEPA B2B Direct Debit",
+			"date_of_signature": "2026-11-20",
+			"bank_account": account,
+			"disabled": 1,
+		}
+	).insert()
+	first.reload()
+	first.is_default = 1
+	first.save()
+	frappe.db.set_value("Sales Invoice", INVOICE, "sepa_mandate", first.name, update_modified=False)
+	frappe.db.commit()
+	found = {
+		"mandates": mandates(),
+		"versions": _versions(),
+		"invoice_mandate": first.name,
+		"printout": printout(),
+		"payment_part": payment_part(),
+	}
+	if "Den Betrag von" not in found["printout"] or "MDT-2026-0101" not in found["printout"]:
+		raise SystemExit(
+			f"Die Rechnung kündigt die Lastschrift nicht unter dem Mandat an: {found['printout']}"
+		)
+	Path(directory).mkdir(parents=True, exist_ok=True)
+	(Path(directory) / FILE).write_text(json.dumps(found, indent=1, ensure_ascii=False), encoding="utf-8")
+	sys.stdout.write(f"Vor dem Update: {len(found['mandates'])} Mandate, Ausdruck und E-Rechnung notiert.\n")
+
+
+def _saved(directory: str) -> dict:
+	return json.loads((Path(directory) / FILE).read_text(encoding="utf-8"))
+
+
+def _kept_problems(saved: dict) -> list[str]:
+	found = []
+	if not frappe.db.exists("DocType", MANDATE):
+		return ["Der DocType SEPA Mandate fehlt."]
+	if mandates() != saved["mandates"]:
+		found.append(f"Mandate: {mandates()} statt {saved['mandates']}")
+	if _versions() != saved["versions"]:
+		found.append(f"Versionen der Mandate: {_versions()} statt {saved['versions']}")
+	if frappe.db.get_value("Sales Invoice", INVOICE, "sepa_mandate") != saved["invoice_mandate"]:
+		found.append("Die Rechnung nennt ihr Mandat nicht mehr.")
+	if frappe.db.get_value("DocType", MANDATE, "module") != "Forderungsbote":
+		found.append(f"Modul des DocTypes: {frappe.db.get_value('DocType', MANDATE, 'module')}")
+	if frappe.db.get_value("Custom Field", FIELD, "module") != "Forderungsbote":
+		found.append(f"Modul des Feldes: {frappe.db.get_value('Custom Field', FIELD, 'module')}")
+	return found
+
+
+def _report(found: list[str], success: str) -> None:
+	sys.stdout.write(("\n".join(found) or success) + "\n")
+	if found:
+		raise SystemExit("Das Update hat nicht gehalten, was es soll.")
+
+
+def after(directory: str) -> None:
+	frappe.set_user("Administrator")
+	saved = _saved(directory)
+	found = _kept_problems(saved)
+	if not frappe.db.get_value("Mode of Payment", DEBIT, "sepa_direct_debit"):
+		found.append("Die Zahlungsweise ist bei Forderungsbote nicht als Lastschrift markiert.")
+	if frappe.db.get_value("Company", COMPANY, "sepa_creditor_identifier") != CREDITOR_IDENTIFIER:
+		found.append("Das Unternehmen hat bei Forderungsbote nicht die Gläubiger-Identifikationsnummer.")
+	text = printout()
+	if text != saved["printout"]:
+		found.append(f"Ausdruck vorher:\n{saved['printout']}\nAusdruck nachher:\n{text}")
+	part = payment_part()
+	if part != saved["payment_part"]:
+		found.append(f"E-Rechnung vorher:\n{saved['payment_part']}\nE-Rechnung nachher:\n{part}")
+	events = frappe.get_hooks("doc_events").get("Sales Invoice", {})
+	for event in ("validate", "after_einvoice_generation"):
+		registered = events.get(event) or []
+		registered = [registered] if isinstance(registered, str) else registered
+		if any(path.startswith("briefbote.") and "direct_debit" in path for path in registered):
+			found.append(f"Briefbote meldet noch {event} der Ausgangsrechnung an.")
+	codes = {finding.code for finding in frappe.get_attr("forderungsbote.checks.findings")()}
+	if codes & {"duplicate_hook", "idle_twin"}:
+		found.append(f"Die Prüfung von Forderungsbote meldet {sorted(codes)}.")
+	messages = [row["message"] for row in frappe.get_attr("briefbote.briefbote.setup.check")(COMPANY)]
+	if [message for message in messages if "Forderungsbote" in message or "SEPA" in message]:
+		found.append(f"Die Prüfung von Briefbote meldet {messages}.")
+	_report(
+		found,
+		"Nach dem Update: Mandate, Einstellungen, Ausdruck und E-Rechnung wie vorher, Prüfungen ohne Befund.",
+	)
+
+
+def kept(directory: str) -> None:
+	frappe.set_user("Administrator")
+	_report(_kept_problems(_saved(directory)), "Die Mandate und der Verweis der Rechnung sind geblieben.")

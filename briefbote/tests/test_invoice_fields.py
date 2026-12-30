@@ -1,4 +1,7 @@
-"""The fields Briefbote gives the documents of ERPNext, read from the fixture without a bench."""
+"""What Briefbote gives the Sales Invoice beyond its print formats, read from the files without a bench: nothing of
+SEPA direct debit. The DocType SEPA Mandate, the field SEPA Mandate of the invoice, the choice of the mandate on saving
+and the debit in the e-invoice are Forderungsbote's; Briefbote hands the first two over once, in the order Forderungsbote
+prescribes (docs/en/interfaces.md of Forderungsbote): the module first, before the files are synced."""
 
 import json
 from pathlib import Path
@@ -7,46 +10,24 @@ from unittest import TestCase
 from briefbote import hooks
 
 APP = Path(__file__).resolve().parents[1]
-FIELDS = {
-	field["name"]: field
-	for field in json.loads((APP / "fixtures" / "custom_field.json").read_text(encoding="utf-8"))
-}
-MANDATE_FIELD = "Sales Invoice-sepa_mandate"
+HANDOVER = "briefbote.patches.hand_sepa_mandates_to_forderungsbote"
 
 
 class SepaMandateFieldTest(TestCase):
-	def test_the_sales_invoice_names_its_sepa_mandate_with_its_payment_terms(self):
-		field = FIELDS[MANDATE_FIELD]
-		self.assertEqual(
-			{
-				key: field.get(key)
-				for key in ("dt", "fieldname", "fieldtype", "options", "insert_after", "module")
-			},
-			{
-				"dt": "Sales Invoice",
-				"fieldname": "sepa_mandate",
-				"fieldtype": "Link",
-				"options": "SEPA Mandate",
-				"insert_after": "payment_terms_template",
-				"module": "Briefbote",
-			},
-		)
+	def test_briefbote_ships_neither_the_mandate_nor_the_field_of_the_invoice(self):
+		fields = json.loads((APP / "fixtures" / "custom_field.json").read_text(encoding="utf-8"))
+		self.assertNotIn("Sales Invoice-sepa_mandate", [field["name"] for field in fields])
+		self.assertFalse((APP / "briefbote" / "doctype" / "sepa_mandate").exists())
+		self.assertFalse((APP / "public" / "js" / "sales_invoice.js").exists())
 
-	def test_a_copy_of_the_invoice_keeps_the_mandate_and_a_submitted_one_cannot_change_it(self):
-		"""Amended, duplicated and recurring invoices are copies; the field is part of the submitted document."""
-		field = FIELDS[MANDATE_FIELD]
-		self.assertFalse(field.get("no_copy"))
-		self.assertFalse(field.get("allow_on_submit"))
+	def test_briefbote_hooks_nothing_of_direct_debit_into_the_sales_invoice(self):
+		events = hooks.doc_events["Sales Invoice"]
+		self.assertNotIn("after_einvoice_generation", events)
+		self.assertEqual(events["validate"], ["briefbote.briefbote.annex.warn_on_mismatch"])
+		self.assertNotIn("Sales Invoice", getattr(hooks, "doctype_js", {}))
 
-	def test_the_form_offers_only_the_enabled_mandates_of_company_and_customer(self):
-		self.assertEqual(hooks.doctype_js["Sales Invoice"], "public/js/sales_invoice.js")
-		script = (APP / "public" / "js" / "sales_invoice.js").read_text(encoding="utf-8")
-		self.assertIn('set_query("sepa_mandate"', script)
-		for condition in ("company: frm.doc.company", "customer: frm.doc.customer", "disabled: 0"):
-			with self.subTest(condition=condition):
-				self.assertIn(condition, script)
-
-	def test_saving_an_invoice_chooses_and_checks_its_mandate(self):
-		self.assertIn(
-			"briefbote.briefbote.direct_debit.set_mandate", hooks.doc_events["Sales Invoice"]["validate"]
-		)
+	def test_the_mandates_are_handed_over_before_the_files_are_synced(self):
+		patches = (APP / "patches.txt").read_text(encoding="utf-8")
+		before, after = patches.split("[post_model_sync]")
+		self.assertIn(HANDOVER, before)
+		self.assertNotIn(HANDOVER, after)

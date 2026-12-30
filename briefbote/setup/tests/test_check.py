@@ -98,6 +98,16 @@ class CheckTest(TestCase):
 			[Finding(check.WARNING, check.SMALL_BUSINESS_UNKNOWN, ("29.12.2026", "Steuerbote"))],
 		)
 
+	def test_without_forderungsbote_the_check_says_that_no_invoice_announces_a_direct_debit(self):
+		"""A site with the print app alone prints every invoice; only the debit needs the app that keeps mandates."""
+		self.assertEqual(
+			check.findings(replace(COMPLETE, receivables=False)),
+			[Finding(check.INFO, check.NO_RECEIVABLES, ())],
+		)
+		for words in ("Forderungsbote", "SEPA direct debit", "transfer"):
+			with self.subTest(words=words):
+				self.assertIn(words, check.NO_RECEIVABLES)
+
 	def test_a_template_without_case_names_steuerbote(self):
 		for text in (check.UNMAPPED_SALES, check.UNMAPPED_PURCHASE):
 			with self.subTest(text=text):

@@ -151,3 +151,7 @@ class MandateFindingTest(TestCase):
 	def test_the_finding_says_that_the_invoice_names_no_mandate(self):
 		"""It covers a customer without a mandate as well as one with several of which the invoice names none."""
 		self.assertTrue(completeness.NO_MANDATE.startswith("The invoice names no SEPA mandate"))
+
+	def test_the_creditor_identifier_is_missing_on_the_company_where_forderungsbote_keeps_it(self):
+		self.assertIn("on the company", completeness.NO_CREDITOR_IDENTIFIER)
+		self.assertNotIn("Einstellungen Geschäftspost", completeness.NO_CREDITOR_IDENTIFIER)
