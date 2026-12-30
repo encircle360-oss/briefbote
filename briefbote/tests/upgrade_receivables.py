@@ -204,7 +204,7 @@ def before(directory: str) -> None:
 		"printout": printout(),
 		"payment_part": payment_part(),
 	}
-	if "Den Betrag von" not in found["printout"] or "MDT-2026-0101" not in found["printout"]:
+	if "We will collect the amount of" not in found["printout"] or "MDT-2026-0101" not in found["printout"]:
 		raise SystemExit(
 			f"Die Rechnung kündigt die Lastschrift nicht unter dem Mandat an: {found['printout']}"
 		)
