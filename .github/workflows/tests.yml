@@ -163,7 +163,7 @@ jobs:
         # installed the way its image installed it; from the pinned commit on, it lives at the root of the repository,
         # which the update fetches.
         env:
-          ERP_GERMANY_COMMIT: 094ac787f73c58843fc70c638847e14f70ec7acd
+          ERP_GERMANY_COMMIT: 5146c63545c918a242f81c64f08f0180e78a8b88
         run: |
           bench --site test_site execute briefbote.tests.without_erp_germany.check --kwargs "{'state': 'absent'}"
           "$GITHUB_WORKSPACE/.github/scripts/erp-germany-app.sh" "$GITHUB_WORKSPACE/.erp-germany/release" "$RUNNER_TEMP/erp-germany-app/erp_germany"
@@ -434,7 +434,7 @@ jobs:
           FORDERUNGSBOTE_COMMIT: 0915e826a1dc6a270b439be244aca97747a5204d
           EU_EINVOICE_TAG: v16.5.0
           EU_EINVOICE_COMMIT: aca0087695ba06f8a5f4dc3318e6fd161149bded
-          ERP_GERMANY_COMMIT: 094ac787f73c58843fc70c638847e14f70ec7acd
+          ERP_GERMANY_COMMIT: 5146c63545c918a242f81c64f08f0180e78a8b88
         run: |
           bench get-app erpnext --branch version-16
           bench get-app eu_einvoice https://github.com/alyf-de/eu_einvoice --branch "$EU_EINVOICE_TAG"
@@ -562,7 +562,7 @@ jobs:
           CI: 'Yes'
           BRIEFBOTE_RELEASE: v0.4.1
           BRIEFBOTE_RELEASE_COMMIT: 5226f022a4b371dc8add4292ecd782c0c2fb138e
-          ERP_GERMANY_COMMIT: 094ac787f73c58843fc70c638847e14f70ec7acd
+          ERP_GERMANY_COMMIT: 5146c63545c918a242f81c64f08f0180e78a8b88
         run: |
           bench get-app erpnext --branch version-16
           bench get-app briefbote "$GITHUB_WORKSPACE"

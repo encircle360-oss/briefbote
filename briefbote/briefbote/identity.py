@@ -18,6 +18,7 @@ import frappe
 from briefbote.setup import identity_source as source
 
 APP = source.APP
+DERIVED = "first_day_derived"
 ABSENT = (
 	"ERP-Germany, which keeps the legal and tax identity of the company, is not installed, so this document lacks the "
 	"registered office, the management and the Steuernummer it must name. Install ERP-Germany and maintain the tab "
@@ -52,18 +53,28 @@ MANAGEMENT_ROLES = (
 TAX_KINDS = ("Tax Number", "VAT ID")
 
 
+def description() -> dict:
+	"""What ERP-Germany says of its identity (describe()), empty where it is not installed or too old."""
+	if APP not in frappe.get_installed_apps():
+		return {}
+	try:
+		return frappe.get_attr(f"{APP}.identity.describe")() or {}
+	except AttributeError, ImportError:
+		return {}
+
+
 def state() -> str:
 	"""absent, too old, not set up or ready (briefbote/setup/identity_source.py), asked once per request."""
 	if frappe.flags.briefbote_identity is None:
 		present = APP in frappe.get_installed_apps()
-		description = None
-		if present:
-			try:
-				description = frappe.get_attr(f"{APP}.identity.describe")()
-			except AttributeError, ImportError:
-				description = None
-		frappe.flags.briefbote_identity = source.state(present, description)
+		frappe.flags.briefbote_identity = source.state(present, description() or None)
 	return frappe.flags.briefbote_identity
+
+
+def marks_derived_days(table: str) -> bool:
+	"""Whether ERP-Germany's table has the mark of a derived first day (describe()["row_fields"]); an older ERP-Germany
+	has not, and the mark is not set then."""
+	return table in ((description().get("row_fields") or {}).get(DERIVED) or ())
 
 
 def installed() -> bool:

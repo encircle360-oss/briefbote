@@ -3,8 +3,9 @@ and tax identity of a company from now on (docs/schnittstellen.md of ERP-Germany
 
 It runs as the post_model_sync patch briefbote.patches.hand_particulars_to_erp_germany, the way ERP-Germany documents a
 sister app's one-time move: ensure_identity_schema() first, then per company the Company document, its fields set and
-its child rows appended only where they are still empty, saved with every check of ERP-Germany, one savepoint per
-company. While Steuerbote is installed and has not moved its own, richer data yet (its patch
+its child rows appended only where the table is still empty, saved with every check of ERP-Germany, one savepoint per
+company; each row written with a derived first day carries ERP-Germany's mark first_day_derived, where describe() offers
+it, so that a person confirms it. While Steuerbote is installed and has not moved its own, richer data yet (its patch
 steuerbote.patches.move_the_identity_to_erp_germany), the patch steps aside. The same hand-over runs after every bench
 migrate (hooks.py, after_migrate), so that a site that installs ERP-Germany later, or whose Steuerbote moved first, is
 served by its next migrate.
@@ -259,6 +260,8 @@ def apply(doc, old) -> tuple[list[str], list[str], list[str]]:
 			moved.append("register_court")
 	day, source = first_day(company)
 	named = officers_of(old)
+	officers_empty = not doc.get("officers")
+	derived = {identity.DERIVED: 1} if identity.marks_derived_days("officers") else {}
 	for particular, label, roles in (
 		("managing_directors", "managing directors", (MANAGING_DIRECTOR,)),
 		("executive_board", "executive board", (BOARD_CHAIR, BOARD_MEMBER)),
@@ -268,7 +271,7 @@ def apply(doc, old) -> tuple[list[str], list[str], list[str]]:
 			continue
 		wanted = [(name, role) for name, role in named if role in roles]
 		held = [(row.officer_name, row.role) for row in doc.get("officers") or () if row.role in roles]
-		if held:
+		if held or not officers_empty:
 			if {(name.casefold(), role) for name, role in held} != {
 				(name.casefold(), role) for name, role in wanted
 			}:
@@ -280,7 +283,13 @@ def apply(doc, old) -> tuple[list[str], list[str], list[str]]:
 			for name, role in wanted:
 				doc.append(
 					"officers",
-					{"officer_name": name, "officer_kind": NATURAL_PERSON, "role": role, "from_date": day},
+					{
+						"officer_name": name,
+						"officer_kind": NATURAL_PERSON,
+						"role": role,
+						"from_date": day,
+						**derived,
+					},
 				)
 			moved.append(particular)
 			notes.append(MOVED_FROM.format(company, label, formatdate(day), source))
@@ -288,7 +297,7 @@ def apply(doc, old) -> tuple[list[str], list[str], list[str]]:
 		tax_number = old.tax_number.strip()
 		held = [row for row in doc.get("tax_registrations") or () if row.kind == TAX_NUMBER]
 		problems = tax_number_problems(tax_number)
-		if held:
+		if held or doc.get("tax_registrations"):
 			if not any(_same(row.number, tax_number) or _same(row.elster_number, tax_number) for row in held):
 				notes.append(DIFFERS.format(company, "Steuernummer"))
 			settled.append("tax_number")
@@ -300,7 +309,13 @@ def apply(doc, old) -> tuple[list[str], list[str], list[str]]:
 		else:
 			doc.append(
 				"tax_registrations",
-				{"kind": TAX_NUMBER, "scope": ALL_TAXES, "number": tax_number, "valid_from": day},
+				{
+					"kind": TAX_NUMBER,
+					"scope": ALL_TAXES,
+					"number": tax_number,
+					"valid_from": day,
+					**({identity.DERIVED: 1} if identity.marks_derived_days("tax_registrations") else {}),
+				},
 			)
 			moved.append("tax_number")
 			notes.append(MOVED_FROM.format(company, "Steuernummer", formatdate(day), source))
