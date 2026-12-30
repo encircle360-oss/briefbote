@@ -10,6 +10,7 @@ receipt (§ 286 Abs. 3 Satz 1 BGB), through the hook forderungsbote_consumer_def
 """
 
 import frappe
+from frappe.translate import get_user_lang
 from frappe.utils import cint, flt, formatdate, getdate
 
 from briefbote.briefbote import receivables
@@ -135,6 +136,24 @@ def letter_title(doc) -> str:
 	"""The title the letter prints: the printed title Forderungsbote stores on the Dunning in its language, else the
 	title of its Dunning Type."""
 	return (doc.get("letter_title") or "").strip() or _type_title(doc.get("dunning_type")) or t(UNTITLED)
+
+
+def explicit_language() -> bool:
+	"""Whether the print was asked for in a language of its own: the language of the print view or of a call to print
+	(_lang, language), or a print language a caller set around it that is not the user's."""
+	form = frappe.local.form_dict or {}
+	if form.get("_lang") or form.get("language"):
+		return True
+	return frappe.local.lang != get_user_lang()
+
+
+def briefbote_dunning_language(doc) -> str:
+	"""The language the letter prints in, set for the rest of the print: the one asked for explicitly, else the language
+	of the Dunning, in which Forderungsbote renders its title, text, series title and closing, so that labels and text
+	never mix."""
+	if not explicit_language() and doc.get("language"):
+		frappe.local.lang = doc.language
+	return frappe.local.lang
 
 
 def briefbote_dunning(doc) -> dict:

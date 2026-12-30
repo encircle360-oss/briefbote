@@ -38,7 +38,7 @@ TAX_BASE = (
 )
 # Not a particular of § 14 Abs. 4 UStG, but a request to transfer that cannot say where to is no request a customer
 # can follow.
-NO_BANK = "No bank account is chosen in the Einstellungen Geschäftspost, so the request to transfer cannot say where to pay."
+NO_BANK = "No bank account is chosen in the Business Document Settings, so the request to transfer cannot say where to pay."
 # Neither is a particular of § 14 Abs. 4 UStG nor asked for by the pre-notification of the SEPA Core Direct Debit
 # Scheme Rulebook (PT-04.02), which asks for amount and due date; but the customer recognises a debit by mandate
 # reference and creditor identifier on the statement of the account, and they are customary on the announcement.

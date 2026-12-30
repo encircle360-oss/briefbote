@@ -6,8 +6,9 @@ sum and its payment deadline, renders the letter text of the level and refuses c
 fee needs no rule: it prints its text, the open invoices and the request to pay, also without Forderungsbote or for a
 Dunning Type that is no level. The letter claims nothing where it carries interest or a fee that no rule of
 Forderungsbote computed, where Forderungsbote reports that the interest cannot be computed, where the Dunning carries
-no letter text, or where the company names no account to pay to; a finding says why. docs/mahnung.md describes the
-letter.
+no letter text, or where it carries interest or a fee and the company names no account to pay them to; a finding says
+why. A reminder without charges asks to pay invoices that name their own account, so it prints without bank details.
+docs/mahnung.md describes the letter.
 """
 
 from dataclasses import dataclass
@@ -16,7 +17,7 @@ NO_RECEIVABLES = "This Dunning carries interest or a fee, but Forderungsbote, wh
 NOT_A_LEVEL = "This Dunning carries interest or a fee, but its Dunning Type {0} is no level of Forderungsbote, so no rule of default computed them; choose a Dunning Type with a level or take the charges off."
 INTEREST_UNKNOWN = "Forderungsbote cannot compute the interest of this Dunning: {0}"
 NO_TEXT = "The Dunning carries no letter text; give its Dunning Type {0} a Dunning Letter Text in the language of the Dunning."
-NO_BANK = "No bank account is chosen in the Einstellungen Geschäftspost, so the request to transfer cannot say where to pay."
+NO_BANK = "No bank account is chosen in the Business Document Settings, so the request to transfer cannot say where to pay."
 FINDINGS = (NO_RECEIVABLES, NOT_A_LEVEL, INTEREST_UNKNOWN, NO_TEXT, NO_BANK)
 
 # A text with the values it is filled with.
@@ -47,7 +48,7 @@ def findings(facts: Facts) -> list[Finding]:
 	found: list[Finding] = []
 	if facts.receivables and facts.level and facts.interest_problem:
 		found.append((INTEREST_UNKNOWN, (facts.interest_problem,)))
-	if not facts.bank:
+	if facts.charges and not facts.bank:
 		found.append((NO_BANK, ()))
 	if not found and not facts.text:
 		found.append((NO_TEXT, (facts.dunning_type,)))
