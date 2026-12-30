@@ -30,7 +30,7 @@ SERIES = "Basiszinssatz § 247 BGB"
 INCOME_ACCOUNT = f"Mahnerträge - {ABBR}"
 LONG_NUMBER = "BSP-AUSLAND-RE-2026-000123"
 # An invoice number without a hyphen, longer than the usual column, which the column makes room for.
-PLAIN_NUMBER = "RE2026AUSLAND0001234"
+PLAIN_NUMBER = "RE2026AUS00001234"
 DEADLINE = "{deadline}"
 # The deadline in a Dunning Letter Text, as Forderungsbote documents it for the letter text of a level.
 TEMPLATE_DEADLINE = "{{ frappe.utils.formatdate(payment_deadline) }}"
