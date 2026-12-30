@@ -124,11 +124,64 @@ class HandoverTest(IntegrationTestCase):
 			}
 		).db_insert()
 		self.settings([{"company": documents.COMPANY, "direct_debit_mode_of_payment": DEBIT}])
-		notes = handover.copy_settings()
+		notes = [note for note in handover.copy_settings() if documents.LONG_COMPANY in note]
 		self.assertEqual(len(notes), 1)
-		self.assertIn(documents.LONG_COMPANY, notes[0])
 		self.assertIn(DEBIT, notes[0])
 		self.assertIn("mode of payment of its own", notes[0])
+
+	def template(self, name: str) -> str:
+		"""A payment terms template with one term in the mode of payment the settings name for direct debit."""
+		frappe.get_doc({"doctype": "Payment Terms Template", "name": name, "template_name": name}).db_insert()
+		frappe.get_doc(
+			{
+				"doctype": "Payment Terms Template Detail",
+				"name": f"{name}-1",
+				"parent": name,
+				"parenttype": "Payment Terms Template",
+				"parentfield": "terms",
+				"idx": 1,
+				"invoice_portion": 100,
+				"due_date_based_on": "Day(s) after invoice date",
+				"credit_days": 14,
+				"mode_of_payment": DEBIT,
+			}
+		).db_insert()
+		return name
+
+	def shared(self) -> list[str]:
+		self.settings([{"company": documents.COMPANY, "direct_debit_mode_of_payment": DEBIT}])
+		return handover.copy_settings()
+
+	def test_a_company_whose_default_payment_terms_use_the_marked_mode_is_reported(self):
+		template = self.template("Übergabe Lastschrift Unternehmen")
+		frappe.db.set_value("Company", documents.LONG_COMPANY, "payment_terms", template)
+		found = self.shared()
+		self.assertEqual(len([note for note in found if documents.LONG_COMPANY in note]), 1)
+		self.assertNotIn(template, " ".join(found))
+
+	def test_a_company_with_a_customer_whose_default_payment_terms_use_the_marked_mode_is_reported(self):
+		template = self.template("Übergabe Lastschrift Kunde")
+		customer = documents.CUSTOMERS["inland"].name
+		frappe.db.set_value("Customer", customer, "payment_terms", template)
+		frappe.get_doc(
+			{
+				"doctype": "Party Account",
+				"name": "handover-test-party-account",
+				"parent": customer,
+				"parenttype": "Customer",
+				"parentfield": "accounts",
+				"idx": 9,
+				"company": documents.LONG_COMPANY,
+			}
+		).db_insert()
+		notes = [note for note in self.shared() if documents.LONG_COMPANY in note]
+		self.assertEqual(len(notes), 1)
+
+	def test_a_template_with_the_marked_mode_that_no_company_ties_is_named(self):
+		template = self.template("Übergabe Lastschrift lose")
+		notes = [note for note in self.shared() if template in note]
+		self.assertEqual(len(notes), 1)
+		self.assertIn("belongs to no company", notes[0])
 
 	def test_an_installed_forderungsbote_that_is_too_old_stops_the_migration_with_what_to_update(self):
 		self.settings([])

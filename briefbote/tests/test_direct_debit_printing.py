@@ -215,8 +215,8 @@ class DirectDebitPrintingTest(DirectDebitCase):
 
 	def tells_default(self, template: str | None) -> bool:
 		"""Whether the consumer invoice with the payment schedule of the template points out the default of
-		§ 286 Abs. 3 BGB."""
-		printed = self.printed(self.invoice(template, CONSUMER_INVOICE))
+		§ 286 Abs. 3 BGB, decided as for a draft; a submitted invoice prints what it stored on submitting."""
+		printed = self.printed(self.in_state(self.invoice(template, CONSUMER_INVOICE), 0))
 		with print_language("de"):
 			return printing.t(document.CONSUMER_DEFAULT) in printed["notices"]
 
@@ -233,6 +233,32 @@ class DirectDebitPrintingTest(DirectDebitCase):
 	def test_a_consumer_invoice_with_one_instalment_transferred_and_one_debited_points_out_the_default(self):
 		self.collect()
 		self.assertTrue(self.tells_default("Muster gemischt"))
+
+	def told(self, doc) -> bool:
+		with print_language("de"):
+			return printing.t(document.CONSUMER_DEFAULT) in self.printed(doc)["notices"]
+
+	def test_a_submitted_invoice_prints_the_notice_it_stored_even_once_its_mode_is_marked_for_debit(self):
+		"""Submitted while its mode of payment was not yet marked, it stored the notice; Forderungsbote counts the 30
+		days by that answer, so the paper sent later carries the notice too."""
+		doc = self.invoice("Muster Lastschrift", CONSUMER_INVOICE)
+		doc.set(printing.CONSUMER_NOTICE_FIELD, 1)
+		self.collect()
+		self.assertTrue(self.told(doc))
+
+	def test_a_submitted_invoice_that_stored_no_notice_prints_none_whatever_the_rule_says_today(self):
+		doc = self.invoice(None, CONSUMER_INVOICE)
+		doc.set(printing.CONSUMER_NOTICE_FIELD, 0)
+		self.assertFalse(self.told(doc))
+
+	def test_a_draft_decides_the_notice_by_the_rule_as_it_reads_today(self):
+		doc = self.in_state(self.invoice("Muster Lastschrift", CONSUMER_INVOICE), 0)
+		doc.set(printing.CONSUMER_NOTICE_FIELD, 1)
+		self.collect()
+		self.assertFalse(self.told(doc))
+		doc = self.in_state(self.invoice(None, CONSUMER_INVOICE), 0)
+		doc.set(printing.CONSUMER_NOTICE_FIELD, 0)
+		self.assertTrue(self.told(doc))
 
 	def test_a_debited_final_invoice_announces_the_remainder_after_the_advances(self):
 		"""The customer owes 11.804,80 €, as the final invoice asks for it by transfer
@@ -411,6 +437,6 @@ class WithoutForderungsboteTest(DirectDebitCase):
 				self.assertNotIn(printing.t(text), printed["findings"])
 
 	def test_a_consumer_invoice_points_out_the_default_as_one_to_be_transferred(self):
-		printed = self.printed(self.invoice("Muster Lastschrift", CONSUMER_INVOICE))
+		printed = self.printed(self.in_state(self.invoice("Muster Lastschrift", CONSUMER_INVOICE), 0))
 		with print_language("de"):
 			self.assertIn(printing.t(document.CONSUMER_DEFAULT), printed["notices"])
