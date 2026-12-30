@@ -278,12 +278,22 @@ class OptionalFilesTest(TestCase):
 	def test_briefbote_keeps_no_base_rate_and_asks_the_bundesbank_nothing(self):
 		"""The base rate and its retrieval are Forderungsbote's; Briefbote hands the rates a site entered over after
 		the files are synced, when the series has its current DocType (briefbote/patches/hand_base_rates_to_forderungsbote.py)."""
-		self.assertEqual(hooks.after_migrate, ["briefbote.briefbote.optional.sync"])
+		self.assertNotIn("base_rate", " ".join(hooks.after_migrate))
 		self.assertFalse(hasattr(hooks, "scheduler_events"))
 		patches = (Path(hooks.__file__).parent / "patches.txt").read_text(encoding="utf-8")
 		_before, after = patches.split("[post_model_sync]")
 		self.assertIn("briefbote.patches.hand_base_rates_to_forderungsbote", after)
 		self.assertNotIn("base_rates.add_published", patches)
+
+	def test_the_records_of_the_hand_over_go_with_briefbote(self):
+		self.assertIn("briefbote.briefbote.identity_handover.forget", hooks.before_uninstall)
+
+	def test_every_migrate_hands_the_particulars_of_the_settings_to_erp_germany(self):
+		"""After every migrate, so that a site that installs ERP-Germany later hands them over with its next migrate."""
+		self.assertEqual(
+			hooks.after_migrate,
+			["briefbote.briefbote.optional.sync", "briefbote.briefbote.identity_handover.execute"],
+		)
 
 	def test_forderungsbote_may_ask_whether_an_invoice_told_a_consumer_of_the_30_days(self):
 		"""Answered from what the invoice stored on submitting, and filled once for invoices submitted before."""

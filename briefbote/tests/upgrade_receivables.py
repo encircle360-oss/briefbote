@@ -269,9 +269,26 @@ def _report(found: list[str], success: str) -> None:
 		raise SystemExit("Das Update hat nicht gehalten, was es soll.")
 
 
+def regular_taxpayer(company: str) -> None:
+	"""The company taxed as a regular taxpayer since 2020, recorded the way ERP-Germany documents a fact of taxation
+	(record_tax_regime), so that its invoices know their small-business status as the earlier Briefbote assumed it."""
+	if "erp_germany" not in frappe.get_installed_apps():
+		return
+	frappe.get_attr("erp_germany.identity.record_tax_regime")(
+		company,
+		"2020-01-01",
+		reason="Regelbesteuerung des Beispiels seit 2020",
+		small_business=0,
+		vat_taxation="Agreed Consideration",
+		permanent_extension=0,
+		ignore_permissions=True,
+	)
+
+
 def after(directory: str) -> None:
 	frappe.set_user("Administrator")
 	saved = _saved(directory)
+	regular_taxpayer(COMPANY)
 	found = _kept_problems(saved)
 	if not frappe.db.get_value("Mode of Payment", DEBIT, "sepa_direct_debit"):
 		found.append("Die Zahlungsweise ist bei Forderungsbote nicht als Lastschrift markiert.")

@@ -14,9 +14,12 @@ from frappe.utils import cint, flt, formatdate, getdate, strip_html
 from briefbote.briefbote.printing import (
 	BREAKS,
 	briefbote_letter,
+	company_particulars,
+	document_day,
 	document_status,
 	exempt_without_reason,
 	finding_texts,
+	names_tax_number,
 	position_columns,
 	settings,
 	small_business,
@@ -168,7 +171,8 @@ def _vat_ids(doc, customer_vat_id: str) -> list[tuple[str, str]]:
 	both = document.needs_both_vat_ids(tax_case, small_business(doc))
 	rows = [(t("Your VAT ID"), customer_vat_id)] if customer_vat_id or both else []
 	if both:
-		rows.append((t("Our VAT ID"), frappe.get_cached_value("Company", doc.company, "tax_id") or ""))
+		issuer = company_particulars(doc.company, settings(doc.company), document_day(doc))
+		rows.append((t("Our VAT ID"), issuer.vat_id))
 	return rows
 
 
@@ -625,7 +629,8 @@ def briefbote_advance_invoice(doc) -> dict:
 	status = small_business(doc)
 	is_small_business = bool(status)
 	both = document.needs_both_vat_ids(tax_case, is_small_business)
-	company_vat_id = frappe.get_cached_value("Company", doc.company, "tax_id") or ""
+	issuer = company_particulars(doc.company, config, document_day(doc))
+	company_vat_id = issuer.vat_id
 	title = t(advance_invoice.TITLE)
 	info = [
 		(t("Invoice No."), number),
@@ -643,7 +648,8 @@ def briefbote_advance_invoice(doc) -> dict:
 	facts = completeness.Facts(
 		small_amount=abs(flt(doc.grand_total)) <= completeness.SMALL_AMOUNT,
 		recipient_address=_complete_address(doc.get("customer_address")),
-		issuer_tax_id=bool(company_vat_id or config.tax_number),
+		issuer_tax_id=bool(issuer.vat_id or issuer.tax_number)
+		or names_tax_number(doc.company, issuer, document_day(doc), config),
 		needs_both_vat_ids=both,
 		recipient_vat_id=bool(doc.get("tax_id")),
 		own_vat_id=bool(company_vat_id),

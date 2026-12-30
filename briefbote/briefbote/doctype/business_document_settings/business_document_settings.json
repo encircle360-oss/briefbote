@@ -24,15 +24,6 @@
   "logo_height",
   "footer_section",
   "footer_layout",
-  "particulars_section",
-  "registered_office",
-  "register_court",
-  "register_number",
-  "tax_number",
-  "column_break_particulars",
-  "managing_directors",
-  "executive_board",
-  "supervisory_board_chair",
   "banks_section",
   "bank_accounts",
   "annex_section",
@@ -170,56 +161,6 @@
    "label": "Footer Columns",
    "options": "Business Document Footer Column",
    "hidden": 1
-  },
-  {
-   "description": "What a business letter must state about the company: Section 35a GmbHG, Section 80 AktG, Sections 37a and 125 HGB.",
-   "fieldname": "particulars_section",
-   "fieldtype": "Section Break",
-   "label": "Particulars of the Company"
-  },
-  {
-   "fieldname": "registered_office",
-   "fieldtype": "Data",
-   "label": "Registered Office"
-  },
-  {
-   "description": "For example: Amtsgericht Musterstadt",
-   "fieldname": "register_court",
-   "fieldtype": "Data",
-   "label": "Register Court"
-  },
-  {
-   "description": "For example: HRB 12345",
-   "fieldname": "register_number",
-   "fieldtype": "Data",
-   "label": "Register Number"
-  },
-  {
-   "description": "The Steuernummer of the tax office. The USt-IdNr. comes from the company.",
-   "fieldname": "tax_number",
-   "fieldtype": "Data",
-   "label": "Tax Number"
-  },
-  {
-   "fieldname": "column_break_particulars",
-   "fieldtype": "Column Break"
-  },
-  {
-   "description": "One per line, with family name and at least one first name written out.",
-   "fieldname": "managing_directors",
-   "fieldtype": "Small Text",
-   "label": "Managing Directors"
-  },
-  {
-   "description": "For an AG: one member per line; mark the chair as such.",
-   "fieldname": "executive_board",
-   "fieldtype": "Small Text",
-   "label": "Executive Board"
-  },
-  {
-   "fieldname": "supervisory_board_chair",
-   "fieldtype": "Data",
-   "label": "Chair of the Supervisory Board"
   },
   {
    "fieldname": "banks_section",

@@ -45,7 +45,7 @@ Wer über eine Anzahlung abrechnen will, so dass der Kunde die Vorsteuer abziehe
 | Summen | Nettobetrag, Gesamtbetrag einschließlich Umsatzsteuer | unter den Positionen |
 | Geschäftsbedingungen | `terms` des Auftrags | Ende |
 
-Ob das Unternehmen am Tag des Kundenauftrags Kleinunternehmer ist (§ 19 UStG), entscheidet über die Hinweise des Steuerfalls und die Beschriftung des Gesamtbetrags; Briefbote fragt es wie bei der Rechnung ERP-Germany oder Steuerbote ([Einrichtung](einrichtung.md#steuerfälle-aus-steuerbote)). Kennt die App für den Tag keinen Status, druckt die Proforma-Rechnung wie die eines regelbesteuerten Unternehmens und trägt über den Positionen den Befund „Dieses Dokument ist unvollständig und darf so nicht versandt werden:“ mit dem Satz, dass der Status fehlt und wo er zu pflegen ist.
+Ob das Unternehmen am Tag des Kundenauftrags Kleinunternehmer ist (§ 19 UStG), entscheidet über die Hinweise des Steuerfalls und die Beschriftung des Gesamtbetrags; Briefbote fragt es wie bei der Rechnung ERP-Germany ([Einrichtung](einrichtung.md#steuerfälle-aus-steuerbote)). Kennt ERP-Germany für den Tag keinen Status, druckt die Proforma-Rechnung wie die eines regelbesteuerten Unternehmens und trägt über den Positionen den Befund „Dieses Dokument ist unvollständig und darf so nicht versandt werden:“ mit dem Satz, dass der Status fehlt und wo er zu pflegen ist.
 
 ## Seiten
 

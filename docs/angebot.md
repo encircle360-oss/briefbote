@@ -53,7 +53,7 @@ Die Summen zeigen die Umsatzsteuer wie die [Rechnung](rechnung.md): je Steuerzei
 
 Gegenüber Verbrauchern ist der Gesamtpreis anzugeben, der Preis einschließlich Umsatzsteuer ([§ 3 Abs. 1 PAngV](https://www.gesetze-im-internet.de/pangv_2022/__3.html), [§ 2 Nr. 3 PAngV](https://www.gesetze-im-internet.de/pangv_2022/__2.html)); wird ein Preis aufgegliedert, ist der Gesamtpreis hervorzuheben (§ 3 Abs. 3 PAngV). Der Gesamtbetrag steht fett und größer unter den Summen. Für Angebote an Unternehmer gilt die Preisangabenverordnung nicht ([§ 1 Abs. 1 PAngV](https://www.gesetze-im-internet.de/pangv_2022/__1.html)).
 
-Ob das Unternehmen am Tag des Belegs Kleinunternehmer ist (§ 19 UStG), fragt Briefbote wie bei der Rechnung ERP-Germany oder Steuerbote ([Einrichtung](einrichtung.md#steuerfälle-aus-steuerbote)). Kennt die App für den Tag keinen Status, druckt das Dokument wie das eines regelbesteuerten Unternehmens und trägt über den Positionen den Befund „Dieses Dokument ist unvollständig und darf so nicht versandt werden:“ mit dem Satz, dass der Status für diesen Tag fehlt und in welcher App er zu pflegen ist, wie die Rechnung.
+Ob das Unternehmen am Tag des Belegs Kleinunternehmer ist (§ 19 UStG), fragt Briefbote wie bei der Rechnung ERP-Germany ([Einrichtung](einrichtung.md#steuerfälle-aus-steuerbote)). Kennt ERP-Germany für den Tag keinen Status, druckt das Dokument wie das eines regelbesteuerten Unternehmens und trägt über den Positionen den Befund „Dieses Dokument ist unvollständig und darf so nicht versandt werden:“ mit dem Satz, dass der Status für diesen Tag fehlt und in ERP-Germany zu pflegen ist, wie die Rechnung.
 
 ## Was ERPNext nicht abbildet
 

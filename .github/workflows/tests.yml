@@ -69,6 +69,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Get the latest release of ERP-Germany, v16.64.1-4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: encircle360-oss/erp-germany
+          ref: 09b48e274797568f8a380e4255b0ecdddd6a8732
+          path: .erp-germany/release
+          persist-credentials: false
+
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
@@ -102,7 +110,7 @@ jobs:
           ERPNEXT_GERMANY_TAG: v16.7.0
           ERPNEXT_GERMANY_COMMIT: cab04effdba0b766638956a6c2d938bbee8d11b4
           STEUERBOTE_BRANCH: main
-          STEUERBOTE_COMMIT: 401742fc05c81ce8915d3cdff7a8811d2b6137de
+          STEUERBOTE_COMMIT: 38d8c10750593572c16c0b131a861fca0b3f48ca
           FORDERUNGSBOTE_BRANCH: main
           FORDERUNGSBOTE_COMMIT: 0915e826a1dc6a270b439be244aca97747a5204d
         run: |
@@ -144,6 +152,27 @@ jobs:
         run: |
           bench --site test_site execute briefbote.tests.without_forderungsbote.check
           bench --site test_site install-app forderungsbote
+
+      - name: Check the site without ERP-Germany and with its latest release, then install its identity
+        working-directory: /home/runner/frappe-bench
+        # briefbote/tests/without_erp_germany.py: without ERP-Germany, and with its latest release, which keeps no
+        # identity yet, every printout prints the particulars ERPNext keeps with a finding for the rest, and the check
+        # of the settings names the missing source. Then ERP-Germany is updated to the commit of its main branch whose
+        # identity Briefbote reads, as an operator updates it; every step below runs with it. Up to its latest release
+        # the app lives in the folder erp_germany of its repository, which bench get-app cannot fetch, so the release is
+        # installed the way its image installed it; from the pinned commit on, it lives at the root of the repository,
+        # which the update fetches.
+        env:
+          ERP_GERMANY_COMMIT: 5146c63545c918a242f81c64f08f0180e78a8b88
+        run: |
+          bench --site test_site execute briefbote.tests.without_erp_germany.check --kwargs "{'state': 'absent'}"
+          "$GITHUB_WORKSPACE/.github/scripts/erp-germany-app.sh" "$GITHUB_WORKSPACE/.erp-germany/release" "$RUNNER_TEMP/erp-germany-app/erp_germany"
+          bench get-app erp_germany "$RUNNER_TEMP/erp-germany-app/erp_germany"
+          bench --site test_site install-app erp_germany
+          bench --site test_site execute briefbote.tests.without_erp_germany.check --kwargs "{'state': 'too old'}"
+          git -C apps/erp_germany fetch --quiet --depth 1 https://github.com/encircle360-oss/erp-germany "$ERP_GERMANY_COMMIT"
+          git -C apps/erp_germany checkout --quiet --force "$ERP_GERMANY_COMMIT"
+          bench --site test_site migrate
 
       - name: Run the Frappe tests
         working-directory: /home/runner/frappe-bench
@@ -252,8 +281,9 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 20
         # The tests and the proof above read the fields of Steuerbote and erpnext_germany as print_documents.py adds
-        # them; here both apps are installed and bring their own fields. The tests of the tax cases run again,
-        # including the small-business status from Steuerbote, and the invoices print with both generators. Steuerbote
+        # them; here both apps are installed and bring their own fields. Steuerbote requires ERP-Germany, which the
+        # site has since the step above; the small-business status comes from ERP-Germany alone. The tests of the tax
+        # cases run again, and the invoices print with both generators. Steuerbote
         # leaves the site again, so that the browser tests below find the desk as without it.
         working-directory: /home/runner/frappe-bench
         run: |
@@ -393,7 +423,7 @@ jobs:
           mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL character_set_server = 'utf8mb4'"
           mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL collation_server = 'utf8mb4_unicode_ci'"
 
-      - name: Get the earlier Briefbote, Forderungsbote and eu_einvoice
+      - name: Get the earlier Briefbote, Forderungsbote, eu_einvoice and ERP-Germany
         working-directory: /home/runner/frappe-bench
         # The earlier Briefbote is the last commit of its main branch that kept SEPA direct debit itself. eu_einvoice
         # writes the e-invoice whose payment part is compared before and after the upgrade.
@@ -404,6 +434,7 @@ jobs:
           FORDERUNGSBOTE_COMMIT: 0915e826a1dc6a270b439be244aca97747a5204d
           EU_EINVOICE_TAG: v16.5.0
           EU_EINVOICE_COMMIT: aca0087695ba06f8a5f4dc3318e6fd161149bded
+          ERP_GERMANY_COMMIT: 5146c63545c918a242f81c64f08f0180e78a8b88
         run: |
           bench get-app erpnext --branch version-16
           bench get-app eu_einvoice https://github.com/alyf-de/eu_einvoice --branch "$EU_EINVOICE_TAG"
@@ -419,6 +450,9 @@ jobs:
           bench new-site --db-root-password root --admin-password admin test_site
           bench --site test_site install-app erpnext
           bench --site test_site install-app eu_einvoice
+          bench get-app erp_germany https://github.com/encircle360-oss/erp-germany --branch main
+          git -C apps/erp_germany fetch --quiet --depth 1 https://github.com/encircle360-oss/erp-germany "$ERP_GERMANY_COMMIT"
+          git -C apps/erp_germany checkout --quiet "$ERP_GERMANY_COMMIT"
 
       - name: Set up SEPA direct debit with the earlier Briefbote
         working-directory: /home/runner/frappe-bench
@@ -432,6 +466,7 @@ jobs:
           cp "$GITHUB_WORKSPACE/briefbote/tests/upgrade_receivables.py" apps/briefbote/briefbote/tests/
           bench --site test_site execute briefbote.tests.upgrade_receivables.before --kwargs "{'directory': '$RUNNER_TEMP/upgrade'}"
           if [ "$ORDER" = briefbote-first ]; then bench --site test_site install-app forderungsbote; fi
+          bench --site test_site install-app erp_germany
 
       - name: Upgrade Briefbote
         working-directory: /home/runner/frappe-bench
@@ -465,3 +500,109 @@ jobs:
         run: |
           bench --site test_site uninstall-app briefbote --yes --no-backup
           ../env/bin/python -c "import sys, frappe; frappe.init(site='test_site', sites_path='.'); frappe.connect(); from briefbote.tests.upgrade_receivables import kept; kept(sys.argv[1])" "$RUNNER_TEMP/upgrade"
+
+  upgrade-identity:
+    name: Upgrade of the company particulars (${{ matrix.order }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # erp-germany-first: ERP-Germany comes onto the site before Briefbote is upgraded; the patch moves the values.
+        # erp-germany-later: Briefbote is upgraded first, ERP-Germany comes later; the next migrate moves the values.
+        order: [erp-germany-first, erp-germany-later]
+
+    services:
+      redis-cache:
+        image: redis:alpine
+        ports:
+          - 13000:6379
+      redis-queue:
+        image: redis:alpine
+        ports:
+          - 11000:6379
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install MariaDB client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-client
+
+      - name: Set up a bench with Frappe and ERPNext version-16
+        run: |
+          pip install frappe-bench==5.31.1
+          bench init --skip-redis-config-generation --skip-assets --python "$(which python)" --frappe-branch version-16 ~/frappe-bench
+          mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL character_set_server = 'utf8mb4'"
+          mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL collation_server = 'utf8mb4_unicode_ci'"
+
+      - name: Get the released Briefbote and ERP-Germany
+        working-directory: /home/runner/frappe-bench
+        # The released Briefbote is the latest release, whose Einstellungen Geschäftspost kept the particulars of the
+        # company. ERP-Germany is the commit of its main branch whose identity Briefbote reads.
+        env:
+          CI: 'Yes'
+          BRIEFBOTE_RELEASE: v0.4.1
+          BRIEFBOTE_RELEASE_COMMIT: 5226f022a4b371dc8add4292ecd782c0c2fb138e
+          ERP_GERMANY_COMMIT: 5146c63545c918a242f81c64f08f0180e78a8b88
+        run: |
+          bench get-app erpnext --branch version-16
+          bench get-app briefbote "$GITHUB_WORKSPACE"
+          echo "BRIEFBOTE_NEW_COMMIT=$(git -C apps/briefbote rev-parse HEAD)" >> "$GITHUB_ENV"
+          git -C apps/briefbote fetch --quiet --depth 1 https://github.com/encircle360-oss/briefbote "refs/tags/$BRIEFBOTE_RELEASE:refs/tags/$BRIEFBOTE_RELEASE"
+          test "$(git -C apps/briefbote rev-parse "$BRIEFBOTE_RELEASE^{commit}")" = "$BRIEFBOTE_RELEASE_COMMIT"
+          git -C apps/briefbote checkout --quiet "$BRIEFBOTE_RELEASE_COMMIT"
+          bench get-app erp_germany https://github.com/encircle360-oss/erp-germany --branch main
+          git -C apps/erp_germany fetch --quiet --depth 1 https://github.com/encircle360-oss/erp-germany "$ERP_GERMANY_COMMIT"
+          git -C apps/erp_germany checkout --quiet "$ERP_GERMANY_COMMIT"
+          bench setup requirements --dev
+          bench new-site --db-root-password root --admin-password admin test_site
+          bench --site test_site install-app erpnext
+
+      - name: Fill the settings with the released Briefbote
+        working-directory: /home/runner/frappe-bench
+        # briefbote/tests/upgrade_identity.py, copied into the released Briefbote, which lacks it: its proof writes
+        # registered office, register, Steuernummer and managing directors into the settings of three companies.
+        run: |
+          bench --site test_site install-app briefbote
+          cp "$GITHUB_WORKSPACE/briefbote/tests/upgrade_identity.py" apps/briefbote/briefbote/tests/
+          bench --site test_site execute briefbote.tests.upgrade_identity.before --kwargs "{'directory': '$RUNNER_TEMP/upgrade'}"
+
+      - name: Install ERP-Germany and upgrade Briefbote
+        working-directory: /home/runner/frappe-bench
+        env:
+          ORDER: ${{ matrix.order }}
+        run: |
+          if [ "$ORDER" = erp-germany-first ]; then bench --site test_site install-app erp_germany; fi
+          rm apps/briefbote/briefbote/tests/upgrade_identity.py
+          git -C apps/briefbote checkout --quiet "$BRIEFBOTE_NEW_COMMIT"
+          bench --site test_site migrate | tee "$RUNNER_TEMP/migrate.log"
+          if [ "$ORDER" = erp-germany-later ]; then
+            bench --site test_site install-app erp_germany
+            bench --site test_site migrate | tee "$RUNNER_TEMP/migrate.log"
+          fi
+          grep "Einstellungen Geschäftspost" "$RUNNER_TEMP/migrate.log"
+          grep "knows no tax regime" "$RUNNER_TEMP/migrate.log"
+
+      - name: Check the particulars in ERP-Germany and the footer
+        working-directory: /home/runner/frappe-bench
+        run: |
+          bench --site test_site execute briefbote.tests.upgrade_identity.after --kwargs "{'directory': '$RUNNER_TEMP/upgrade'}"

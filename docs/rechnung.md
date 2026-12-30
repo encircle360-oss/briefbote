@@ -25,7 +25,7 @@ Die Quellen auf dieser Seite sind Gesetz und Verordnung in der Fassung von [gese
 | Nr. | Angabe | Woher sie kommt | Wo sie steht |
 |---|---|---|---|
 | 1 | vollständiger Name und vollständige Anschrift des leistenden Unternehmers und des Leistungsempfängers | Unternehmen und seine Anschrift (Einstellungen, sonst Hauptanschrift); Kunde und Rechnungsanschrift des Belegs | Rücksendeangabe und Fuß; Anschriftfeld |
-| 2 | Steuernummer oder USt-IdNr. des leistenden Unternehmers | USt-IdNr. des Unternehmens, Steuernummer aus den Einstellungen | Fuß, beide, wenn es beide gibt |
+| 2 | Steuernummer oder USt-IdNr. des leistenden Unternehmers | USt-IdNr. und Steuernummer des Unternehmens aus ERP-Germany für das Rechnungsdatum | Fuß, beide, wenn es beide gibt |
 | 3 | Ausstellungsdatum | Buchungsdatum | Informationsblock „Rechnungsdatum“ |
 | 4 | fortlaufende, einmalige Rechnungsnummer | Name des Belegs (Nummernkreis von ERPNext) | Betreff, Informationsblock, Fuß jeder Seite |
 | 5 | Menge und handelsübliche Bezeichnung, Umfang und Art der Leistung | Positionen: Bezeichnung, Beschreibung, Menge, Einheit | Positionstabelle |
@@ -89,7 +89,7 @@ Welcher Steuerfall eine Rechnung ist, sagt Steuerbote an ihrer Vorlage für Verk
 | Ausfuhrlieferung (`export`) | „Steuerfreie Ausfuhrlieferung (§ 4 Nr. 1 Buchst. a i. V. m. § 6 UStG).“ | § 14 Abs. 4 Satz 1 Nr. 8 UStG; UStAE 14.5 Abs. 20 |
 | Sonstige Leistung an Unternehmer im Drittlandsgebiet (`non-eu-service`) | „Im Inland nicht steuerbare Leistung: Der Leistungsort liegt außerhalb der EU (§ 3a Abs. 2 UStG).“ | kein Pflichthinweis, siehe [Strittig](#strittig-und-vorsichtig-gelöst) |
 | Steuerfrei mit oder ohne Vorsteuerabzug (`exempt`) | „Steuerfreie Leistung: “ und der Grund aus dem Feld `tax_exemption_reason` des Belegs, das erpnext_germany aus der Vorlage holt; ohne Grund, auch auf einer Site ohne erpnext_germany, die dafür kein Feld hat, kein Hinweis, und der Befund „Die Leistung ist steuerfrei, aber ihre Steuervorlage nennt keinen Grund der Steuerbefreiung“ steht über dem Beleg | § 14 Abs. 4 Satz 1 Nr. 8 UStG; UStAE 14.5 Abs. 20 |
-| Kleinunternehmer (`small-business`, oder das Unternehmen ist am letzten Tag der Leistung Kleinunternehmer nach ERP-Germany oder Steuerbote; kennt die App für den Tag keinen Status, druckt die Rechnung wie die eines regelbesteuerten Unternehmens mit dem Befund, dass der Status fehlt) | „Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Steuerbefreiung für Kleinunternehmer).“, für jede Rechnung des Unternehmens an einem solchen Tag | § 19 Abs. 1 UStG, § 34a Satz 1 Nr. 5 UStDV; UStAE 14.7a Abs. 1 |
+| Kleinunternehmer (`small-business`, oder das Unternehmen ist am letzten Tag der Leistung Kleinunternehmer nach ERP-Germany; kennt ERP-Germany für den Tag keinen Status oder ist es nicht da, druckt die Rechnung wie die eines regelbesteuerten Unternehmens mit dem Befund, dass der Status fehlt) | „Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Steuerbefreiung für Kleinunternehmer).“, für jede Rechnung des Unternehmens an einem solchen Tag | § 19 Abs. 1 UStG, § 34a Satz 1 Nr. 5 UStDV; UStAE 14.7a Abs. 1 |
 
 Zum Wortlaut:
 
