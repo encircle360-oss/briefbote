@@ -2,15 +2,15 @@ from unittest import TestCase
 
 from briefbote.invoice import sepa
 
-CUSTOMER_IBAN = "DE89370400440532013000"
+CUSTOMER_IBAN = "DE65123456780532013000"
 
 
 class MaskedIbanTest(TestCase):
 	def test_the_first_and_the_last_four_characters_stay_in_groups_of_four(self):
-		self.assertEqual(sepa.masked_iban(CUSTOMER_IBAN), "DE89 XXXX XXXX XXXX XX30 00")
+		self.assertEqual(sepa.masked_iban(CUSTOMER_IBAN), "DE65 XXXX XXXX XXXX XX30 00")
 
 	def test_spaces_and_lower_case_of_the_entry_do_not_matter(self):
-		self.assertEqual(sepa.masked_iban("de89 3704 0044 0532 0130 00"), "DE89 XXXX XXXX XXXX XX30 00")
+		self.assertEqual(sepa.masked_iban("de65 1234 5678 0532 0130 00"), "DE65 XXXX XXXX XXXX XX30 00")
 
 	def test_a_short_iban_is_masked_the_same_way(self):
 		self.assertEqual(sepa.masked_iban("NO9386011117947"), "NO93 XXXX XXX7 947")
@@ -20,7 +20,7 @@ class MaskedIbanTest(TestCase):
 		self.assertEqual(sepa.masked_iban(None), "")
 
 	def test_a_value_too_short_to_hide_anything_is_hidden_entirely(self):
-		self.assertEqual(sepa.masked_iban("DE891234"), "XXXX XXXX")
+		self.assertEqual(sepa.masked_iban("DE651234"), "XXXX XXXX")
 
 
 class SchemeTest(TestCase):

@@ -598,7 +598,7 @@ CASES = (
 		"RE-2026-0101",
 		(1, 1),
 		"Gesamtbetrag",
-		("BIC GENODEF1XYZ", "IBAN FR76", "7890 189"),
+		("BIC BSPVDEF0XYZ", "IBAN FR76", "8901 839"),
 		particulars=(),
 		variant="fuss-lange-bank",
 		settings={"bank_accounts": [documents.LONG_BANK_ACCOUNT]},

@@ -303,7 +303,7 @@ class MandatePrintingTest(DirectDebitCase):
 			[
 				f"Den Betrag von {doc.get_formatted('grand_total')} ziehen wir mittels SEPA-Basislastschrift "
 				"zum Mandat MDT-2026-0001, Gläubiger-Identifikationsnummer DE98ZZZ09999999999, von Ihrem Konto "
-				f"IBAN DE89 XXXX XXXX XXXX XX30 00 zum Fälligkeitstag {printing._date(doc.due_date)} ein. "
+				f"IBAN DE65 XXXX XXXX XXXX XX30 00 zum Fälligkeitstag {printing._date(doc.due_date)} ein. "
 				"Bitte überweisen Sie den Betrag nicht."
 			],
 		)
@@ -322,7 +322,7 @@ class MandatePrintingTest(DirectDebitCase):
 			[
 				"Den Rechnungsbetrag ziehen wir in Raten mittels SEPA-Basislastschrift zum Mandat MDT-2026-0001, "
 				"Gläubiger-Identifikationsnummer DE98ZZZ09999999999, von Ihrem Konto IBAN "
-				"DE89 XXXX XXXX XXXX XX30 00 ein:",
+				"DE65 XXXX XXXX XXXX XX30 00 ein:",
 				f"{first.get_formatted('payment_amount', doc)} zum Fälligkeitstag {printing._date(first.due_date)}",
 				f"{second.get_formatted('payment_amount', doc)} zum Fälligkeitstag {printing._date(second.due_date)}",
 				"Bitte überweisen Sie den Betrag nicht.",
@@ -340,7 +340,7 @@ class MandatePrintingTest(DirectDebitCase):
 			payment[1],
 			f"Den Betrag von {debit.get_formatted('payment_amount', doc)} ziehen wir mittels "
 			"SEPA-Basislastschrift zum Mandat MDT-2026-0001, Gläubiger-Identifikationsnummer "
-			"DE98ZZZ09999999999, von Ihrem Konto IBAN DE89 XXXX XXXX XXXX XX30 00 zum Fälligkeitstag "
+			"DE98ZZZ09999999999, von Ihrem Konto IBAN DE65 XXXX XXXX XXXX XX30 00 zum Fälligkeitstag "
 			f"{printing._date(debit.due_date)} ein. Bitte überweisen Sie diesen Betrag nicht.",
 		)
 

@@ -1096,7 +1096,7 @@ def make_bank_account() -> None:
 		"Bank",
 		name="Volks- und Raiffeisenbank Musterstadt-Beispielhausen eG",
 		bank_name="Volks- und Raiffeisenbank Musterstadt-Beispielhausen eG",
-		swift_number="GENODEF1XYZ",
+		swift_number="BSPVDEF0XYZ",
 	)
 	insert(
 		"Bank Account",
@@ -1105,7 +1105,7 @@ def make_bank_account() -> None:
 		bank="Volks- und Raiffeisenbank Musterstadt-Beispielhausen eG",
 		company=COMPANY,
 		is_company_account=1,
-		iban="FR7630006000011234567890189",
+		iban="FR7612345000012345678901839",
 	)
 
 
