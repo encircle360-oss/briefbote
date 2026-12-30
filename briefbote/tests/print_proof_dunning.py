@@ -212,15 +212,33 @@ CASES = (
 	),
 )
 
-# A company without a bank account: a finding instead of the demand.
+# An invoice number longer than its column wraps within it and never runs into the date.
+CASES = (
+	*CASES,
+	Case(
+		"MZ-2026-0014",
+		(1, 1),
+		OPEN,
+		("Zahlungserinnerung MZ-2026-0014", "RE-2026-0203", "01.09.2026"),
+		(*NO_INVOICE, *NO_CHARGES, PERIODS),
+		kept=(OPEN,),
+		**DUNNING,
+	),
+)
+
+# A company without a bank account: a reminder without charges asks to pay the invoices without bank details.
 CASES = (
 	*CASES,
 	Case(
 		"MZ-2026-0008",
 		(1, 1),
 		OPEN,
-		("Freundliche Zahlungserinnerung MZ-2026-0008", "kein Bankkonto gewählt"),
-		(*NO_INVOICE, *NO_CHARGES, "Bitte überweisen", "Bankverbindung"),
+		(
+			"Freundliche Zahlungserinnerung MZ-2026-0008",
+			"Sehr geehrte Damen und Herren,",
+			"bis zum 09.12.2026",
+		),
+		(*NO_INVOICE, *NO_CHARGES, "Bankverbindung", "fordert nichts"),
 		particulars=(),
 		kept=(OPEN,),
 		**DUNNING,
@@ -273,6 +291,7 @@ LAYOUTS = {
 	"MZ-2026-0007": Layout(aligned=(("Open", "Open invoices"),), space_above=(HEAD_EN, 4)),
 	"MZ-2026-0008": Layout(aligned=(("Offen", "Offene Rechnungen"),)),
 	"MZ-2026-0009": Layout(aligned=(("Offen", "Offene Rechnungen"),), space_above=(HEAD, 4)),
+	"MZ-2026-0014": Layout(aligned=(("Offen", "Offene Rechnungen"),), space_above=(HEAD, 4)),
 	"MZ-2026-0010": dataclasses.replace(CHARGED, aligned=(*CHARGED.aligned, ("Offen", "Pauschale"))),
 	"MZ-2026-0011": Layout(aligned=(("Offen", "Offene Rechnungen"),), space_above=(HEAD, 4)),
 	"MZ-2026-0012": Layout(

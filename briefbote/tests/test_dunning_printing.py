@@ -188,10 +188,25 @@ class DunningPrintingTest(IntegrationTestCase):
 			"Dieses Schreiben fordert nichts, bis Folgendes geklärt ist:",
 		)
 
-	def test_a_letter_without_an_account_to_pay_to_claims_nothing(self):
+	def test_a_reminder_without_charges_of_a_company_without_an_account_asks_for_payment(self):
+		"""It asks to pay invoices that name their own account, so it prints its text without bank details."""
 		found = self.letter("MZ-2026-0008")
-		self.assertEqual(found["findings"], [german(letter.NO_BANK)])
-		self.assertEqual((found["text"], found["bank"]), ("", ""))
+		self.assertEqual(found["findings"], [])
+		self.assertTrue(found["text"])
+		self.assertEqual(found["bank"], "")
+
+	def test_charges_of_a_company_without_an_account_are_a_finding_in_the_language_of_the_letter(self):
+		doc = frappe.get_doc("Dunning", "MZ-2026-0008")
+		doc.update({"total_interest": 3, "grand_total": doc.grand_total + 3})
+		for language, words in (
+			("de", "In den Einstellungen Geschäftspost"),
+			("en", "Business Document Settings"),
+		):
+			with self.subTest(language=language), print_language(language):
+				found = dunning.briefbote_dunning(doc)
+				self.assertEqual(len(found["findings"]), 1)
+				self.assertIn(words, found["findings"][0])
+				self.assertEqual(found["text"], "")
 
 	def test_waived_charges_print_no_interest_and_no_fee(self):
 		found = self.letter("MZ-2026-0006")
@@ -277,6 +292,34 @@ class DunningPrintingTest(IntegrationTestCase):
 		messages = [finding["message"] for finding in setup.check(documents.COMPANY)]
 		self.assertTrue(any(second in message for message in messages), messages)
 		self.assertTrue(any("Mahnung mit Zinssatz - BSP" in message for message in messages), messages)
+
+	def test_a_long_invoice_number_may_wrap_in_its_column(self):
+		with print_language("de"):
+			html = frappe.get_print("Dunning", "MZ-2026-0014", "Mahnung", no_letterhead=0)
+		self.assertIn(dunning_documents.LONG_NUMBER, html)
+		style = html[html.index(".bb-positions .bb-dunning-invoice") :]
+		self.assertNotIn("nowrap", style[: style.index("}")])
+
+	def keep_language(self) -> None:
+		before, form = frappe.local.lang, frappe.local.form_dict
+		self.addCleanup(setattr, frappe.local, "lang", before)
+		self.addCleanup(setattr, frappe.local, "form_dict", form)
+		frappe.local.form_dict = frappe._dict()
+
+	def test_without_a_language_asked_for_the_letter_prints_in_the_language_of_the_dunning(self):
+		self.keep_language()
+		frappe.local.lang = dunning.get_user_lang()
+		doc = frappe.get_doc("Dunning", "MZ-2026-0002")
+		self.assertEqual(dunning.briefbote_dunning_language(doc), "de")
+		html = frappe.get_print("Dunning", "MZ-2026-0002", "Mahnung", no_letterhead=0)
+		self.assertIn("Offene Rechnungen", html)
+		self.assertNotIn("Open invoices", html)
+
+	def test_a_language_asked_for_in_the_print_view_is_kept(self):
+		self.keep_language()
+		frappe.local.form_dict = frappe._dict(_lang="en")
+		frappe.local.lang = "en"
+		self.assertEqual(dunning.briefbote_dunning_language(frappe.get_doc("Dunning", "MZ-2026-0002")), "en")
 
 	def test_the_print_format_renders_in_german_and_loads_nothing(self):
 		with print_language("de"):
