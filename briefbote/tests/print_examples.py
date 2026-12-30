@@ -88,7 +88,7 @@ EXAMPLES = (
 	Example("angebot", print_proof_sales.CASES, "AN-2026-0001", "Angebot"),
 	Example("auftragsbestaetigung", print_proof_sales.CASES, "AB-2026-0001", "Auftragsbestätigung"),
 	Example("lieferschein", print_proof_sales.CASES, "LS-2026-0001", "Lieferschein"),
-	Example("mahnung", print_proof_dunning.CASES, "MZ-2026-0002", "Mahnung"),
+	Example("mahnung", print_proof_dunning.CASES, "MZ-2026-0010", "Mahnung"),
 	Example("zahlungsbestaetigung", print_proof_payment.CASES, "ZE-2026-0001", "Zahlungsbestätigung"),
 	Example("quittung", print_proof_payment.CASES, "ZE-2026-0002", "Quittung"),
 	Example("bestellung", print_proof_purchase.CASES, "BE-2026-0001", "Bestellung"),

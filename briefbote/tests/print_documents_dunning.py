@@ -11,7 +11,9 @@ dunning letter to a business with three invoices in default, the first across th
 with interest and the flat sum; a first dunning letter to a consumer with interest only; a Dunning of a Dunning Type
 that is no level, as ERPNext books it; a plain reminder of a Dunning Type that is no level, without interest and fee; a
 second dunning letter over forty invoices whose charges were waived; an
-English letter; a payment reminder of a company without a bank account. A second run changes nothing.
+English letter; Dunnings of the levels of Forderungsbote's German preset as it comes, loaded for the company, to a
+business and a consumer in German and English; a payment reminder of a company without a bank account. A second run
+changes nothing.
 """
 
 from dataclasses import dataclass, field
@@ -25,6 +27,7 @@ from briefbote.tests.print_documents import ABBR, COMPANY, CUSTOMERS, SMALL_ABBR
 TODAY = date(2026, 11, 25)
 CENT = Decimal("0.01")
 SERIES = "Basiszinssatz § 247 BGB"
+INCOME_ACCOUNT = f"Mahnerträge - {ABBR}"
 DEADLINE = "{deadline}"
 # The deadline in a Dunning Letter Text, as Forderungsbote documents it for the letter text of a level.
 TEMPLATE_DEADLINE = "{{ frappe.utils.formatdate(payment_deadline) }}"
@@ -71,17 +74,31 @@ class Level:
 	company: str = COMPANY
 	# The letter texts of which level a Dunning Type without level carries; none by default.
 	words: int = 0
+	# The printed title of its letter text per language, which Forderungsbote stores on the Dunning; none: the letter
+	# prints the title of the Dunning Type.
+	titles: dict = field(default_factory=dict)
 
 	@property
 	def name(self) -> str:
 		return f"{self.title} - {ABBR if self.company == COMPANY else SMALL_ABBR}"
 
 
+REMINDER_TITLES = {"de": "Zahlungserinnerung", "en": "Payment Reminder"}
+FIRST_TITLES = {"de": "1. Mahnung", "en": "Reminder"}
+# The levels are named apart from the titles they print, as Forderungsbote names a level with the abbreviation of its
+# company, and apart from the titles of Forderungsbote's German preset, which the proof loads beside them.
 LEVELS = {
-	"reminder": Level("Zahlungserinnerung", 1),
-	"first": Level("1. Mahnung", 2, "Business", Decimal(9), Decimal(40)),
-	"first_consumer": Level("1. Mahnung (Verbraucher)", 2, "Consumer", Decimal(5)),
-	"second": Level("2. Mahnung", 3, "Business", Decimal(9), Decimal(40)),
+	"reminder": Level("Stufe 1", 1, titles=REMINDER_TITLES),
+	"first": Level("Stufe 2 Unternehmen", 2, "Business", Decimal(9), Decimal(40), titles=FIRST_TITLES),
+	"first_consumer": Level("Stufe 2 Verbraucher", 2, "Consumer", Decimal(5), titles=FIRST_TITLES),
+	"second": Level(
+		"Stufe 3 Unternehmen",
+		3,
+		"Business",
+		Decimal(9),
+		Decimal(40),
+		titles={"de": "2. Mahnung", "en": "Second Reminder"},
+	),
 	"erpnext": Level("Mahnung mit Zinssatz", 0, rate=Decimal(12)),
 	# ERPNext keeps the title of a Dunning Type unique across companies.
 	"small_reminder": Level("Freundliche Zahlungserinnerung", 1, company=SMALL_COMPANY),
@@ -153,6 +170,41 @@ def invoices() -> list[Open]:
 			Decimal("1680.00"),
 			"en",
 		),
+		# The invoices of the Dunnings of the German preset as it comes.
+		Open(
+			"RE-2026-0206",
+			"inland",
+			date(2026, 9, 1),
+			date(2026, 9, 15),
+			Decimal("1428.00"),
+			Decimal("1428.00"),
+		),
+		Open(
+			"RE-2026-0207",
+			"privat",
+			date(2026, 10, 20),
+			date(2026, 11, 3),
+			Decimal("238.00"),
+			Decimal("238.00"),
+		),
+		Open(
+			"RE-2026-0208",
+			"usa",
+			date(2026, 8, 3),
+			date(2026, 9, 2),
+			Decimal("2142.00"),
+			Decimal("2142.00"),
+			"en",
+		),
+		Open(
+			"RE-2026-0209",
+			"privat",
+			date(2026, 9, 1),
+			date(2026, 9, 15),
+			Decimal("357.00"),
+			Decimal("357.00"),
+			"en",
+		),
 	]
 	found += [
 		Open(
@@ -181,6 +233,8 @@ class Notice:
 	language: str = "de"
 	company: str = COMPANY
 	waived: bool = False
+	# The level of Forderungsbote's German preset the Dunning is of, by number and kind of customer; none: of LEVELS.
+	preset: tuple[int, str] | None = None
 
 
 def notices() -> list[Notice]:
@@ -222,6 +276,39 @@ def notices() -> list[Notice]:
 		Notice("MZ-2026-0007", "usa", TODAY, "first", ["RE-2026-0205"], language="en"),
 		# A reminder of a Dunning Type that is no level, without interest and fee: it needs no rule and asks for payment.
 		Notice("MZ-2026-0009", "inland", date(2026, 11, 10), "plain", ["RE-2026-0203"]),
+		# Dunnings of the levels of Forderungsbote's German preset as it comes, with its titles and letter texts and
+		# their salutation: to a business in German and English, to a consumer in German and English.
+		Notice(
+			"MZ-2026-0010",
+			"inland",
+			TODAY,
+			"preset",
+			["RE-2026-0206"],
+			defaults={"RE-2026-0206": date(2026, 10, 16)},
+			fee=Decimal(40),
+			preset=(2, "Business"),
+		),
+		Notice("MZ-2026-0011", "privat", date(2026, 11, 10), "preset", ["RE-2026-0207"], preset=(1, "All")),
+		Notice(
+			"MZ-2026-0012",
+			"usa",
+			TODAY,
+			"preset",
+			["RE-2026-0208"],
+			defaults={"RE-2026-0208": date(2026, 10, 3)},
+			language="en",
+			preset=(3, "Business"),
+		),
+		Notice(
+			"MZ-2026-0013",
+			"privat",
+			TODAY,
+			"preset",
+			["RE-2026-0209"],
+			defaults={"RE-2026-0209": date(2026, 10, 16)},
+			language="en",
+			preset=(2, "Consumer"),
+		),
 		# A company without a bank account: the letter cannot say where to pay.
 		Notice("MZ-2026-0008", "privat", TODAY, "small_reminder", ["KB-2026-0201"], company=SMALL_COMPANY),
 	]
@@ -237,8 +324,9 @@ def run() -> None:
 	opened = {invoice.name: invoice for invoice in invoices()}
 	for invoice in opened.values():
 		write_invoice(invoice)
+	preset = load_preset()
 	for notice in sorted(notices(), key=lambda notice: notice.day):
-		write_notice(notice, opened)
+		write_notice(notice, opened, preset_terms(notice, preset) if notice.preset else None)
 	frappe.clear_cache()
 
 
@@ -274,7 +362,59 @@ def write_level(level: Level) -> None:
 				DEADLINE, TEMPLATE_DEADLINE
 			),
 			closing_text=CLOSING[language],
+			letter_title=level.titles.get(language),
 		)
+
+
+def load_preset() -> dict[tuple[int, str], str]:
+	"""The levels of Forderungsbote's German preset for the company, loaded as on the list of Dunning Types, by number and
+	kind of customer; the account its charges are booked to is written beside the levels of the proof."""
+	insert(
+		"Account",
+		name=INCOME_ACCOUNT,
+		account_name=INCOME_ACCOUNT.split(" - ")[0],
+		company=COMPANY,
+		root_type="Income",
+		report_type="Profit and Loss",
+		account_type="Income Account",
+		account_currency="EUR",
+		is_group=0,
+	)
+	api = "forderungsbote.api."
+	names = frappe.get_attr("forderungsbote.dunning_levels.load_german_presets")(COMPANY, INCOME_ACCOUNT)
+	found = {}
+	for name in names:
+		level = frappe.get_attr(api + "dunning_level")(name)
+		found[(int(level["dunning_level"]), level["customer_kind"])] = name
+	return found
+
+
+def preset_terms(notice: Notice, preset: dict[tuple[int, str], str]) -> Terms:
+	"""The terms of a Dunning of the preset: its letter text in the language of the Dunning rendered as ERPNext renders
+	it, with the salutation and title it carries, nothing added."""
+	name = preset[notice.preset]
+	level = frappe.get_attr("forderungsbote.api.dunning_level")(name)
+	text = frappe.get_all(
+		"Dunning Letter Text",
+		filters={"parent": name, "language": notice.language},
+		fields=["body_text", "closing_text", "letter_title"],
+	)[0]
+	context = {
+		"payment_deadline": notice.day + timedelta(days=int(level["payment_days"])),
+		"customer_name": CUSTOMERS[notice.customer].name,
+		"customer_kind": "Consumer" if notice.customer == "privat" else "Business",
+		"language": notice.language,
+	}
+	return Terms(
+		name,
+		int(level["dunning_level"]),
+		context["customer_kind"],
+		Decimal(str(level["interest_spread"] or 0)),
+		Decimal(0),
+		frappe.render_template(text.body_text, context),
+		frappe.render_template(text.closing_text or "", context),
+		text.letter_title,
+	)
 
 
 def write_invoice(invoice: Open) -> None:
@@ -321,23 +461,55 @@ def letter_text(level: Level, language: str, deadline: date) -> tuple[str, str]:
 	return text.replace(DEADLINE, deadline.strftime("%d.%m.%Y")), CLOSING[language]
 
 
-def write_notice(notice: Notice, opened: dict[str, Open]) -> None:
+@dataclass
+class Terms:
+	"""What a Dunning takes from its Dunning Type: the level, its rules and the letter text rendered for it."""
+
+	dunning_type: str
+	number: int
+	kind: str
+	spread: Decimal
+	rate: Decimal
+	body: str
+	closing: str
+	title: str | None
+
+
+def terms_of(notice: Notice) -> Terms:
+	level = LEVELS[notice.level]
+	deadline = notice.day + timedelta(days=level.payment_days)
+	body, closing = letter_text(level, notice.language, deadline)
+	return Terms(
+		level.name,
+		level.number,
+		level.kind,
+		level.spread,
+		level.rate,
+		body,
+		closing,
+		level.titles.get(notice.language),
+	)
+
+
+def write_notice(notice: Notice, opened: dict[str, Open], terms: Terms | None = None) -> None:
 	if frappe.db.exists("Dunning", notice.name):
 		return
-	level = LEVELS[notice.level]
+	terms = terms or terms_of(notice)
 	customer = CUSTOMERS[notice.customer]
-	deadline = notice.day + timedelta(days=level.payment_days)
+	payment_days = int(frappe.db.get_value("Dunning Type", terms.dunning_type, "payment_days") or 0)
+	deadline = notice.day + timedelta(days=payment_days)
 	outstanding, interest_total = Decimal(0), Decimal(0)
 	found_periods = []
+	series_title = frappe.get_attr("forderungsbote.api.reference_rate_title")(SERIES, notice.language)
 	for index, name in enumerate(notice.rows, start=1):
 		invoice = opened[name]
 		accrued = Decimal(0)
-		if level.number and name in notice.defaults:
-			rows = periods(invoice.outstanding, notice.defaults[name], notice.day, level.spread)
+		if terms.number and name in notice.defaults:
+			rows = periods(invoice.outstanding, notice.defaults[name], notice.day, terms.spread)
 			found_periods += [(name, row) for row in rows]
 			accrued = sum((row["amount"] for row in rows), Decimal(0))
-		elif not level.number:
-			accrued = money(invoice.outstanding * level.rate / 100 / 365 * (notice.day - invoice.due).days)
+		elif not terms.number:
+			accrued = money(invoice.outstanding * terms.rate / 100 / 365 * (notice.day - invoice.due).days)
 		outstanding += invoice.outstanding
 		interest_total += accrued
 		insert(
@@ -355,7 +527,7 @@ def write_notice(notice: Notice, opened: dict[str, Open]) -> None:
 			outstanding=invoice.outstanding,
 			paid_amount=invoice.total - invoice.outstanding,
 			overdue_days=str((notice.day - invoice.due).days),
-			dunning_level=max(level.number, 1),
+			dunning_level=max(terms.number, 1),
 			interest=accrued,
 		)
 	for index, (name, row) in enumerate(found_periods, start=1):
@@ -372,13 +544,13 @@ def write_notice(notice: Notice, opened: dict[str, Open]) -> None:
 			to_date=row["to_date"],
 			days=row["days"],
 			outstanding=row["outstanding"],
+			series_title=series_title,
 			reference_rate=row["reference_rate"],
 			spread=row["spread"],
 			rate=row["rate"],
 			amount=row["amount"],
 		)
 	fee = Decimal(0) if notice.waived else notice.fee
-	body, closing = letter_text(level, notice.language, deadline)
 	insert(
 		"Dunning",
 		name=notice.name,
@@ -392,9 +564,9 @@ def write_notice(notice: Notice, opened: dict[str, Open]) -> None:
 		docstatus=1,
 		status="Unresolved",
 		language=notice.language,
-		dunning_type=level.name,
-		rate_of_interest=level.rate
-		if not level.number
+		dunning_type=terms.dunning_type,
+		rate_of_interest=terms.rate
+		if not terms.number
 		else (found_periods[-1][1]["rate"] if found_periods else 0),
 		dunning_fee=fee,
 		total_outstanding=outstanding,
@@ -402,13 +574,14 @@ def write_notice(notice: Notice, opened: dict[str, Open]) -> None:
 		dunning_amount=interest_total + fee,
 		base_dunning_amount=interest_total + fee,
 		grand_total=outstanding + interest_total + fee,
-		body_text=body,
-		closing_text=closing,
-		payment_deadline=deadline if level.number else None,
-		customer_kind=level.kind if level.number else None,
+		body_text=terms.body,
+		closing_text=terms.closing,
+		letter_title=terms.title,
+		payment_deadline=deadline if terms.number else None,
+		customer_kind=terms.kind if terms.number else None,
 		interest_series=SERIES if found_periods else None,
-		applied_spread=level.spread if found_periods else 0,
-		applied_flat_sum_basis="Once per Invoice" if level.number else None,
+		applied_spread=terms.spread if found_periods else 0,
+		applied_flat_sum_basis="Once per Invoice" if terms.number else None,
 		without_charges=int(notice.waived),
 		waiver_reason="Kulanz nach Rücksprache" if notice.waived else None,
 	)
