@@ -226,19 +226,38 @@ CASES = (
 	),
 )
 
-# A company without a bank account: a reminder without charges asks to pay the invoices without bank details.
+# An invoice number without a hyphen gets the room it needs, alone and at the break to the second page.
+CASES = (
+	*CASES,
+	Case(
+		"MZ-2026-0016",
+		(1, 1),
+		OPEN,
+		("Zahlungserinnerung MZ-2026-0016", "RE2026AUSLAND0001234"),
+		(*NO_INVOICE, *NO_CHARGES, PERIODS),
+		kept=(OPEN,),
+		**DUNNING,
+	),
+	Case(
+		"MZ-2026-0015",
+		(2, 3),
+		OPEN,
+		("Zahlungserinnerung MZ-2026-0015", "RE2026AUSLAND0001234", "RE-2026-0340"),
+		(*NO_INVOICE, *NO_CHARGES, PERIODS),
+		kept=(OPEN,),
+		**DUNNING,
+	),
+)
+
+# A company without a bank account: a finding instead of the demand.
 CASES = (
 	*CASES,
 	Case(
 		"MZ-2026-0008",
 		(1, 1),
 		OPEN,
-		(
-			"Freundliche Zahlungserinnerung MZ-2026-0008",
-			"Sehr geehrte Damen und Herren,",
-			"bis zum 09.12.2026",
-		),
-		(*NO_INVOICE, *NO_CHARGES, "Bankverbindung", "fordert nichts"),
+		("Freundliche Zahlungserinnerung MZ-2026-0008", "kein Bankkonto gewählt"),
+		(*NO_INVOICE, *NO_CHARGES, "Bitte überweisen", "Bankverbindung"),
 		particulars=(),
 		kept=(OPEN,),
 		**DUNNING,
@@ -291,6 +310,8 @@ LAYOUTS = {
 	"MZ-2026-0007": Layout(aligned=(("Open", "Open invoices"),), space_above=(HEAD_EN, 4)),
 	"MZ-2026-0008": Layout(aligned=(("Offen", "Offene Rechnungen"),)),
 	"MZ-2026-0009": Layout(aligned=(("Offen", "Offene Rechnungen"),), space_above=(HEAD, 4)),
+	"MZ-2026-0015": Layout(aligned=(("Offen", "Offene Rechnungen"),), space_above=(HEAD, 4)),
+	"MZ-2026-0016": Layout(aligned=(("Offen", "Offene Rechnungen"),), space_above=(HEAD, 4)),
 	"MZ-2026-0014": Layout(aligned=(("Offen", "Offene Rechnungen"),), space_above=(HEAD, 4)),
 	"MZ-2026-0010": dataclasses.replace(CHARGED, aligned=(*CHARGED.aligned, ("Offen", "Pauschale"))),
 	"MZ-2026-0011": Layout(aligned=(("Offen", "Offene Rechnungen"),), space_above=(HEAD, 4)),
