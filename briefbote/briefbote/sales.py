@@ -172,6 +172,16 @@ def _vat_ids(doc, customer_vat_id: str) -> list[tuple[str, str]]:
 	return rows
 
 
+def _findings(doc, priced: bool = True) -> dict:
+	"""The findings of a document that prints its prices and tax as the invoice will, under their heading: an unknown
+	small-business status of its day (briefbote/invoice/completeness.py). A document without prices has none."""
+	unknown = priced and small_business(doc) is None
+	return {
+		"findings": finding_texts(completeness.missing_for_prices(unknown), status_day(doc)),
+		"findings_title": t(completeness.DOCUMENT_HEADING),
+	}
+
+
 def _customer_number(customer: str | None, name: str | None) -> tuple[str, str]:
 	return (t("Customer No."), customer if customer and customer != name else "")
 
@@ -210,6 +220,7 @@ def briefbote_quotation(doc) -> dict:
 	return _measured(
 		{
 			"kind": "quotation",
+			**_findings(doc),
 			"title": title,
 			"subject": f"{title} {doc.name}",
 			"info": _filled(info),
@@ -289,6 +300,7 @@ def briefbote_sales_order(doc) -> dict:
 	return _measured(
 		{
 			"kind": "order",
+			**_findings(doc),
 			"title": title,
 			"subject": f"{title} {doc.name}",
 			"info": _filled(info),
@@ -439,6 +451,7 @@ def briefbote_delivery_note(doc) -> dict:
 	return _measured(
 		{
 			"kind": "delivery",
+			**_findings(doc, priced),
 			"title": title,
 			"subject": subject,
 			"info": _filled(info),
