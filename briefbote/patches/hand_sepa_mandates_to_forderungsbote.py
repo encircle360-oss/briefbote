@@ -10,7 +10,15 @@ prescribes for the print app (docs/en/interfaces.md of Forderungsbote, "Shared w
 3. Nothing of the DocType, its table or the custom field is deleted while it holds anything.
 
 On a site without Forderungsbote that holds mandates or direct-debit settings, the migration stops with what to do:
-installing Forderungsbote first takes them over, and the next migration runs this patch again. Without either, the
+installing Forderungsbote first takes them over, and the next migration runs this patch again. Frappe has no
+maintenance mode for that time: the newer code of Briefbote runs, and invoices ask for a transfer until Forderungsbote
+is installed; hence the documentation recommends installing Forderungsbote before updating Briefbote. An installed
+Forderungsbote that is too old for the fields this patch writes stops the migration as well, with what to update.
+
+Direct debit was a setting per company and becomes one mark on the mode of payment for the whole site. A company that
+uses a marked mode on its invoices without having named it for direct debit announces a direct debit from now on; the
+patch names each such company, and each company whose creditor identifier in Forderungsbote differs from the one
+Briefbote printed, in the output of the migration and in the Error Log. Without either, the
 custom field, whose link would lead to a DocType no app ships, is removed; its column and the empty table stay, and
 Forderungsbote finds them when it is installed later.
 
@@ -19,11 +27,29 @@ column after its field is gone."""
 
 import frappe
 
+from briefbote.briefbote import receivables
+from briefbote.setup import owner
+
 APP = "forderungsbote"
 MODULE = "Forderungsbote"
 DOCTYPE = "SEPA Mandate"
 FIELD = "Sales Invoice-sepa_mandate"
 SETTINGS = "Business Document Settings"
+TOO_OLD = (
+	"Forderungsbote on this site is too old for this update of Briefbote: it does not describe interface {0} with "
+	"the functions Briefbote reads. Update Forderungsbote first (bench update --apps forderungsbote, then bench "
+	"migrate)."
+)
+SHARED_MODE = (
+	"The mode of payment {0} is now collected by SEPA direct debit for the whole site, since {1} named it for direct "
+	"debit. Invoices of {2} use it without having named it, and from now on announce a direct debit. Where {2} is not "
+	"to collect by direct debit, give its payment terms a mode of payment of its own."
+)
+OTHER_IDENTIFIER = (
+	"{0} has the creditor identifier {1} in Forderungsbote, which is kept; Briefbote printed {2} from its settings. "
+	"Check which one is right."
+)
+LOG_TITLE = "Briefbote: SEPA direct debit handed over to Forderungsbote"
 INSTALL_FIRST = (
 	"Briefbote no longer keeps SEPA direct debit, and this site holds SEPA mandates or direct-debit settings in the "
 	"Einstellungen Geschäftspost. Install Forderungsbote first (bench --site {0} install-app forderungsbote): it takes "
@@ -33,8 +59,10 @@ INSTALL_FIRST = (
 
 def execute():
 	if APP in frappe.get_installed_apps():
+		if receivables.state() != owner.READY:
+			frappe.throw(TOO_OLD.format(owner.INTERFACE))
 		hand_over()
-		copy_settings()
+		report(copy_settings())
 	elif holds_direct_debit():
 		frappe.throw(INSTALL_FIRST.format(frappe.local.site))
 	elif frappe.db.exists("Custom Field", FIELD):
@@ -66,16 +94,49 @@ def holds_direct_debit() -> bool:
 	)
 
 
-def copy_settings() -> None:
+def copy_settings() -> list[str]:
 	"""A company keeps a creditor identifier it already has in Forderungsbote; a mode of payment that is gone is
-	skipped. Briefbote stored an identifier only once its check digits were checked, as Forderungsbote checks them."""
+	skipped. Briefbote stored an identifier only once its check digits were checked, as Forderungsbote checks them.
+	Returns what a person should look at."""
+	notes = []
 	for company, identifier in _settings_rows("company", "creditor_identifier"):
-		if (
-			identifier
-			and frappe.db.exists("Company", company)
-			and not frappe.db.get_value("Company", company, "sepa_creditor_identifier")
-		):
+		if not identifier or not frappe.db.exists("Company", company):
+			continue
+		kept = frappe.db.get_value("Company", company, "sepa_creditor_identifier")
+		if not kept:
 			frappe.db.set_value("Company", company, "sepa_creditor_identifier", identifier)
-	for (mode,) in _settings_rows("direct_debit_mode_of_payment"):
+		elif kept != identifier:
+			notes.append(OTHER_IDENTIFIER.format(company, kept, identifier))
+	named = {}
+	for company, mode in _settings_rows("company", "direct_debit_mode_of_payment"):
 		if mode and frappe.db.exists("Mode of Payment", mode):
 			frappe.db.set_value("Mode of Payment", mode, "sepa_direct_debit", 1)
+			named.setdefault(mode, set()).add(company)
+	for mode, companies in sorted(named.items()):
+		for company in sorted(set(_companies_using(mode)) - companies):
+			notes.append(SHARED_MODE.format(mode, ", ".join(sorted(companies)), company))
+	return notes
+
+
+def _companies_using(mode: str) -> list[str]:
+	"""The companies whose invoices have a row of the payment schedule in the mode of payment."""
+	schedule = frappe.qb.DocType("Payment Schedule")
+	invoice = frappe.qb.DocType("Sales Invoice")
+	return (
+		frappe.qb.from_(schedule)
+		.join(invoice)
+		.on(schedule.parent == invoice.name)
+		.select(invoice.company)
+		.distinct()
+		.where(schedule.parenttype == "Sales Invoice")
+		.where(schedule.mode_of_payment == mode)
+		.run(pluck=True)
+	)
+
+
+def report(notes: list[str]) -> None:
+	"""Each note in the output of the migration and, all together, in the Error Log."""
+	for note in notes:
+		print(note)  # noqa: T201 - the output of bench migrate is where an operator reads it
+	if notes:
+		frappe.log_error(title=LOG_TITLE, message="\n\n".join(notes))

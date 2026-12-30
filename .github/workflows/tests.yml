@@ -104,7 +104,7 @@ jobs:
           STEUERBOTE_BRANCH: main
           STEUERBOTE_COMMIT: 401742fc05c81ce8915d3cdff7a8811d2b6137de
           FORDERUNGSBOTE_BRANCH: main
-          FORDERUNGSBOTE_COMMIT: 4ca0fbc8513232b4dbacfac9a67f11f3899b6bd4
+          FORDERUNGSBOTE_COMMIT: a9fabef4bfbbc4f2899c6cec721d9715ac7711ef
         run: |
           bench get-app erpnext --branch version-16
           bench get-app erpnext_germany https://github.com/alyf-de/erpnext_germany --branch "$ERPNEXT_GERMANY_TAG"
@@ -401,7 +401,7 @@ jobs:
           CI: 'Yes'
           BRIEFBOTE_BEFORE_COMMIT: 8038c10ee1ca68f852ea9a7350dd40c87ca34308
           FORDERUNGSBOTE_BRANCH: main
-          FORDERUNGSBOTE_COMMIT: 4ca0fbc8513232b4dbacfac9a67f11f3899b6bd4
+          FORDERUNGSBOTE_COMMIT: a9fabef4bfbbc4f2899c6cec721d9715ac7711ef
           EU_EINVOICE_TAG: v16.5.0
           EU_EINVOICE_COMMIT: aca0087695ba06f8a5f4dc3318e6fd161149bded
         run: |
@@ -435,8 +435,8 @@ jobs:
 
       - name: Upgrade Briefbote
         working-directory: /home/runner/frappe-bench
-        # Alone, the earlier Briefbote holds mandates no app would keep: the migration stops, says what to do and
-        # changes nothing; installing Forderungsbote first lets it pass.
+        # Alone, the earlier Briefbote holds mandates no app would keep: the migration stops and says what to do, the
+        # data stay as they are; installing Forderungsbote first lets it pass.
         env:
           ORDER: ${{ matrix.order }}
         run: |

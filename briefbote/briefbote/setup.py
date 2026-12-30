@@ -79,7 +79,7 @@ def _company(company: str) -> checks.Company:
 		small_business_unknown=_small_business_unknown(company),
 		unmapped_sales=_unclassified(tax_cases.SALES_TEMPLATE, company),
 		unmapped_purchase=_unclassified(tax_cases.PURCHASE_TEMPLATE, company),
-		receivables=receivables.installed(),
+		receivables=receivables.state(),
 	)
 
 

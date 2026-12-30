@@ -457,3 +457,4 @@
 "Correspondence","Korrespondenz"
 "Business Letters","Geschäftsbriefe"
 "Letter Templates","Briefvorlagen"
+"Forderungsbote is installed but too old for Briefbote: it does not describe interface 1 with the functions Briefbote reads. Update Forderungsbote; until then every invoice prints as without it.","Forderungsbote ist installiert, aber zu alt für Briefbote: Er beschreibt nicht die Schnittstelle 1 mit den Funktionen, die Briefbote liest. Aktualisieren Sie Forderungsbote; bis dahin druckt jede Rechnung wie ohne Forderungsbote."

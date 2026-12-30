@@ -2,8 +2,10 @@
 mode of payment is collected by SEPA direct debit, the creditor identifier of a company and the SEPA mandate an
 invoice names.
 
-Forderungsbote is never imported: it is looked up at call time where it is installed, through the functions and data
-its page Interfaces (docs/en/interfaces.md of Forderungsbote) lists. The declaration of direct debit comes from its
+Forderungsbote is never imported: it is looked up at call time where it is installed and describes the interface
+Briefbote reads (briefbote/setup/owner.py), through the functions and data its page Interfaces
+(docs/en/interfaces.md of Forderungsbote) lists. An installed Forderungsbote that is too old counts as absent, and the
+check of the settings says so. The declaration of direct debit comes from its
 function, which needs no right. The creditor identifier and the mandate are read from its documented field and
 DocType by name, as a printout reads customer, address and bank account, so that the same invoice prints the same for
 everyone who prints it, a customer in the portal included. Without Forderungsbote no mode of payment is collected by
@@ -12,13 +14,30 @@ direct debit, no company has a creditor identifier and no invoice names a mandat
 
 import frappe
 
-APP = "forderungsbote"
+from briefbote.setup import owner
+
+APP = owner.APP
 MANDATE = "SEPA Mandate"
 CREDITOR_FIELD = "sepa_creditor_identifier"
 
 
+def state() -> str:
+	"""absent, too old or ready (briefbote/setup/owner.py), asked once per request."""
+	if frappe.flags.briefbote_receivables is None:
+		present = APP in frappe.get_installed_apps()
+		description = None
+		if present:
+			try:
+				description = frappe.get_attr(f"{APP}.api.describe")()
+			except AttributeError:
+				description = None
+		frappe.flags.briefbote_receivables = owner.state(present, description)
+	return frappe.flags.briefbote_receivables
+
+
 def installed() -> bool:
-	return APP in frappe.get_installed_apps()
+	"""Whether Forderungsbote is installed and speaks the interface Briefbote reads."""
+	return state() == owner.READY
 
 
 def function(name: str):
