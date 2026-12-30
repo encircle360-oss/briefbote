@@ -448,7 +448,7 @@ jobs:
               echo "::error::The migration of Briefbote alone passed although the site holds SEPA mandates."
               exit 1
             fi
-            grep --quiet "install-app forderungsbote" "$RUNNER_TEMP/refused.log"
+            grep "install-app forderungsbote" "$RUNNER_TEMP/refused.log"
             bench --site test_site install-app forderungsbote
           fi
           bench --site test_site migrate
