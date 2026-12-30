@@ -135,7 +135,7 @@ CASES = (
 		"MZ-2026-0008",
 		(1, 1),
 		OPEN,
-		("Zahlungserinnerung MZ-2026-0008", "kein Bankkonto gewählt"),
+		("Freundliche Zahlungserinnerung MZ-2026-0008", "kein Bankkonto gewählt"),
 		(*NO_INVOICE, *NO_CHARGES, "Bitte überweisen", "Bankverbindung"),
 		particulars=(),
 		kept=(OPEN,),

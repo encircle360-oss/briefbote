@@ -80,7 +80,8 @@ LEVELS = {
 	"first_consumer": Level("1. Mahnung (Verbraucher)", 2, "Consumer", Decimal(5)),
 	"second": Level("2. Mahnung", 3, "Business", Decimal(9), Decimal(40)),
 	"erpnext": Level("Mahnung mit Zinssatz", 0, rate=Decimal(12)),
-	"small_reminder": Level("Zahlungserinnerung", 1, company=SMALL_COMPANY),
+	# ERPNext keeps the title of a Dunning Type unique across companies.
+	"small_reminder": Level("Freundliche Zahlungserinnerung", 1, company=SMALL_COMPANY),
 }
 
 

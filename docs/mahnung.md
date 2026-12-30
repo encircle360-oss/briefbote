@@ -76,6 +76,6 @@ Jede Seite nennt im Fuß „1. Mahnung MZ-2026-0002 · Seite 1 von 2“; der Kop
 - MZ-2026-0005: Mahnung einer Mahnart ohne Stufe, wie ERPNext sie mit 12 % ab Fälligkeit bucht: Befund statt Forderung;
 - MZ-2026-0006: 2. Mahnung über 40 Rechnungen auf mehreren Seiten, ihre Kosten erlassen;
 - MZ-2026-0007: englisch in die USA;
-- MZ-2026-0008: Zahlungserinnerung eines Unternehmens ohne Bankkonto: Befund statt Forderung.
+- MZ-2026-0008: „Freundliche Zahlungserinnerung“ eines Unternehmens ohne Bankkonto: Befund statt Forderung; ERPNext hält den Titel einer Mahnart über alle Unternehmen eindeutig.
 
 `briefbote/tests/test_dunning_printing.py` prüft, dass jede Mahnung genau die Zinsen, Pauschale, Zeiträume und Frist druckt, die sie trägt, die Befunde, und die Antwort an Forderungsbote zum Verbraucherhinweis. Der Job „Upgrade with Forderungsbote“ der CI ([Entwicklung](entwicklung.md#ci)) lässt Forderungsbote auf einer echten Rechnung eine Zahlungserinnerung und eine 1. Mahnung nach seinen deutschen Stufen erstellen und prüft, dass der Ausdruck deren Zinsen, Zeiträume, Pauschale und Frist zeigt.
