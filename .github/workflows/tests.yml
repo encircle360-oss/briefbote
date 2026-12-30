@@ -455,7 +455,8 @@ jobs:
 
       - name: Check the upgraded site against the earlier one
         working-directory: /home/runner/frappe-bench
-        run: bench --site test_site execute briefbote.tests.upgrade_receivables.after --kwargs "{'directory': '$RUNNER_TEMP/upgrade'}"
+        run: |
+          bench --site test_site execute briefbote.tests.upgrade_receivables.after --kwargs "{'directory': '$RUNNER_TEMP/upgrade'}"
 
       - name: Uninstall Briefbote and check that the mandates stay
         working-directory: /home/runner/frappe-bench
