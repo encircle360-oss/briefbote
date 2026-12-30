@@ -825,6 +825,7 @@ def run() -> None:
 	make_timesheets()
 	for invoice in invoices():
 		make_invoice(invoice)
+	store_consumer_notices()
 	link_timesheets()
 	make_purchase_templates()
 	classify_templates()
@@ -1360,6 +1361,19 @@ def make_invoice(invoice: Invoice) -> None:
 		outstanding_amount=grand,
 		terms="",
 	)
+
+
+def store_consumer_notices() -> None:
+	"""Whether each invoice told its consumer of the default of § 286 Abs. 3 BGB, as submitting it stores that with
+	Rechnung as the default print format; a submitted invoice prints what it stored. Only where the site has the field."""
+	from briefbote.briefbote import printing
+
+	if not frappe.get_meta("Sales Invoice").has_field(printing.CONSUMER_NOTICE_FIELD):
+		return
+	for invoice in invoices():
+		doc = frappe.get_doc("Sales Invoice", invoice.name)
+		told = printing.tells_consumer_default(doc, printing.invoice_kind(doc))
+		doc.db_set(printing.CONSUMER_NOTICE_FIELD, int(told), update_modified=False)
 
 
 def item_tax_map(rate: int, abbr: str) -> dict[str, float]:
