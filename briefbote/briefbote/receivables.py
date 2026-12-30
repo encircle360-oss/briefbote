@@ -1,6 +1,6 @@
 """What the printouts read of Forderungsbote, the app of the family that owns the claim after the invoice: whether a
 mode of payment is collected by SEPA direct debit, the creditor identifier of a company, the SEPA mandate an invoice
-names and whether a customer is a consumer.
+names, whether a customer is a consumer and the printed title of a reference rate.
 
 Forderungsbote is never imported: it is looked up at call time where it is installed and describes the interface
 Briefbote reads (briefbote/setup/owner.py), through the functions and data its page Interfaces
@@ -71,6 +71,17 @@ def mandate(name: str | None) -> frappe._dict | None:
 		found.bank_account and frappe.db.get_value("Bank Account", found.bank_account, "iban")
 	) or ""
 	return found
+
+
+def reference_rate_title(series: str | None, language: str | None) -> str:
+	"""The title a letter prints for a reference rate in its language, as Forderungsbote gives it; the name of the
+	series where it cannot, or where the user may not read the series."""
+	if not series or not installed():
+		return series or ""
+	try:
+		return function("reference_rate_title")(series, language) or series
+	except frappe.PermissionError:
+		return series
 
 
 def consumer(customer: str | None) -> bool:

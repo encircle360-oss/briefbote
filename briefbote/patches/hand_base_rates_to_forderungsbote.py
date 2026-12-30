@@ -6,7 +6,8 @@ Deutsche Bundesbank published, and takes over the rates a site entered by hand w
 installed before, this patch does the same: a rate of a table for a 1 January or 1 July, within the band Briefbote
 accepted from the Bundesbank, that the series does not hold, is added; a date for which the companies kept different
 rates is left out, and the series never changes a value it holds. Each rate left out is named in the output of the
-migration and in the Error Log.
+migration and in the Error Log. Where a company had the base rate fetched automatically, the series gets its automatic
+retrieval switched on; it is never switched off here.
 
 Without Forderungsbote nothing happens. Frappe keeps the tables of the base rates and of the dunning levels after
 their DocTypes are gone, and Forderungsbote reads them by name when it is installed and when a company loads its
@@ -22,6 +23,8 @@ from briefbote.briefbote import receivables
 
 APP = "forderungsbote"
 TABLE = "Business Document Base Rate"
+SETTINGS = "Business Document Settings"
+AUTOMATIC = "base_rate_auto_update"
 SERIES = "Reference Interest Rate"
 LOG_TITLE = "Briefbote: base rates left out of the hand-over to Forderungsbote"
 NOT_HALF_YEAR = "The base rate {0} % from {1} is not valid from a 1 January or 1 July and is left out."
@@ -29,6 +32,14 @@ OUT_OF_BAND = "The base rate {0} % from {1} lies outside -5 % to 15 % and is lef
 DIFFERENT = "The companies kept different base rates from {0} ({1}); none is handed over, enter the right one by hand."
 LOWEST = Decimal(-5)
 HIGHEST = Decimal(15)
+
+
+def fetched_automatically() -> bool:
+	"""Whether a company had the earlier settings fetch the base rate automatically; Frappe keeps the column."""
+	if AUTOMATIC not in frappe.db.get_table_columns(SETTINGS):
+		return False
+	settings = frappe.qb.DocType(SETTINGS)
+	return any(frappe.qb.from_(settings).select(settings[AUTOMATIC]).run(pluck=True))
 
 
 def execute():
@@ -62,7 +73,10 @@ def execute():
 		lacking.append((day, next(iter(rates))))
 	for day, rate in lacking:
 		doc.append("values", {"valid_from": day, "rate": float(rate)})
-	if lacking:
+	automatic = fetched_automatically() and not doc.automatic_retrieval
+	if automatic:
+		doc.automatic_retrieval = 1
+	if lacking or automatic:
 		doc.save(ignore_permissions=True)
 	for note in skipped:
 		print(note)  # noqa: T201 - the output of bench migrate is where an operator reads it

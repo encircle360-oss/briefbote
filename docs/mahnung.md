@@ -1,6 +1,6 @@
 # Zahlungserinnerung und Mahnung
 
-<a href="bilder/beispiele/mahnung.png"><img src="bilder/beispiele/mahnung.png" width="280" alt="1. Mahnung MZ-2026-0002 mit Zahlungsfrist, Text der Stufe, drei offenen Rechnungen mit Datum, Fälligkeit, Betrag, Bezahltem, Offenem und Tagen seit Fälligkeit, Verzugszinsen nach § 288 BGB, Pauschale und Gesamtbetrag; die Berechnung der Verzugszinsen je Zeitraum und die Bankverbindung stehen auf der zweiten Seite"></a>
+<a href="bilder/beispiele/mahnung.png"><img src="bilder/beispiele/mahnung.png" width="280" alt="Mahnung MZ-2026-0010 nach der deutschen Stufe von Forderungsbote, wie sie geladen wird: Zahlungsfrist, Anrede und Text der Stufe, eine offene Rechnung mit Datum, Fälligkeit, Betrag, Bezahltem, Offenem und Tagen seit Fälligkeit, Verzugszinsen nach § 288 BGB, Pauschale und Gesamtbetrag, die Berechnung der Verzugszinsen je Zeitraum und die Bankverbindung"></a>
 
 Beispiel aus den erfundenen Daten des Nachweises: [Mahnung als PDF](beispiele/mahnung.pdf).
 
@@ -18,14 +18,14 @@ Eine Mahnung bezieht sich ausschließlich auf den Zahlungsverkehr und ist keine 
 
 | Teil | Woher |
 |---|---|
-| Titel und Betreff | der Titel der Mahnart (Dunning Type, Feld `dunning_type`), die bei Forderungsbote die Mahnstufe ist, etwa „Zahlungserinnerung“ oder „1. Mahnung“, und die Nummer der Mahnung; eine Mahnung ohne Mahnart heißt „Mahnung“ |
+| Titel, Betreff und Fuß | der gedruckte Titel, den Forderungsbote an der Mahnung speichert (`letter_title`, aus dem Mahntext der Stufe in der Sprache der Mahnung, etwa „Zahlungserinnerung“, „Mahnung“, „Payment Reminder“), und die Nummer der Mahnung; ohne gedruckten Titel der Titel der Mahnart (Feld `dunning_type`), nie ihr Name, der das Kürzel des Unternehmens trägt; eine Mahnung ohne Mahnart heißt „Mahnung“ |
 | Zahlungsfrist im Informationsblock | das Feld `payment_deadline` der Mahnung, das Forderungsbote aus dem Datum und den Tagen zum Zahlen der Stufe setzt |
-| Text und Schluss | `body_text` und `closing_text` der Mahnung, die ERPNext aus dem Mahntext (Dunning Letter Text) der Mahnart in der Sprache der Mahnung übernimmt und Forderungsbote mit der Zahlungsfrist neu erzeugt; gedruckt in der Typografie des [Geschäftsbriefs](geschaeftsbrief-format.md), ohne Bilder. Eine Anrede gehört in den Text |
+| Text und Schluss | `body_text` und `closing_text` der Mahnung, die ERPNext aus dem Mahntext (Dunning Letter Text) der Mahnart in der Sprache der Mahnung übernimmt und Forderungsbote mit der Zahlungsfrist neu erzeugt; gedruckt in der Typografie des [Geschäftsbriefs](geschaeftsbrief-format.md), ohne Bilder. Die Anrede steht im Text; die deutschen Stufen von Forderungsbote beginnen mit „Sehr geehrte Damen und Herren,“ an Unternehmen und dem Namen an Verbraucher, und Briefbote fügt keine eigene hinzu |
 | offene Rechnungen | die Zeilen der Mahnung (Overdue Payment) mit dem Datum ihrer Rechnung |
 | Verzugszinsen | `total_interest` der Mahnung als „Verzugszinsen (§ 288 BGB) bis …“ |
 | Pauschale | `dunning_fee` der Mahnung als „Pauschale (§ 288 Abs. 5 BGB)“ |
 | Gesamtbetrag | `grand_total` der Mahnung, wo sie Zinsen oder Pauschale trägt |
-| Berechnung der Verzugszinsen | die Zinszeiträume (`interest_periods`) mit Rechnung, Von, Bis, Tagen, geschuldetem Betrag, Zinssatz und Zinsen, darunter der Referenzzinssatz und der Zuschlag in Prozentpunkten; ein Zeitraum, der offene Kosten einer früheren Mahnung fortführt, nennt diese Mahnung und ihr Datum |
+| Berechnung der Verzugszinsen | die Zinszeiträume (`interest_periods`) mit Rechnung, Von, Bis, Tagen, geschuldetem Betrag, Zinssatz und Zinsen, darunter der Referenzzinssatz mit dem Titel, den Forderungsbote mit den Zeiträumen in der Sprache der Mahnung speichert (`series_title`, etwa „Basiszinssatz nach § 247 BGB“ oder „base rate under section 247 of the German Civil Code“), und der Zuschlag in Prozentpunkten; ein Zeitraum, der offene Kosten einer früheren Mahnung fortführt, nennt diese Mahnung und ihr Datum |
 
 Eine Mahnung, deren Kosten Forderungsbote erlassen hat („Ohne Kosten“), trägt weder Zinsen noch Pauschale und druckt beides nicht.
 
@@ -57,11 +57,12 @@ Forderungsbote fragt über seinen Hook `forderungsbote_consumer_default_notice`;
 Bis Version 0.4.1 führte Briefbote eigene Basiszinssätze mit Abruf von der Deutschen Bundesbank, rechnete Verzug und Verzugszinsen nach und hatte eine Tabelle „Mahnstufen“ mit Titel, Text und Zahlungsfrist je Stufe. Das alles gehört jetzt Forderungsbote:
 
 - **Basiszinssätze:** Forderungsbote führt den Basiszinssatz als Reihe mit jedem veröffentlichten Satz und ruft ihn auf Wunsch ab. Von Hand eingetragene Sätze der Einstellungen übernimmt es bei seiner Installation; war es schon installiert, übernimmt die Aktualisierung von Briefbote sie nach dem Abgleich der Dateien (`briefbote.patches.hand_base_rates_to_forderungsbote`): ein Satz zum 1. Januar oder 1. Juli zwischen −5 % und 15 %, den die Reihe nicht hat, nie einer, den sie schon hat. Jeden ausgelassenen Satz (ein anderer Tag, außerhalb des Bereichs, oder verschiedene Sätze der Unternehmen für einen Tag) nennt sie in ihrer Ausgabe und im Fehlerprotokoll.
-- **Mahnstufen:** Stufen sind die Mahnarten von Forderungsbote. Zahlungsfrist und Text einer Stufe der Einstellungen übernimmt Forderungsbote, wenn ein Unternehmen seine deutschen Stufen lädt („Load German Levels“ in der Liste der Mahnarten). Frappe behält die Tabellen der entfallenen DocTypes, so dass das auch nach der Aktualisierung geht.
+- **Automatischer Abruf:** Hatte ein Unternehmen den Abruf von der Bundesbank eingeschaltet, schaltet Forderungsbote bei seiner Installation, die Aktualisierung von Briefbote sonst, den Abruf der Reihe ein; ausgeschaltet wird er nie.
+- **Mahnstufen:** Stufen sind die Mahnarten von Forderungsbote. Wenn ein Unternehmen seine deutschen Stufen lädt („Load German Levels“ in der Liste der Mahnarten), übernimmt Forderungsbote je Stufe der Einstellungen die Tage zum Zahlen, den eigenen Text in jeder Sprache, einen eigenen Titel (einer der früheren Standardtitel wird zu den Titeln der Vorlage je Sprache) und Stufen über der dritten als „Letzte Mahnung“ / „Final Reminder“. Was es nicht übernehmen kann, nennt seine Prüfung der Einstellungen. Frappe behält die Tabellen der entfallenen DocTypes, so dass das auch nach der Aktualisierung geht.
 
 ## Seiten
 
-Jede Seite nennt im Fuß „1. Mahnung MZ-2026-0002 · Seite 1 von 2“; der Kopf der Liste der Rechnungen kehrt auf jeder Seite wieder, die letzte Rechnung steht mit den Summen auf einer Seite. Die Berechnung der Verzugszinsen steht mit ihrer Überschrift, dem Kopf ihrer Spalten, allen Zeiträumen, Bankverbindung und Schluss zusammen auf einer Seite; nur eine Liste, die länger als eine Seite ist, bricht, und dann kehrt der Kopf ihrer Spalten auf jeder Seite wieder. Die Summen und die Zinsen stehen im Raster der Tabelle: jeder Betrag unter der Spalte „Offen“, die Tage unter „Tage“.
+Jede Seite nennt im Fuß „Mahnung MZ-2026-0010 · Seite 1 von 2“; der Kopf der Liste der Rechnungen kehrt auf jeder Seite wieder, die letzte Rechnung steht mit den Summen auf einer Seite. Die Berechnung der Verzugszinsen steht mit ihrer Überschrift, dem Kopf ihrer Spalten, allen Zeiträumen, Bankverbindung und Schluss zusammen auf einer Seite; nur eine Liste, die länger als eine Seite ist, bricht, und dann kehrt der Kopf ihrer Spalten auf jeder Seite wieder. Die Summen und die Zinsen stehen im Raster der Tabelle: jeder Betrag unter der Spalte „Offen“, die Tage unter „Tage“.
 
 ## Offen für die fachliche Prüfung
 
@@ -80,7 +81,11 @@ Jede Seite nennt im Fuß „1. Mahnung MZ-2026-0002 · Seite 1 von 2“; der Kop
 - MZ-2026-0003: 1. Mahnung an eine Privatperson mit Zinsen zu 5 Prozentpunkten, ohne Pauschale;
 - MZ-2026-0005: Mahnung einer Mahnart ohne Stufe, wie ERPNext sie mit 12 % ab Fälligkeit bucht: Befund statt Forderung;
 - MZ-2026-0006: 2. Mahnung über 40 Rechnungen auf mehreren Seiten, ihre Kosten erlassen;
-- MZ-2026-0007: englisch in die USA;
-- MZ-2026-0008: „Freundliche Zahlungserinnerung“ eines Unternehmens ohne Bankkonto: Befund statt Forderung; ERPNext hält den Titel einer Mahnart über alle Unternehmen eindeutig.
+- MZ-2026-0007: englisch in die USA, mit dem englischen Titel „Reminder“;
+- MZ-2026-0009: Erinnerung einer Mahnart ohne Stufe, ohne Zinsen und Gebühr: bittet um Zahlung ohne Befund;
+- MZ-2026-0010 bis MZ-2026-0013: Mahnungen der deutschen Stufen von Forderungsbote, wie sie geladen werden, mit ihren Titeln und Mahntexten samt Anrede, nichts hinzugefügt: „Mahnung“ an ein Unternehmen mit Zinsen und Pauschale (das Beispiel oben), „Zahlungserinnerung“ an eine Privatperson mit „Guten Tag Erika Beispiel,“, „Second Reminder“ englisch an ein Unternehmen und „Reminder“ englisch an eine Privatperson, mit dem Titel des Basiszinssatzes in der Sprache des Briefs;
+- MZ-2026-0008: „Freundliche Zahlungserinnerung“ eines Unternehmens ohne Bankkonto: Befund statt Forderung; die Mahnung hat keinen gedruckten Titel und druckt den Titel ihrer Mahnart.
+
+Die Mahnarten des Nachweises heißen anders als die Titel, die ihre Mahnungen drucken („Stufe 2 Unternehmen“ druckt „1. Mahnung“), so wie Forderungsbote eine Stufe mit dem Kürzel des Unternehmens benennt und den Titel aus dem Mahntext druckt.
 
 `briefbote/tests/test_dunning_printing.py` prüft, dass jede Mahnung genau die Zinsen, Pauschale, Zeiträume und Frist druckt, die sie trägt, die Befunde, und die Antwort an Forderungsbote zum Verbraucherhinweis. Der Job „Upgrade with Forderungsbote“ der CI ([Entwicklung](entwicklung.md#ci)) lässt Forderungsbote auf einer gebuchten Rechnung mit festen vergangenen Daten (`briefbote/tests/dunned_invoice.py`) eine Zahlungserinnerung und eine 1. Mahnung nach seinen deutschen Stufen erstellen und prüft, dass der Ausdruck deren Zinsen, Zeiträume, Pauschale und Frist zeigt.
