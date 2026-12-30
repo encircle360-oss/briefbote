@@ -45,6 +45,12 @@ SHARED_MODE = (
 	"debit. Invoices of {2} use it without having named it, and from now on announce a direct debit. Where {2} is not "
 	"to collect by direct debit, give its payment terms a mode of payment of its own."
 )
+SHARED_TEMPLATE = (
+	"The mode of payment {0} is now collected by SEPA direct debit for the whole site, since {1} named it for direct "
+	"debit. The payment terms template {2} uses it and belongs to no company; every invoice made with it now announces "
+	"a direct debit. Where it serves a company that is not to collect by direct debit, give that company a template "
+	"with a mode of payment of its own."
+)
 OTHER_IDENTIFIER = (
 	"{0} has the creditor identifier {1} in Forderungsbote, which is kept; Briefbote printed {2} from its settings. "
 	"Check which one is right."
@@ -113,16 +119,28 @@ def copy_settings() -> list[str]:
 			frappe.db.set_value("Mode of Payment", mode, "sepa_direct_debit", 1)
 			named.setdefault(mode, set()).add(company)
 	for mode, companies in sorted(named.items()):
-		for company in sorted(set(_companies_using(mode)) - companies):
+		used, loose = _users_of(mode)
+		for company in sorted(used - companies):
 			notes.append(SHARED_MODE.format(mode, ", ".join(sorted(companies)), company))
+		for template in sorted(loose):
+			notes.append(SHARED_TEMPLATE.format(mode, ", ".join(sorted(companies)), template))
 	return notes
 
 
-def _companies_using(mode: str) -> list[str]:
-	"""The companies whose invoices have a row of the payment schedule in the mode of payment."""
+def _templates_with(mode: str) -> set[str]:
+	"""The payment terms templates with a term in the mode of payment."""
+	return set(
+		frappe.get_all("Payment Terms Template Detail", filters={"mode_of_payment": mode}, pluck="parent")
+	)
+
+
+def _users_of(mode: str) -> tuple[set[str], set[str]]:
+	"""The companies that use the mode of payment: in the payment schedule of an invoice, in the payment terms template
+	that is their default, or in that of a customer with an account at them; and the templates with the mode that are
+	used by no invoice, no company's default and no customer's with an account at a company."""
 	schedule = frappe.qb.DocType("Payment Schedule")
 	invoice = frappe.qb.DocType("Sales Invoice")
-	return (
+	used = set(
 		frappe.qb.from_(schedule)
 		.join(invoice)
 		.on(schedule.parent == invoice.name)
@@ -132,6 +150,38 @@ def _companies_using(mode: str) -> list[str]:
 		.where(schedule.mode_of_payment == mode)
 		.run(pluck=True)
 	)
+	templates = _templates_with(mode)
+	if not templates:
+		return used, set()
+	tied = set(
+		frappe.get_all(
+			"Sales Invoice",
+			filters={"payment_terms_template": ("in", templates)},
+			pluck="payment_terms_template",
+		)
+	)
+	for company, template in frappe.get_all(
+		"Company",
+		filters={"payment_terms": ("in", templates)},
+		fields=["name", "payment_terms"],
+		as_list=True,
+	):
+		used.add(company)
+		tied.add(template)
+	customers = frappe.get_all(
+		"Customer",
+		filters={"payment_terms": ("in", templates)},
+		fields=["name", "payment_terms"],
+		as_list=True,
+	)
+	for customer, template in customers:
+		companies = frappe.get_all(
+			"Party Account", filters={"parenttype": "Customer", "parent": customer}, pluck="company"
+		)
+		used.update(company for company in companies if company)
+		if companies:
+			tied.add(template)
+	return used, templates - tied
 
 
 def report(notes: list[str]) -> None:
