@@ -141,4 +141,4 @@ class AdvancePrintingTest(IntegrationTestCase):
 		self.assertTrue(found["notices"][-1].startswith("Diese Proforma-Rechnung ist keine Rechnung"))
 		self.assertEqual(found["payment"], ["Die Rechnung erhalten Sie gesondert."])
 		self.assertEqual(dict(found["info"])["Proforma-Nr."], "PRO-2026-0001")
-		self.assertNotIn("findings", found)
+		self.assertEqual(found["findings"], [])
