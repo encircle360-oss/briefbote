@@ -119,7 +119,7 @@ class DunningPrintingTest(IntegrationTestCase):
 			found = dunning.briefbote_dunning(doc)
 		self.assertEqual(
 			found["periods"][-1]["carried"],
-			"Offene Zinsen und Gebühr der Mahnung MZ-2026-0001 vom 10.11.2026",
+			"Offene Zinsen und Gebühr der Mahnung MZ-2026-0001 vom\u00a010.11.2026",
 		)
 		self.assertEqual(found["periods"][-1]["amount"], "3,50 €")
 
