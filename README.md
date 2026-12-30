@@ -32,7 +32,7 @@ Bestandteil von [ERP-Germany](https://github.com/encircle360-oss/erp-germany), d
       <a href="docs/bilder/beispiele/angebot.png"><img src="docs/bilder/beispiele/angebot.png" width="195" alt="Angebot AN-2026-0001 mit Gültigkeit im Informationsblock, vier Positionen, darunter eine Alternativposition ohne Betrag im Gesamtbetrag, Umsatzsteuer zu 19 % und 7 %, Zahlungsbedingungen, Annahmefrist und Hinweis auf die Geschäftsbedingungen"></a><br><sub>Angebot</sub>
     </td>
     <td align="center" valign="top" width="25%">
-      <a href="docs/bilder/beispiele/mahnung.png"><img src="docs/bilder/beispiele/mahnung.png" width="195" alt="Mahnung MZ-2026-0002 mit Zahlungsfrist, drei offenen Rechnungen mit Datum, Fälligkeit, Betrag, Bezahltem, Offenem und Tagen seit Fälligkeit, Verzugszinsen nach § 288 BGB, Pauschale und Gesamtbetrag, darunter die Bankverbindung"></a><br><sub>Mahnung</sub>
+      <a href="docs/bilder/beispiele/mahnung.png"><img src="docs/bilder/beispiele/mahnung.png" width="195" alt="1. Mahnung MZ-2026-0002 mit Zahlungsfrist, Text der Stufe, drei offenen Rechnungen mit Datum, Fälligkeit, Betrag, Bezahltem, Offenem und Tagen seit Fälligkeit, Verzugszinsen nach § 288 BGB, Pauschale und Gesamtbetrag, darunter die Berechnung der Verzugszinsen je Zeitraum und die Bankverbindung"></a><br><sub>Mahnung</sub>
     </td>
     <td align="center" valign="top" width="25%">
       <a href="docs/bilder/beispiele/lieferschein.png"><img src="docs/bilder/beispiele/lieferschein.png" width="195" alt="Lieferschein LS-2026-0001 an den Wareneingang des Kunden mit Lieferdatum, Bestellung und Auftrag, drei Positionen mit Seriennummern und Chargen, ohne Preise, Gesamtgewicht und Feldern für Datum, Unterschrift und Name bei Empfang der Ware"></a><br><sub>Lieferschein</sub>
@@ -96,7 +96,7 @@ Die Beispiele druckt die CI aus den erfundenen Daten ihres Nachweises (Beispiel 
       <a href="docs/beispiele/gutschrift.pdf">PDF</a>
     </td>
     <td align="center" valign="top" width="25%">
-      <a href="docs/bilder/beispiele/mahnung.png"><img src="docs/bilder/beispiele/mahnung.png" width="210" alt="Mahnung MZ-2026-0002 mit Zahlungsfrist, drei offenen Rechnungen mit Datum, Fälligkeit, Betrag, Bezahltem, Offenem und Tagen seit Fälligkeit, Verzugszinsen nach § 288 BGB, Pauschale und Gesamtbetrag, darunter die Bankverbindung"></a><br>
+      <a href="docs/bilder/beispiele/mahnung.png"><img src="docs/bilder/beispiele/mahnung.png" width="210" alt="1. Mahnung MZ-2026-0002 mit Zahlungsfrist, Text der Stufe, drei offenen Rechnungen mit Datum, Fälligkeit, Betrag, Bezahltem, Offenem und Tagen seit Fälligkeit, Verzugszinsen nach § 288 BGB, Pauschale und Gesamtbetrag, darunter die Berechnung der Verzugszinsen je Zeitraum und die Bankverbindung"></a><br>
       <a href="docs/mahnung.md">Mahnung</a><br>
       <a href="docs/beispiele/mahnung.pdf">PDF</a>
     </td>
