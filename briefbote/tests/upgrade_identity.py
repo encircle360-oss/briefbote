@@ -10,7 +10,7 @@ before runs with the released Briefbote, from a copy of this file: its proof wri
 companies with registered office, register, Steuernummer and managing directors, and before writes down what the
 settings hold and what the footer of an invoice names. after checks the upgraded site: the particulars are in the
 fields of ERP-Germany, the management valid from the day of the first invoice, a Steuernummer in the form of a notice
-(which needs its Bundesland, unknown to the settings) named as refused instead of moved, the values of the settings
+(which needs its Bundesland, unknown to the settings) named as refused by ERP-Germany's check instead of moved, the values of the settings
 still readable, the footer of the invoice naming the same particulars without a finding, and a second run of the
 hand-over changing nothing.
 
@@ -122,7 +122,9 @@ def after(directory: str) -> None:
 			found.append(
 				f"{name}: die Steuernummer {number} ohne Bundesland ist übernommen: {held['tax_numbers']}."
 			)
-		if number and not any(f"refuses the Steuernummer {number}" in entry for entry in logged):
+		if number and not any(
+			f"{name}: ERP-Germany's check refuses the Steuernummer" in entry for entry in logged
+		):
 			found.append(f"{name}: das Fehlerprotokoll nennt die abgelehnte Steuernummer {number} nicht.")
 	text = printout()
 	found += [

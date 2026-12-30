@@ -107,6 +107,7 @@ class IdentityHandoverTest(IntegrationTestCase):
 		self.assertEqual(self.particulars(), before)
 		self.assertEqual(len(notes), 2)
 		self.assertTrue(all("Check which one is right" in note for note in notes))
+		self.assertFalse(any("Anderstadt" in note or "Jemand" in note for note in notes))
 
 	def test_a_register_number_without_a_register_type_is_named_not_guessed(self):
 		self.empty()
@@ -114,7 +115,7 @@ class IdentityHandoverTest(IntegrationTestCase):
 		self.assertEqual(self.particulars()["register"], ("", ""))
 		self.assertIn("begins with no register type", notes[0])
 
-	def test_a_value_erp_germany_refuses_is_named_and_the_others_go_over(self):
+	def test_a_steuernummer_erp_germany_refuses_is_named_without_its_value_and_the_others_go_over(self):
 		"""A Steuernummer in the form of a notice needs its Bundesland, which the settings never had."""
 		self.empty()
 		notes = handover.hand_over(
@@ -123,7 +124,23 @@ class IdentityHandoverTest(IntegrationTestCase):
 		found = self.particulars()
 		self.assertEqual(found["registered_office"], "Musterstadt")
 		self.assertEqual(found["tax_numbers"], [])
-		self.assertTrue(any("refuses the Steuernummer 12/345/67890" in note for note in notes), notes)
+		self.assertTrue(any("check refuses the Steuernummer" in note for note in notes), notes)
+		self.assertFalse(any("12/345/67890" in note or "Musterstadt" in note for note in notes), notes)
+
+	def test_a_company_that_does_not_validate_is_skipped_and_named(self):
+		self.empty()
+		with patch.object(frappe.model.document.Document, "save", side_effect=frappe.ValidationError("nein")):
+			notes = handover.hand_over(documents.COMPANY, self.old(registered_office="Musterstadt"))
+		self.assertEqual(self.particulars()["registered_office"], "")
+		self.assertEqual(notes, [handover.NOT_SAVED.format(documents.COMPANY, "registered office")])
+
+	def test_the_move_runs_as_a_patch_after_the_model_sync(self):
+		from pathlib import Path
+
+		patches = (Path(handover.__file__).parents[1] / "patches.txt").read_text(encoding="utf-8")
+		self.assertIn(
+			"briefbote.patches.hand_particulars_to_erp_germany", patches.split("[post_model_sync]")[1]
+		)
 
 	def test_an_executive_board_keeps_its_chair(self):
 		self.empty()
