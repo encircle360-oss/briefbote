@@ -43,7 +43,7 @@ TEXTS = {
 	},
 	2: {
 		"de": "<p>trotz unserer Zahlungserinnerung sind die folgenden Rechnungen noch offen. Bitte überweisen Sie "
-		"den Gesamtbetrag mit den angegebenen Zinsen und Kosten bis zum {deadline}.</p>",
+		"den offenen Betrag mit den angegebenen Zinsen und Kosten bis zum {deadline}.</p>",
 		"en": "<p>despite our payment reminder, the invoices below are still open. Please transfer the total "
 		"amount with the interest and charges stated by {deadline}.</p>",
 	},

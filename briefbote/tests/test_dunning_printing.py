@@ -18,6 +18,14 @@ from briefbote.tests import sepa_mandates as mandates
 from briefbote.tests.print_proof import FETCHED, LINK, SCRIPT
 from briefbote.tests.test_direct_debit_printing import DEBIT, TRANSFER, make_payment_terms
 
+SAVEPOINT = "briefbote_dunning_test"
+
+
+def within_test(case: IntegrationTestCase) -> None:
+	"""What the test writes is rolled back when it ends; the documents of its class stay until the class ends."""
+	frappe.db.savepoint(SAVEPOINT)
+	case.addCleanup(frappe.db.rollback, save_point=SAVEPOINT)
+
 
 def german(text: str, *values) -> str:
 	with print_language("de"):
@@ -32,7 +40,7 @@ class DunningPrintingTest(IntegrationTestCase):
 		dunning_documents.run()
 
 	def setUp(self):
-		self.addCleanup(frappe.db.rollback)
+		within_test(self)
 
 	def letter(self, name: str, **changes) -> dict:
 		doc = frappe.get_doc("Dunning", name)
@@ -211,7 +219,7 @@ class ConsumerDefaultNoticeTest(IntegrationTestCase):
 		make_payment_terms()
 
 	def setUp(self):
-		self.addCleanup(frappe.db.rollback)
+		within_test(self)
 		mandates.set_direct_debit(DEBIT, True)
 
 	def pay_by(self, invoice: str, mode: str) -> None:
