@@ -92,12 +92,12 @@ def function(name: str):
 	return frappe.get_attr(f"{APP}.identity.{name}")
 
 
-def legal_block(company: str, day: date) -> dict | None:
-	"""The particulars of the company as they were valid on the day, in the language of the printout; None where
-	ERP-Germany does not keep them."""
+def legal_block(company: str, day: date, lang: str | None = None) -> dict | None:
+	"""The particulars of the company as they were valid on the day, in the language lang, else that of the print; None
+	where ERP-Germany does not keep them."""
 	if not company or not installed():
 		return None
-	return function("legal_block")(company, day, frappe.local.lang)
+	return function("legal_block")(company, day, lang or frappe.local.lang)
 
 
 def small_business(company: str, day: date) -> bool | None:

@@ -102,9 +102,9 @@ def document_day(doc) -> date:
 	return getdate(doc.get("posting_date") or doc.get("transaction_date") or doc.get("date") or doc.creation)
 
 
-def _legal(company_doc, day: date | None) -> dict:
+def _legal(company_doc, day: date | None, lang: str | None = None) -> dict:
 	"""The legal particulars of the company on the day: from ERP-Germany, else only what ERPNext keeps itself."""
-	block = identity.legal_block(company_doc.name, day or getdate()) if company_doc.name else None
+	block = identity.legal_block(company_doc.name, day or getdate(), lang) if company_doc.name else None
 	if block is not None:
 		return {
 			"registered_office": block.get("registered_office") or "",
@@ -131,7 +131,9 @@ def _bank(row) -> letter.Bank:
 	)
 
 
-def company_particulars(company: str, config, day: date | None = None) -> letter.Company:
+def company_particulars(
+	company: str, config, day: date | None = None, lang: str | None = None
+) -> letter.Company:
 	"""The particulars of the company for letterhead and footer, the legal ones as they were valid on the day of the
 	document (today without one); none for a letter without a company."""
 	if not company:
@@ -149,7 +151,7 @@ def company_particulars(company: str, config, day: date | None = None) -> letter
 		email=company_doc.email or "",
 		website=company_doc.website or "",
 		banks=tuple(_bank(row) for row in config.bank_accounts),
-		**_legal(company_doc, day),
+		**_legal(company_doc, day, lang),
 	)
 
 
@@ -247,7 +249,7 @@ def briefbote_letter(doc, no_letterhead=0, lang: str | None = None) -> dict:
 	"""The frame of a business letter: form, paper, return address, recipient, logo and footer, in the language lang
 	where the document prints in a language of its own, else in the language of the print."""
 	config = settings(doc.company)
-	company = company_particulars(doc.company, config, document_day(doc))
+	company = company_particulars(doc.company, config, document_day(doc), lang)
 	form = din5008.form(config.letter_form)
 	own_paper = config.stationery == BLANK_PAPER and not pre_printed(no_letterhead)
 	address = recipient(doc, company.country, lang)
@@ -281,7 +283,9 @@ def briefbote_letter(doc, no_letterhead=0, lang: str | None = None) -> dict:
 		"font_stack": theme.font_stack(config.get("font")),
 		"fonts": font_faces() if theme.embeds(config.get("font")) else "",
 		"footer": footer,
-		"identity_findings": identity_findings(doc.company, company, document_day(doc)) if own_paper else [],
+		"identity_findings": identity_findings(doc.company, company, document_day(doc), lang)
+		if own_paper
+		else [],
 		"punch_mark": din5008.PUNCH_MARK,
 		**status_marks(doc, lang),
 	}
@@ -295,8 +299,8 @@ def identity_findings(
 	if not company:
 		return []
 	if identity.finding():
-		return [t(identity.finding())]
-	return [t(text).format(_date(day)) for text in identity.gaps(company, particulars)]
+		return [t(identity.finding(), lang)]
+	return [t(text, lang).format(_date(day)) for text in identity.gaps(company, particulars)]
 
 
 def names_tax_number(company: str, particulars: letter.Company, day: date, config) -> bool:
