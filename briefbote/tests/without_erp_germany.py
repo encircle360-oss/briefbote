@@ -69,4 +69,6 @@ def check(state: str) -> None:
 		+ "\n"
 	)
 	if found:
-		raise SystemExit("Der Druck ohne die Identität von ERP-Germany hält nicht, was er soll.")
+		raise SystemExit(
+			"Der Druck ohne die Identität von ERP-Germany hält nicht, was er soll:\n" + "\n".join(found)
+		)

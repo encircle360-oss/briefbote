@@ -165,4 +165,4 @@ def after(directory: str) -> None:
 		+ "\n"
 	)
 	if found:
-		raise SystemExit("Das Update hat nicht gehalten, was es soll.")
+		raise SystemExit("Das Update hat nicht gehalten, was es soll:\n" + "\n".join(found))

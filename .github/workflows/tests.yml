@@ -170,8 +170,7 @@ jobs:
           bench get-app erp_germany "$RUNNER_TEMP/erp-germany-app/erp_germany"
           bench --site test_site install-app erp_germany
           bench --site test_site execute briefbote.tests.without_erp_germany.check --kwargs "{'state': 'too old'}"
-          git -C apps/erp_germany remote set-url origin https://github.com/encircle360-oss/erp-germany
-          git -C apps/erp_germany fetch --quiet --depth 1 origin "$ERP_GERMANY_COMMIT"
+          git -C apps/erp_germany fetch --quiet --depth 1 https://github.com/encircle360-oss/erp-germany "$ERP_GERMANY_COMMIT"
           git -C apps/erp_germany checkout --quiet --force "$ERP_GERMANY_COMMIT"
           bench --site test_site migrate
 
