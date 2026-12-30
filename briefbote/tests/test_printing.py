@@ -308,7 +308,7 @@ class SetupTest(IntegrationTestCase):
 			frappe.local.lang = "en"
 		self.assertIn("Registergericht und Registernummer fehlen.", messages)
 		self.assertIn(
-			"Kein Bankkonto gewählt; Rechnungen und Mahnungen können nicht sagen, wohin zu zahlen ist, und zeigen statt der Bitte um Zahlung einen Befund.",
+			"Kein Bankkonto gewählt; Rechnungen und Mahnungen mit Zinsen oder Gebühr können nicht sagen, wohin zu zahlen ist, und zeigen statt der Bitte um Zahlung einen Befund.",
 			messages,
 		)
 
