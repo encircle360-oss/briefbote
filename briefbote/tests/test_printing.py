@@ -404,7 +404,7 @@ class SetupTest(IntegrationTestCase):
 			levels = {
 				finding["message"]: finding["level"]
 				for finding in setup.check(documents.COMPANY)
-				if finding["message"] not in (foot, checks.NO_SMALL_BUSINESS_PROVIDER)
+				if finding["message"] not in (foot, *checks.IDENTITY_FINDINGS.values())
 			}
 			with print_language("de"):
 				letter = printing.briefbote_letter(self.invoice_of(documents.COMPANY))
