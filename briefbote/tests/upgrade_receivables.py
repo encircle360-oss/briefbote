@@ -260,7 +260,7 @@ def after(directory: str) -> None:
 		registered = [registered] if isinstance(registered, str) else registered
 		if any(path.startswith("briefbote.") and "direct_debit" in path for path in registered):
 			found.append(f"Briefbote meldet noch {event} der Ausgangsrechnung an.")
-	codes = {finding.code for finding in frappe.get_attr("forderungsbote.checks.findings")()}
+	codes = setup_check_codes()
 	if codes & {"duplicate_hook", "idle_twin"}:
 		found.append(f"Die Prüfung von Forderungsbote meldet {sorted(codes)}.")
 	messages = [row["message"] for row in frappe.get_attr("briefbote.briefbote.setup.check")(COMPANY)]
@@ -270,6 +270,13 @@ def after(directory: str) -> None:
 		found,
 		"Nach dem Update: Mandate, Einstellungen, Ausdruck und E-Rechnung wie vorher, Prüfungen ohne Befund.",
 	)
+
+
+def setup_check_codes() -> set[str]:
+	"""The codes of the findings of Forderungsbote's report Receivables Setup Check, run as the desk runs a report."""
+	from frappe.desk.query_report import run
+
+	return {row["code"] for row in run("Receivables Setup Check")["result"] if isinstance(row, dict)}
 
 
 def kept(directory: str) -> None:

@@ -13,6 +13,8 @@ from briefbote.tests import print_documents as documents
 from briefbote.tests import sepa_mandates as mandates
 from briefbote.tests.test_direct_debit_printing import DEBIT, make_payment_terms
 
+SAVEPOINT = "briefbote_handover_test"
+
 
 class HandoverTest(IntegrationTestCase):
 	@classmethod
@@ -22,7 +24,9 @@ class HandoverTest(IntegrationTestCase):
 		make_payment_terms()
 
 	def setUp(self):
-		self.addCleanup(frappe.db.rollback)
+		"""What the test writes is rolled back when it ends; the documents of the class stay."""
+		frappe.db.savepoint(SAVEPOINT)
+		self.addCleanup(frappe.db.rollback, save_point=SAVEPOINT)
 
 	def settings(self, rows: dict):
 		"""The patch reads these rows of the settings of an earlier Briefbote, by the columns it asks for."""
@@ -63,11 +67,15 @@ class HandoverTest(IntegrationTestCase):
 				{"company": "Gibt es nicht GmbH", "direct_debit_mode_of_payment": "Gibt es nicht"},
 			]
 		)
-		handover.execute()
+		with patch.object(handover.frappe, "log_error") as log:
+			handover.execute()
 		self.assertEqual(
 			frappe.db.get_value("Company", documents.COMPANY, mandates.CREDITOR_FIELD),
 			mandates.CREDITOR_IDENTIFIER,
 		)
+		(logged,) = log.call_args_list
+		self.assertIn("DE98ZZZ09999999999", logged.kwargs["message"])
+		self.assertIn("DE29ZZZ00000000001", logged.kwargs["message"])
 		self.assertEqual(
 			frappe.db.get_value("Company", documents.LONG_COMPANY, mandates.CREDITOR_FIELD),
 			"DE98ZZZ09999999999",
@@ -97,3 +105,36 @@ class HandoverTest(IntegrationTestCase):
 		with patch.object(handover.frappe, "delete_doc") as delete:
 			handover.execute()
 		delete.assert_called_once_with("Custom Field", handover.FIELD, ignore_permissions=True, force=True)
+
+	def test_a_company_whose_invoices_use_the_marked_mode_without_having_named_it_is_reported(self):
+		"""Direct debit becomes one mark for the whole site: the long company now announces a debit."""
+		doc = frappe.get_doc("Sales Invoice", "HB-2026-0001")
+		frappe.get_doc(
+			{
+				"doctype": "Payment Schedule",
+				"name": "HB-2026-0001-handover-test",
+				"parent": doc.name,
+				"parenttype": "Sales Invoice",
+				"parentfield": "payment_schedule",
+				"idx": 9,
+				"due_date": doc.due_date,
+				"invoice_portion": 100,
+				"payment_amount": doc.grand_total,
+				"mode_of_payment": DEBIT,
+			}
+		).db_insert()
+		self.settings([{"company": documents.COMPANY, "direct_debit_mode_of_payment": DEBIT}])
+		notes = handover.copy_settings()
+		self.assertEqual(len(notes), 1)
+		self.assertIn(documents.LONG_COMPANY, notes[0])
+		self.assertIn(DEBIT, notes[0])
+		self.assertIn("mode of payment of its own", notes[0])
+
+	def test_an_installed_forderungsbote_that_is_too_old_stops_the_migration_with_what_to_update(self):
+		self.settings([])
+		with (
+			patch.object(handover.receivables, "state", return_value=handover.owner.TOO_OLD),
+			self.assertRaises(frappe.ValidationError) as raised,
+		):
+			handover.execute()
+		self.assertIn("Update Forderungsbote first", str(raised.exception))
