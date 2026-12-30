@@ -134,7 +134,13 @@ class CheckTest(TestCase):
 		)
 
 	def test_the_unknown_status_names_every_document_that_carries_its_finding(self):
-		for words in ("invoice", "quotation", "order confirmation", "delivery note with prices"):
+		for words in (
+			"invoice",
+			"quotation",
+			"order confirmation",
+			"proforma invoice",
+			"delivery note with prices",
+		):
 			with self.subTest(words=words):
 				self.assertIn(words, check.SMALL_BUSINESS_UNKNOWN)
 

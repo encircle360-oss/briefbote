@@ -1,5 +1,5 @@
 """An unknown small-business status on the documents of sales that print their prices and tax as the invoice will:
-the Angebot, the Auftragsbestätigung and a Lieferschein with prices print as a regular taxpayer's, as the invoice
+the Angebot, the Auftragsbestätigung, the Proforma-Rechnung and a Lieferschein with prices print as a regular taxpayer's, as the invoice
 does, and carry the same finding under a heading of their own, never silently. A Lieferschein without prices prints
 nothing the status decides. The app that gives the status is Steuerbote here; it answers None for the day."""
 
@@ -20,6 +20,7 @@ QUOTATION = "AN-2026-0001"
 ORDER = "AB-2026-0001"
 UNPRICED_NOTE = "LS-2026-0001"
 PRICED_NOTE = "KL-2026-0001"
+PROFORMA = "PRO-2026-0001"
 
 
 class UnknownSmallBusinessTest(IntegrationTestCase):
@@ -43,8 +44,13 @@ class UnknownSmallBusinessTest(IntegrationTestCase):
 			"Quotation": sales.briefbote_quotation,
 			"Sales Order": sales.briefbote_sales_order,
 			"Delivery Note": sales.briefbote_delivery_note,
+			"Proforma Invoice": sales.briefbote_proforma,
 		}[doctype]
-		doc = frappe.get_doc(doctype, name)
+		doc = (
+			frappe.get_doc(doctype, name).get_sales_order_copy()
+			if doctype == "Proforma Invoice"
+			else frappe.get_doc(doctype, name)
+		)
 		with print_language("de"):
 			found = method(doc)
 			expected = printing.t(completeness.SMALL_BUSINESS_UNKNOWN).format(
@@ -52,11 +58,12 @@ class UnknownSmallBusinessTest(IntegrationTestCase):
 			)
 		return found, expected
 
-	def test_quotation_confirmation_and_a_priced_delivery_note_name_the_unknown_status(self):
+	def test_quotation_confirmation_proforma_and_a_priced_delivery_note_name_the_unknown_status(self):
 		self.status(None)
 		for doctype, name in (
 			("Quotation", QUOTATION),
 			("Sales Order", ORDER),
+			("Proforma Invoice", PROFORMA),
 			("Delivery Note", PRICED_NOTE),
 		):
 			with self.subTest(document=name):
@@ -82,6 +89,7 @@ class UnknownSmallBusinessTest(IntegrationTestCase):
 		for doctype, name in (
 			("Quotation", QUOTATION),
 			("Sales Order", ORDER),
+			("Proforma Invoice", PROFORMA),
 			("Delivery Note", PRICED_NOTE),
 		):
 			with self.subTest(document=name):
