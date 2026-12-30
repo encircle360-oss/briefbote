@@ -188,13 +188,12 @@ class IdentityHandoverTest(IntegrationTestCase):
 		frappe.db.set_value("Company", documents.COMPANY, "date_of_establishment", "2019-03-15")
 		self.assertEqual(handover.first_day(documents.COMPANY), (date(2019, 3, 15), handover.ESTABLISHED))
 
-	def test_without_a_first_day_the_management_is_named_and_not_moved(self):
-		self.empty()
-		with patch.object(handover, "first_day", return_value=(None, "")):
-			notes = handover.hand_over(documents.COMPANY, self.old(managing_directors="Erika Mustermann"))
-		self.assertEqual(self.particulars()["officers"], [])
-		self.assertTrue(any("did not go over" in note for note in notes))
-		self.assertFalse(handover.handed_over(documents.COMPANY, "managing_directors"))
+	def test_without_a_document_the_first_day_is_the_year_the_company_was_created(self):
+		created = frappe.db.get_value("Company", documents.COMPANY, "creation")
+		with patch.object(handover, "DATED_DOCUMENTS", ()):
+			self.assertEqual(
+				handover.first_day(documents.COMPANY), (date(created.year, 1, 1), handover.CREATED)
+			)
 
 	def test_the_patch_steps_aside_while_steuerbote_has_yet_to_move_its_own(self):
 		apps = [*frappe.get_installed_apps(), handover.STEUERBOTE]
